@@ -4,6 +4,7 @@
     "site/.astro/**",
     "site/dist/**",
     "content-template/media/**",
-    "package-lock.json"
+    "package-lock.json",
+    "docs/**"
   ]
 }
