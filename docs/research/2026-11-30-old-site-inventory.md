@@ -144,7 +144,7 @@ Overviews (coaches, age classes with birth years, training times, contact direct
 2. Youth photos only with a consent flag.
 3. No private phone numbers or home addresses by default; role-based mail aliases instead.
 4. Helper lists show fill status only, no names.
-5. The content tools enforce these rules, not just the editors.
+5. These are editorial rules. The MCP server passes them to the AI client as agent rules; the spec decides not to hard-wire them.
 
 ## Dynamic features and their replacement on a static site
 

@@ -64,7 +64,7 @@ nuLiga ICS feeds ── nightly ──► tvb-site Actions: code from protected 
 
 | Path | Job |
 |---|---|
-| `schema/` | zod schemas of all content types and the protection rules. Used by `site/`, `mcp/` and CI |
+| `schema/` | zod schemas of all content types and the security rules. Used by `site/`, `mcp/` and CI |
 | `site/` | Astro site. Reads only the checked-out content and the generated match data. The build fails on any schema error |
 | `mcp/` | Remote MCP server: Streamable HTTP, OAuth 2.1, tools, upload endpoint. Bundles `schema/` at deploy |
 | `.github/` | CI workflows: validate, build, deploy, nightly ICS build, mirror |
@@ -85,12 +85,12 @@ It never executes anything from a content branch; content is only parsed as data
 
 | Type | Key fields |
 |---|---|
-| Team | name, gender (w/m/mixed), age class, `youth`, season, league and group (optional) or "tournaments only", coach roles, training slots (weekday, start, end, venue), nuLiga team URL and ICS feed, photo (upload ID, consent, alt text) |
+| Team | name, gender (w/m/mixed), age class, season, league and group (optional) or "tournaments only", coach roles, training slots (weekday, start, end, venue), nuLiga team URL and ICS feed, photo (upload ID, alt text, caption) |
 | Department | name, description, leader role, training slots, intake status ("open", "full, please ask first") |
-| Person | name, optional photo, optional phone and address, each only with consent and consent date |
+| Person | name, optional photo, optional phone |
 | Role | title, kind (board, trainer, department, function), term end, mail alias, optional team or department, assigned person(s), may stay empty |
 | Venue | name, address, type (hall, field, clubhouse), directions, parking, notes |
-| News | date, title, Markdown text, image, team or department tags, `youth` |
+| News | date, title, Markdown text, image, team or department tags |
 | Event | title, date range, venue, age classes, fees and deadlines, schedule rows, participant list per class, documents, sponsors, live-ticker link, helper sign-up link. One entry per year |
 | Document | title, group, file (upload ID), year or version |
 | Sponsor | name, logo (upload ID), URL, level, tournament-partner flag |
@@ -111,20 +111,32 @@ The site generates these views from the data. Nobody maintains them by hand:
 - match schedules per team (from nuLiga ICS),
 - `/jugendturnier` redirects to the Event of the current year; earlier years stay as archive.
 
-### 5.3 Protection rules
+### 5.3 Security rules (enforced)
 
-The backend enforces these rules as schema rules. CI checks them again.
+These rules protect the site. The backend enforces them as schema rules, and CI checks them again.
 
-1. Person: phone and address fields require `consent: true` and a consent date.
-2. Team or News with `youth: true`: photos require `consent: true`. Youth photos have **no caption field**, so names cannot be attached to a photo.
-   There is no player-profile type.
-   **Limit of v1:** names in free text of youth News cannot be enforced by a schema, because minors are not in the person list.
-   The tool warns when a youth text contains capitalized word pairs that look like names; the preview step and the editors' guideline cover the rest.
-3. Contact data appears only as role mail aliases (for example `jugend@…`). There is no free-text email field.
-4. Links must use `https:`. Images and files come only from upload IDs, never from external URLs.
-5. Body text is a Markdown subset: headings, lists, links, bold, italic. No HTML, no embeds.
+1. Contact emails appear only as role mail aliases (for example `jugend@…`). There is no free-text email field.
+2. Links must use `https:`. Images and files come only from upload IDs, never from external URLs.
+3. Body text is a Markdown subset: headings, lists, links, bold, italic. No HTML, no embeds.
 
-### 5.4 Legal pages
+### 5.4 Editorial rules (agent rules, not enforced)
+
+Privacy and child protection are editorial judgement. The editors can waive them, so the schema does not hard-wire them.
+They reach the AI client as agent rules:
+
+- in the MCP server's `instructions`, which the client receives at connection,
+- in the descriptions of the affected tools (`save_team`, `save_news`, `save_person`, `request_upload`),
+- in `AGENTS.md` of `tvb-content` for maintainers who edit the repo directly.
+
+The rules, in German in the server text:
+
+1. Do not name minors in photo captions or texts. No player profiles for youth teams.
+2. Publish photos of minors only if the volunteer confirms that consent exists.
+3. Publish private phone numbers only on explicit request of the person concerned; prefer role mail aliases.
+4. Do not publish names in helper lists; show fill status only.
+5. When a rule applies, the assistant asks once and then follows the volunteer's decision.
+
+### 5.5 Legal pages
 
 - One Impressum page with two blocks: the main club and the Förderverein Jugendhandball (a separate legal entity).
   Legal basis: DDG and §18 MStV.
@@ -193,7 +205,7 @@ The backend enforces these rules as schema rules. CI checks them again.
 
 | Situation | Behavior |
 |---|---|
-| Schema violation | Tool returns a German list: field and broken rule, for example `photo.consent: Jugendfoto braucht Einverständnis` |
+| Schema violation | Tool returns a German list: field and broken rule, for example `links[0]: Nur https-Links erlaubt` |
 | Git API error | Idempotent retry; after that a clear error message, no partial commits |
 | Publish conflict | `publish_draft` stops with a message; it never merges automatically |
 | Token invalid or email not on allowlist | 401 with `WWW-Authenticate` and resource metadata; no details about the reason |
@@ -208,7 +220,8 @@ Development follows TDD: red, green, refactor.
 
 | Area | Tests |
 |---|---|
-| `schema/` | Unit tests per type; every protection rule starts as a failing test |
+| `schema/` | Unit tests per type; every security rule starts as a failing test |
+| Agent rules | Test that the server `instructions` and the affected tool descriptions contain the editorial rules |
 | `mcp/` tools | Tests against a Git test double; contract tests against the MCP SDK |
 | Auth | Resource-server checks: missing token, wrong audience, email not on allowlist, wrong role |
 | Upload | Wrong magic bytes, oversize, EXIF removed after re-encoding |
