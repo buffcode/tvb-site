@@ -24,7 +24,7 @@ We do not migrate content. The club supplies current content; the inventory of t
 | Lockout fallback in v1 | A maintainer edits Git directly; nightly repo mirror to a second remote | No dependency on one client or one account |
 | Authentication | Bought, not built: OAuth 2.1 library plus Cloudflare Access (email one-time code) | Auth, sessions and OAuth are about 80 ASVS L2 requirements; proven components cover them |
 | Hosting | H1: Cloudflare Pages + Worker + Access, GitHub + Actions, on club accounts | No server to patch; US provider covered by DPA and privacy notice. Cost: Workers Paid 5 $/month plus a GitHub plan that allows rulesets on private repos (section 11) |
-| Permissions | Two roles: `editor`, `admin` (manages allowlist). No four-eyes publishing in v1 | YAGNI; the backend can add both later |
+| Permissions | Two roles: `editor`, `admin`. Admins maintain the editor list in the Cloudflare dashboard, not through a tool. No four-eyes publishing in v1 | YAGNI; no self-built permission management |
 | Static site generator | Astro with content collections and zod schemas | The same schemas validate site build, MCP tools and CI |
 | Match schedules | Fetched from nuLiga ICS feeds at build time, never edited by hand | The old site automated them through 8 imported calendar feeds. **Assumption:** the feeds come from nuLiga; verify before sub-project 3 |
 
@@ -145,7 +145,6 @@ The backend enforces these rules as schema rules. CI checks them again.
 | `publish_draft` | `destructiveHint` | Merge the editor's draft branch into `main` |
 | `discard_draft` | `destructiveHint` | Delete the editor's draft branch |
 | `archive_content` | `destructiveHint` | Set `archived: true`; history stays in Git |
-| `manage_editors` | `destructiveHint` | `admin` only: add or remove an editor, change a role |
 
 - Every `save_*` call validates against `schema/`, writes a commit on `draft/<editor>` and returns the preview URL.
 - Tool responses and error messages are German, because the club works in German.
@@ -158,8 +157,9 @@ The backend enforces these rules as schema rules. CI checks them again.
   rotating refresh tokens. An established library provides this (candidate: `workers-oauth-provider`).
 - The person logs in at Cloudflare Access with an email one-time code.
 - Our own code checks: valid token, email on the allowlist, role.
-- The allowlist (email and role) lives in Cloudflare KV, not in Git. Only `admin` changes it, through `manage_editors`.
-  Every change writes an audit entry: acting admin's email, time, affected email, old and new role.
+- The allowlist is configuration, not code: the Cloudflare Access policy admits the editors' emails,
+  and a Worker secret lists the emails with role `admin`. The two club admins change both by hand in the Cloudflare dashboard.
+  Cloudflare's own audit log records these changes. There is no tool for managing editors.
 - Each request authorizes again; there is no implicit trust from an earlier call.
 
 ### 6.3 Upload
@@ -200,7 +200,7 @@ The backend enforces these rules as schema rules. CI checks them again.
 | Upload rejected | Message with the reason (type, size) |
 | nuLiga feed down | Build continues with last good data |
 
-Logs never contain tokens or content data. The only personal data in logs is the acting editor's email in audit entries.
+Logs never contain tokens or content data. The only personal data in logs is the acting editor's email. Git commits carry the editor as author.
 
 ## 9. Testing
 
