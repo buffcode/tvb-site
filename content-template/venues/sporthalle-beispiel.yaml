@@ -1,0 +1,8 @@
+name: Sporthalle Beispiel
+kind: hall
+street: Beispielstraße 1
+postalCode: '46149'
+city: Oberhausen
+directions: |
+  Über die A3, Ausfahrt Beispiel, dann **zweite Straße rechts**.
+parking: Parkplatz hinter der Halle.

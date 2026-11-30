@@ -1,0 +1,14 @@
+name: Weibliche D-Jugend
+gender: female
+ageClass: D
+season: 2025/26
+matchMode: league
+league: Regionsoberliga
+coaches:
+  - trainer-wd
+trainingSlots:
+  - weekday: wed
+    start: '17:30'
+    end: '19:00'
+    venue: sporthalle-beispiel
+order: 40

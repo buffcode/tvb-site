@@ -1,0 +1,12 @@
+title: Mitgliedsbeiträge
+rows:
+  - category: Erwachsene
+    amountEur: 45
+    period: quarter
+  - category: Kinder und Jugendliche
+    amountEur: 30
+    period: quarter
+  - category: Familien
+    amountEur: 75
+    period: quarter
+notes: Zusätzlich fällt beim Eintritt eine einmalige Passgebühr an.

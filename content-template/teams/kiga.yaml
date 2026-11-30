@@ -1,0 +1,11 @@
+name: KiGa-Liga
+gender: mixed
+ageClass: kiga
+season: 2025/26
+matchMode: none
+trainingSlots:
+  - weekday: sat
+    start: '10:00'
+    end: '11:00'
+    venue: schule-beispiel
+order: 90

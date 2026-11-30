@@ -1,0 +1,11 @@
+name: Tischtennis
+description: |
+  Hobby-Tischtennis für Erwachsene. Eine Mannschaft spielt in der **Betriebssportliga**.
+leader: leitung-tischtennis
+trainingSlots:
+  - weekday: mon
+    start: '19:00'
+    end: '21:00'
+    venue: schule-beispiel
+intake: full
+order: 10

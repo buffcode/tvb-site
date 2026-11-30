@@ -1,0 +1,19 @@
+name: 1. Damen
+gender: female
+ageClass: senior
+season: 2025/26
+matchMode: league
+league: Regionalliga
+coaches:
+  - trainer-damen-1
+trainingSlots:
+  - weekday: tue
+    start: '20:30'
+    end: '22:00'
+    venue: sporthalle-beispiel
+  - weekday: thu
+    start: '19:00'
+    end: '20:30'
+    venue: sporthalle-beispiel
+nuligaUrl: https://hnr-handball.liga.nu/
+order: 10

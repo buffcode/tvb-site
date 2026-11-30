@@ -1,0 +1,33 @@
+title: Jugendturnier 2026
+series: jugendturnier
+start: 2026-07-11
+end: 2026-07-12
+venue: sporthalle-beispiel
+description: |
+  Unser Rasenturnier für die Jugend. Der Eintritt ist **frei**.
+ageClasses:
+  - männliche und weibliche A- bis E-Jugend
+  - gemischte F-Jugend
+fees:
+  - label: Startgeld je Mannschaft
+    amountEur: 25
+deadlines:
+  - label: Meldeschluss
+    date: 2026-05-31
+schedule:
+  - date: 2026-07-11
+    time: '09:00'
+    label: E-Jugend, erstes Spiel
+  - date: 2026-07-12
+    time: '16:00'
+    label: Siegerehrung
+participants:
+  - group: weibliche D-Jugend
+    clubs:
+      - Beispielverein A
+      - Beispielverein B
+documents:
+  - turnierregeln
+sponsors:
+  - beispiel-sponsor
+helperSignupUrl: https://example.org/helferliste
