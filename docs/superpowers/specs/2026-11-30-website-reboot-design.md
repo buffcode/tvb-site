@@ -23,7 +23,7 @@ We do not migrate content. The club supplies current content; the inventory of t
 | Editing paths | v1: MCP only. v2: web editor on the same backend | Smallest initial attack surface; web editor follows after review |
 | Lockout fallback in v1 | A maintainer edits Git directly; nightly repo mirror to a second remote | No dependency on one client or one account |
 | Authentication | Bought, not built: OAuth 2.1 library plus Cloudflare Access (email one-time code) | Auth, sessions and OAuth are about 80 ASVS L2 requirements; proven components cover them |
-| Hosting | H1: Cloudflare Pages + Worker + Access, GitHub + Actions, on club accounts | No server to patch; US provider covered by DPA and privacy notice. Cost: Workers Paid 5 $/month plus a GitHub plan that allows rulesets on private repos (section 11) |
+| Hosting | H1: Cloudflare Pages + Worker + Access, GitHub + Actions, on club accounts | No server to patch; US provider covered by DPA and privacy notice. Cost v1: 0 € (GitHub Free, Cloudflare free plans); Workers Paid 5 $/month only if the PDF measurement fails (section 6.3) |
 | Permissions | Two roles: `editor`, `admin`. Admins maintain the editor list in the Cloudflare dashboard, not through a tool. No four-eyes publishing in v1 | YAGNI; no self-built permission management |
 | Static site generator | Astro with content collections and zod schemas | The same schemas validate site build, MCP tools and CI |
 | Match schedules | Fetched from nuLiga ICS feeds at build time, never edited by hand | The old site automated them through 8 imported calendar feeds. **Assumption:** the feeds come from nuLiga; verify before sub-project 3 |
@@ -177,22 +177,33 @@ The rules, in German in the server text:
 ### 6.3 Upload
 
 - The upload page uses the same login.
-- The Worker checks file type by magic bytes (JPEG, PNG, WebP, PDF) and limits size to 10 MB.
-- The Worker re-encodes images with a WASM codec. This removes EXIF and GPS data before anything reaches Git.
-  This needs the Workers Paid plan (5 $/month); the free plan allows only 10 ms CPU per request.
-  The build creates the responsive image sizes.
+- **In the browser:** the upload page scales images to at most 2000 px and re-encodes them (canvas).
+  This removes EXIF and GPS data and reduces a phone photo to about 300–500 KB.
+- **In the Worker:** only login, file type by magic bytes (JPEG, PNG, WebP, PDF) and size limit
+  (images 2 MB after browser processing, PDFs 5 MB). The Worker does no image processing, so it stays on the free plan (10 ms CPU).
+  **Assumption to measure in sub-project 4:** base64 encoding of a 5 MB PDF for the GitHub API fits into 10 ms CPU.
+  Fallback: Workers Paid (5 $/month).
+- **In the build:** Astro/sharp creates the responsive sizes and drops metadata again.
+  Published images therefore contain no EXIF data, even if the browser step was skipped.
 - PDFs are stored unchanged and never rendered by our code.
 - The upload commits the file to `media/` in `tvb-content` on the editor's draft branch and returns the upload ID.
 
 ## 7. Pipeline and hosting (frame for sub-project 3)
 
-- **Both repos are private.** Draft branches and uploads hold unpublished content, and personal data must be erasable.
+- **Repo visibility, all on GitHub Free:**
+  - `tvb-site` is **public**. It holds code only, no personal data. Branch rulesets are free on public repos and protect `main`.
+  - `tvb-content` is **private**. Git history and commit authors (editor emails) must not be public,
+    and personal data removed from the site must be erasable (GDPR Art. 17). Drafts stay unpublished.
 - **GitHub App** for the backend: installed on `tvb-content` only, permission `contents: write`, no `workflows` permission.
   GitHub therefore rejects every change to workflow files from the backend.
-- **Branch rulesets** on both repos: the app pushes to `draft/*` of `tvb-content`. Changes reach `main` only through merges with green required checks.
-  Rulesets on private repos need GitHub Pro or Team (see section 11).
-- **Content check:** a required check validates every content branch with the validator from `tvb-site` `main`.
-  It fails on schema errors, protection-rule violations and paths outside the known content folders.
+- **No rulesets on `tvb-content`.** The backend may publish legitimately through `publish_draft`,
+  so a ruleset on content `main` would not stop a compromised backend. The real boundaries are:
+  1. repo separation: the backend cannot change code,
+  2. validation in the build: invalid content never deploys, the last good version stays online,
+  3. the nightly mirror: a backup if history is force-pushed away.
+- **Content check:** the build validates content with the validator from `tvb-site` `main` before every deploy.
+  It fails on schema errors, security-rule violations and paths outside the known content folders.
+  `publish_draft` merges only branches whose last preview build passed.
 - **Audit trail:** every commit has the editor as author and the app as committer.
 - **Build and deploy:** GitHub Actions in `tvb-site` build and upload to Cloudflare Pages (direct upload),
   every draft branch as preview behind Access, `main` as production. Pages never builds from a content branch on its own.
@@ -247,6 +258,4 @@ Development follows TDD: red, green, refactor.
 - Which of the 8 calendar feeds belong to which team?
 - Which volunteers edit, and do they have Claude accounts?
 - The club board accepts Cloudflare as a US provider (DPA, privacy notice).
-- GitHub plan for rulesets on private repos: GitHub Team through the GitHub nonprofit program (free for verified
-  charitable organizations; eligibility of the club to be checked), otherwise a paid plan for the two admin seats.
 - This repository (`tv-biefang-website`) becomes `tvb-site`; `tvb-content` is created in sub-project 3.
