@@ -69,6 +69,12 @@ nuLiga ICS feeds ── nightly ──► tvb-site Actions: code from protected 
 | `mcp/` | Remote MCP server: Streamable HTTP, OAuth 2.1, tools, upload endpoint. Bundles `schema/` at deploy |
 | `.github/` | CI workflows: validate, build, deploy, nightly ICS build, mirror |
 | `docs/` | Specs, plans, runbooks, research |
+| `content-template/` | Fictional sample content in the `tvb-content` layout, plus its `AGENTS.md`. Used by tests and local development, and as seed when `tvb-content` is created |
+
+`tvb-site` is the monorepo for all code. Live content never lives in it: GitHub App permissions apply per repo,
+not per path, and a second copy would create a second writer next to the backend.
+The build and local development read content from `CONTENT_DIR` (default `content-template/`; in CI the checkout of `tvb-content`).
+There is no Git submodule, because the public repo must not depend on a private one.
 
 **`tvb-content`** (data only): one file per entry, YAML for structured data and Markdown for body text, `media/` for uploads.
 It contains no code, no `package.json` and no build configuration. The validator rejects any path outside the known content folders.
@@ -258,4 +264,5 @@ Development follows TDD: red, green, refactor.
 - Which of the 8 calendar feeds belong to which team?
 - Which volunteers edit, and do they have Claude accounts?
 - The club board accepts Cloudflare as a US provider (DPA, privacy notice).
-- This repository (`tv-biefang-website`) becomes `tvb-site`; `tvb-content` is created in sub-project 3.
+- This repository (`tv-biefang-website`) is the monorepo and becomes `tvb-site` on GitHub (remote `origin`).
+  `tvb-content` is created in sub-project 3, seeded from `content-template/`.
