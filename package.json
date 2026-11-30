@@ -1,0 +1,34 @@
+{
+  "name": "tvb-site",
+  "private": true,
+  "workspaces": [
+    "schema",
+    "site"
+  ],
+  "type": "module",
+  "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -p schema/tsconfig.json",
+    "test": "vitest run",
+    "validate": "node schema/src/cli/validate.ts",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.2",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  },
+  "lint-staged": {
+    "*": "oxfmt --no-error-on-unmatched-pattern",
+    "*.{js,mjs,cjs,ts,mts,cts}": "oxlint --fix --deny-warnings"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

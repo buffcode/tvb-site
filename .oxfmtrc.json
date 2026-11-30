@@ -1,0 +1,9 @@
+{
+  "singleQuote": true,
+  "ignorePatterns": [
+    "site/.astro/**",
+    "site/dist/**",
+    "content-template/media/**",
+    "package-lock.json"
+  ]
+}

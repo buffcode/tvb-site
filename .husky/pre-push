@@ -1,0 +1,2 @@
+npm run -s lint
+npm run -s typecheck
