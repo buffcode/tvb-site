@@ -94,7 +94,7 @@ It never executes anything from a content branch; content is only parsed as data
 | Team | name, gender (w/m/mixed), age class, season, league and group (optional) or "tournaments only", coach roles, training slots (weekday, start, end, venue), nuLiga team URL and ICS feed, photo (upload ID, alt text, caption) |
 | Department | name, description, leader role, training slots, intake status ("open", "full, please ask first") |
 | Person | name, optional photo, optional phone |
-| Role | title, kind (board, trainer, department, function), term end, mail alias, optional team or department, assigned person(s), may stay empty |
+| Role | title, kind (board, trainer, department, function), term end, mail alias, assigned person(s), may stay empty. The link to a team or department is stored only on the Team (`coaches`) or Department (`leader`), never twice |
 | Venue | name, address, type (hall, field, clubhouse), directions, parking, notes |
 | News | date, title, Markdown text, image, team or department tags |
 | Event | title, date range, venue, age classes, fees and deadlines, schedule rows, participant list per class, documents, sponsors, live-ticker link, helper sign-up link. One entry per year |
@@ -122,7 +122,7 @@ The site generates these views from the data. Nobody maintains them by hand:
 These rules protect the site. The backend enforces them as schema rules, and CI checks them again.
 
 1. Contact emails appear only as role mail aliases (for example `jugend@…`). There is no free-text email field.
-2. Links must use `https:`. Images and files come only from upload IDs, never from external URLs.
+2. Links must use `https:`; Markdown text may also link site-relative paths starting with a single `/`. Images and files come only from upload IDs, never from external URLs.
 3. Body text is a Markdown subset: headings, lists, links, bold, italic. No HTML, no embeds.
 
 ### 5.4 Editorial rules (agent rules, not enforced)

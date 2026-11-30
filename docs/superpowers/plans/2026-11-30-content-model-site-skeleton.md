@@ -6,13 +6,16 @@
 
 **Architecture:** npm workspaces monorepo. `schema/` holds zod schemas, a Markdown-subset checker and a loader that reads a content directory (YAML and Markdown files plus `media/`), validates it and checks references. `site/` is an Astro static site that loads content through that loader at build time and generates all views (board, contacts, training times, coaches, age classes) from the data. `content-template/` holds fictional sample content in the layout of the future `tvb-content` repo.
 
-**Tech Stack:** Node 24, npm 12 workspaces, TypeScript 6, zod 4, yaml 2, markdown-it 15, Astro 7, vitest 5, Playwright + axe-core, oxfmt, oxlint, husky, lint-staged.
+**Tech Stack:** Node 26, npm 12 workspaces, TypeScript 6, zod 4, yaml 2, markdown-it 15, Astro 7, vitest 5, Playwright + axe-core, oxfmt, oxlint, husky, lint-staged.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-website-reboot-design.md` (sections 4.1, 5, 9).
 
 ## Global Constraints
 
-- Node `>=22.23.4` (Astro 7 engine floor); development uses Node 24 and npm 12.
+- Node 26 (`engines: >=26`, `.nvmrc`), npm 12. Vetting 2026-11-30: Node 24 is security-only since 2026-10-20; Node 26 is in active support until 2027-10-27 and EOL 2029-04-30. Astro 7 requires `>=22.23.4`.
+- Dependency vetting 2026-11-30 (meeva-core:dependency-vetting): all packages are canonical names with releases in the last 365 days, except **husky** (last release 2024-11-18). husky stays as a documented exception: meeva-devops:code-style-tooling mandates it, it is feature-complete and has no install script beyond `prepare`. `npm audit` and `npm audit signatures` run after every install step; a finding stops the task.
+- Verified by spike (scratchpad, 2026-11-30): Node type stripping works through the npm workspace link into `.ts` sources that import `zod`, `yaml` and `markdown-it`; markdown-it `zero` + `enable([...])` escapes HTML, renders no images and drops `javascript:` links; YAML 1.2 keeps dates, times and seasons as strings.
+- **Assumption, not yet verified:** Astro/Vite imports `@tvb/schema` as raw `.ts` through the workspace link. If Task 7 fails on this, add `vite: { ssr: { noExternal: ['@tvb/schema'] } }` to `astro.config.ts`; do not introduce a build step for `schema/` without asking.
 - No build step for TypeScript: packages export `.ts` sources; imports use explicit `.ts` extensions (`allowImportingTsExtensions`, `verbatimModuleSyntax`, `erasableSyntaxOnly`). Node runs the CLI with built-in type stripping.
 - `typescript` stays on major version 6: `@astrojs/check` declares `typescript: ^5 || ^6` (meeva rule: typescript 6 stays where a tool needs the compiler API).
 - Dependencies: install with `--save-exact`, never name a version; `.npmrc` enforces `min-release-age=7` and `strict-allow-scripts=true`. Approve install scripts only for packages that fetch or compile a binary, version-pinned.
@@ -22,6 +25,9 @@
 - Editorial rules (spec 5.4) are **not** enforced by code; they live in `content-template/AGENTS.md`.
 - TDD: every behavior starts as a failing test. Commit messages follow Conventional Commits.
 - Out of scope here: visual design (sub-project 2), responsive image sizes, nuLiga match schedules, CI workflows, deployment (sub-project 3), MCP server (sub-project 4).
+- Navigation is provisional: several routes (`/hallen/`, `/downloads/`, `/sponsoren/`, `/trainer/`, `/jugend/altersklassen/`, `/verein/beitraege/`) and pages grouped by `page.section`/`order` get their menu entries in sub-project 2. The fields `person.phone`, `person.photo`, `page.section`, `page.order` and `sponsor.tournamentPartner` are part of the spec's content model and get rendered there.
+- Component layout (meeva-frontend:component-structure, adapted to Astro): Astro components are single files in `site/src/components/`, presentational only (data comes in as props); pages are the containers that read the store. Pure logic lives in `site/src/lib/` with unit tests. Components are tested through the E2E suite, because Astro components have no co-located unit test setup in this project.
+- Accessibility (meeva-frontend:accessibility-tooling): Layer 3 (Playwright + axe, WCAG tags, `ruleId: selector` output) is set up here. Layer 1 has no oxlint rule set for `.astro` templates; Layer 4 (baseline gate in CI) comes with sub-project 3.
 
 ## File Structure
 
@@ -101,7 +107,7 @@ prefer-dedupe=true
   "name": "tvb-site",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.23.4" },
+  "engines": { "node": ">=26" },
   "workspaces": ["schema", "site"],
   "scripts": {
     "format": "oxfmt",
@@ -221,7 +227,12 @@ npm run -s typecheck
 npm install --save-exact -D oxlint oxfmt typescript@6 husky lint-staged vitest @types/node
 npm install --save-exact -w schema zod yaml markdown-it
 npm approve-scripts --allow-scripts-pending
+npm audit
+npm audit signatures
+echo 26 > .nvmrc
 ```
+
+`npm audit` must report 0 vulnerabilities and `npm audit signatures` must verify all signatures; otherwise stop and report.
 
 Expected: install succeeds. If `approve-scripts` lists pending packages, approve only packages that download or compile a native binary (e.g. `esbuild`), version-pinned via `npm approve-scripts` (interactive, pins by default). Never use `--all`. Then run `npm install` again until it reports no blocked scripts.
 
@@ -384,7 +395,7 @@ Expected: 8 tests PASS; lint and type-check exit 0.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add .npmrc package.json package-lock.json .oxfmtrc.json .oxlintrc.json .husky tsconfig.base.json vitest.config.ts .gitignore schema
+git add .npmrc .nvmrc package.json package-lock.json .oxfmtrc.json .oxlintrc.json .husky tsconfig.base.json vitest.config.ts .gitignore schema
 git commit -m "build: set up workspace tooling and schema primitives"
 ```
 
@@ -691,8 +702,6 @@ export const roleSchema = z.strictObject({
   kind: roleKindSchema,
   people: idListSchema,
   mailAlias: mailAliasSchema.optional(),
-  team: idSchema.optional(),
-  department: idSchema.optional(),
   termEnd: z.number().int().min(2000).max(2100).optional(),
   order: orderSchema,
   archived: archivedSchema,
@@ -1316,7 +1325,7 @@ describe('reference integrity', () => {
     expect(
       await issuesFor({
         'teams/damen-1.yaml': team,
-        'roles/trainer-damen-1.yaml': 'title: Trainer 1. Damen\nkind: trainer\nteam: damen-1\n',
+        'roles/trainer-damen-1.yaml': 'title: Trainer 1. Damen\nkind: trainer\n',
         'venues/halle.yaml': 'name: Halle\nkind: hall\nstreet: Weg 1\npostalCode: "46149"\ncity: Oberhausen\n',
         'media/damen-1.jpg': 'jpg',
       }),
@@ -1423,7 +1432,7 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
     check(`people/${p.id}.yaml`, one('photo.file', 'media', p.photo?.file));
   }
   for (const r of store.roles) {
-    check(`roles/${r.id}.yaml`, [...many('people', 'people', r.people), ...one('team', 'teams', r.team), ...one('department', 'departments', r.department)]);
+    check(`roles/${r.id}.yaml`, many('people', 'people', r.people));
   }
   for (const n of store.news) {
     check(`news/${n.id}.md`, [...many('teams', 'teams', n.teams), ...many('departments', 'departments', n.departments), ...one('image.file', 'media', n.image?.file)]);
@@ -1682,7 +1691,6 @@ title: Trainer 1. Damen
 kind: trainer
 people:
   - max-mustermann
-team: damen-1
 mailAlias: damen
 ```
 
@@ -1691,7 +1699,6 @@ mailAlias: damen
 ```yaml
 title: Trainerin weibliche D-Jugend
 kind: trainer
-team: wd-jugend
 ```
 
 `content-template/roles/jugendleitung.yaml`:
@@ -1721,7 +1728,6 @@ title: Abteilungsleitung Tischtennis
 kind: department
 people:
   - max-mustermann
-department: tischtennis
 mailAlias: tischtennis
 ```
 
@@ -2003,6 +2009,8 @@ Install:
 npm install --save-exact -w site astro
 npm install --save-exact -D -w site @astrojs/check @playwright/test @axe-core/playwright
 npm approve-scripts --allow-scripts-pending
+npm audit
+npm audit signatures
 npx -w site playwright install chromium
 ```
 
@@ -2037,8 +2045,11 @@ for (const [path, heading] of routes) {
   test(`${path} zeigt "${heading}" ohne Barrierefreiheitsfehler`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations).toEqual([]);
+    // WCAG tags only; best-practice rules belong to the CI baseline gate (sub-project 3).
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
   });
 }
 
@@ -3887,7 +3898,7 @@ Design and decisions: `docs/superpowers/specs/2026-11-30-website-reboot-design.m
 ## Commands
 
 ```bash
-npm install                         # Node 24, npm 12; install scripts need approval
+npm install                         # Node 26 (.nvmrc), npm 12; install scripts need approval
 npm test                            # unit tests (schema, site views, build failure)
 npm run validate -- <dir>           # validate a content directory (default: content-template)
 npm run build                       # build the site from CONTENT_DIR (default: content-template)
