@@ -1,0 +1,219 @@
+# Design: reboot of the TV Biefang 1912 website
+
+Date: 2026-11-30 · Status: design approved in brainstorming, spec under review
+
+## 1. Goal
+
+Replace the hacked Joomla site of TV Biefang 1912 e.V. (`tvbiefang1912.de`, `tvbiefang.de`) with:
+
+- a static website with a completely new design,
+- content that non-technical volunteers maintain through their AI client via a remote MCP server,
+- a minimal attack surface: no database, no server-side rendering, no public CMS admin.
+
+We do not migrate content. The club supplies current content; the inventory of the old site
+(`docs/research/2026-11-30-old-site-inventory.md`) defines structure and content types.
+
+## 2. Decisions
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Approach | Content in Git as single source of truth; custom remote MCP server with task-shaped tools | Narrow, schema-checked writes; Git history allows revert |
+| AI client | Claude (web, desktop, mobile). The MCP server stays standards-compliant for other clients | ChatGPT does not allow write calls on custom MCP servers; Claude allows write tools on every plan |
+| Editing paths | v1: MCP only. v2: web editor on the same backend | Smallest initial attack surface; web editor follows after review |
+| Lockout fallback in v1 | A maintainer edits Git directly; nightly repo mirror to a second remote | No dependency on one client or one account |
+| Authentication | Bought, not built: OAuth 2.1 library plus Cloudflare Access (email one-time code) | Auth, sessions and OAuth are about 80 ASVS L2 requirements; proven components cover them |
+| Hosting | H1: Cloudflare Pages + Worker + Access, GitHub + Actions, on club accounts | No server to patch, about 0 € cost; US provider covered by DPA and privacy notice |
+| Permissions | Two roles: `editor`, `admin` (manages allowlist). No four-eyes publishing in v1 | YAGNI; the backend can add both later |
+| Static site generator | Astro with content collections and zod schemas | The same schemas validate site build, MCP tools and CI |
+| Match schedules | Fetched from nuLiga ICS feeds at build time, never edited by hand | The old site automated them through 8 imported calendar feeds |
+
+## 3. Sub-projects
+
+Each sub-project gets its own plan. This spec details sub-projects 1 and 4 and fixes the frame for the others.
+
+| # | Sub-project | Depends on | Status |
+|---|---|---|---|
+| 0 | Incident cleanup of the old site | access to IONOS | documented in `docs/runbooks/incident-cleanup.md`, waiting for access |
+| 1 | Schemas, content model, site skeleton | – | this spec |
+| 2 | Visual design (variants in the browser with the design picker) | 1 | own decision round |
+| 3 | Pipeline and hosting (CI, Pages, previews, ICS build, mirror) | 1 | frame in this spec |
+| 4 | MCP server, login, upload | 1, 3 | this spec |
+| 5 | Content intake with the club, entered through the MCP tools | 2, 3, 4 | first real test of the tools |
+
+## 4. Architecture
+
+```
+Volunteer ── Claude ──HTTPS + OAuth 2.1──► MCP server (Cloudflare Worker)
+    │                                        │  task-shaped tools, schema checks
+    └── browser ── upload page, preview ─────┤  same login (Cloudflare Access)
+                                             │
+                                             ▼  GitHub App (contents: write, no workflows)
+                                     content repo: content/**  ── draft/<editor> branches
+                                             │
+nuLiga ICS feeds ── nightly build ──────────►│ GitHub Actions: validate → astro build → checks
+                                             │
+                     preview per draft branch ◄── Cloudflare Pages (behind Access)
+                     production on main       ◄── Cloudflare Pages (public, static)
+```
+
+### 4.1 Repository layout
+
+| Path | Job |
+|---|---|
+| `schema/` | zod schemas of all content types and the protection rules. Used by `site/`, `mcp/` and CI |
+| `content/` | One file per entry: YAML for structured data, Markdown for body text. `content/media/` holds uploads |
+| `site/` | Astro site. Reads only `content/` and the generated match data. The build fails on any schema error |
+| `mcp/` | Remote MCP server: Streamable HTTP, OAuth 2.1, tools, upload endpoint |
+| `.github/` | CI workflows and the guard check |
+| `docs/` | Specs, plans, runbooks, research |
+
+Each unit has one job and a defined interface: `schema/` exports types and validators; `mcp/` and `site/`
+depend only on `schema/` and on Git, never on each other.
+
+## 5. Content model (sub-project 1)
+
+### 5.1 Types
+
+| Type | Key fields |
+|---|---|
+| Team | name, gender (w/m/mixed), age class, `youth`, season, league and group (optional) or "tournaments only", coach roles, training slots (weekday, start, end, venue), nuLiga team URL and ICS feed, photo (upload ID, consent, alt text) |
+| Department | name, description, leader role, training slots, intake status ("open", "full, please ask first") |
+| Person | name, optional photo, optional phone and address, each only with consent and consent date |
+| Role | title, kind (board, trainer, department, function), term end, mail alias, optional team or department, assigned person(s), may stay empty |
+| Venue | name, address, type (hall, field, clubhouse), directions, parking, notes |
+| News | date, title, Markdown text, image, team or department tags, `youth` |
+| Event | title, date range, venue, age classes, fees and deadlines, schedule rows, participant list per class, documents, sponsors, live-ticker link, helper sign-up link. One entry per year |
+| Document | title, group, file (upload ID), year or version |
+| Sponsor | name, logo (upload ID), URL, level, tournament-partner flag |
+| FeeTable | category, amount, period, extra fees |
+| Page | title, Markdown text, menu position. For history, Förderverein, prevention, membership, legal pages |
+
+References use IDs, for example `coaches: [trainer-damen-1]`.
+
+### 5.2 Generated views
+
+The site generates these views from the data. Nobody maintains them by hand:
+
+- board and offices (from Role),
+- coach overview (from Team and Role),
+- age classes with birth years (from season and age class),
+- training times (from Team and Department),
+- contact directory (from Role mail aliases),
+- match schedules per team (from nuLiga ICS),
+- `/jugendturnier` redirects to the Event of the current year; earlier years stay as archive.
+
+### 5.3 Protection rules
+
+The backend enforces these rules as schema rules. CI checks them again.
+
+1. Person: phone and address fields require `consent: true` and a consent date.
+2. Team or News with `youth: true`: photos require `consent: true`; the backend rejects captions that contain person names
+   (heuristic plus check against the person list); there is no player-profile type.
+3. Contact data appears only as role mail aliases (for example `jugend@…`). There is no free-text email field.
+4. Links must use `https:`. Images and files come only from upload IDs, never from external URLs.
+5. Body text is a Markdown subset: headings, lists, links, bold, italic. No HTML, no embeds.
+
+### 5.4 Legal pages
+
+- One Impressum page with two blocks: the main club and the Förderverein Jugendhandball (a separate legal entity).
+  Legal basis: DDG and §18 MStV.
+- A new website privacy notice. It covers hosting at Cloudflare, absence of tracking, external links (nuLiga, social media).
+- The club's internal data-protection policy stays available as a Document.
+- Prevention contacts and the "Kummerkasten" are linked from every page.
+
+## 6. MCP server (sub-project 4)
+
+### 6.1 Tools
+
+| Tool | Hint | Purpose |
+|---|---|---|
+| `list_content`, `get_content` | `readOnlyHint` | Read published and draft content |
+| `list_drafts`, `get_preview` | `readOnlyHint` | Show open changes and the preview URL |
+| `save_team`, `save_department`, `save_person`, `assign_role`, `save_venue`, `save_news`, `save_event`, `save_document`, `save_sponsor`, `save_fees`, `save_page` | write | Create or update one entry; each tool has its own narrow input schema |
+| `request_upload` | write | Return a short-lived upload link; the upload returns an upload ID |
+| `publish_draft` | `destructiveHint` | Merge the editor's draft branch into `main` |
+| `discard_draft` | `destructiveHint` | Delete the editor's draft branch |
+| `archive_content` | `destructiveHint` | Set `archived: true`; history stays in Git |
+| `manage_editors` | `destructiveHint` | `admin` only: add or remove an editor, change a role |
+
+- Every `save_*` call validates against `schema/`, writes a commit on `draft/<editor>` and returns the preview URL.
+- Tool responses and error messages are German, because the club works in German.
+- There is no tool for arbitrary files, paths, HTML or Git operations.
+
+### 6.2 Login and authorization
+
+- The Worker acts as OAuth 2.1 authorization server and resource server toward Claude:
+  PKCE S256, protected resource metadata (RFC 9728), `resource` indicator (RFC 8707), CIMD with DCR as fallback,
+  rotating refresh tokens. An established library provides this (candidate: `workers-oauth-provider`).
+- The person logs in at Cloudflare Access with an email one-time code.
+- Our own code checks: valid token, email on the allowlist, role.
+- The allowlist (email and role) lives in Cloudflare KV, not in Git. Only `admin` changes it, through `manage_editors`.
+  Every change writes an audit entry: acting admin's email, time, affected email, old and new role.
+- Each request authorizes again; there is no implicit trust from an earlier call.
+
+### 6.3 Upload
+
+- The upload page uses the same login.
+- The Worker checks file type by magic bytes (JPEG, PNG, WebP, PDF) and limits size to 10 MB.
+- The Worker re-encodes images with a WASM codec. This removes EXIF and GPS data before anything reaches Git.
+- PDFs are stored unchanged and never rendered by our code.
+- The upload commits the file to `content/media/` on the editor's draft branch and returns the upload ID.
+
+## 7. Pipeline and hosting (frame for sub-project 3)
+
+- **GitHub App** for the backend: installed on the content repo only, permission `contents: write`, no `workflows` permission.
+  GitHub therefore rejects every change to CI files from the backend.
+- **Branch ruleset:** the app pushes to `draft/*`. Changes reach `main` only through merges with green required checks.
+- **Guard check:** a required CI check fails when a bot commit touches files outside `content/`.
+- **Audit trail:** every commit has the editor as author and the app as committer.
+- **Cloudflare Pages:** builds every draft branch as preview (behind Access) and `main` as production.
+- **Nightly build:** fetches the nuLiga ICS feeds. If a feed fails, the build uses the last good data or shows a link to nuLiga.
+  A deploy never fails because of nuLiga.
+- **Mirror:** a nightly job mirrors the repo to a second remote (for example Codeberg).
+- **Accounts:** all accounts belong to the club, with two admins and documented access.
+
+## 8. Error handling
+
+| Situation | Behavior |
+|---|---|
+| Schema violation | Tool returns a German list: field and broken rule, for example `photo.consent: Jugendfoto braucht Einverständnis` |
+| Git API error | Idempotent retry; after that a clear error message, no partial commits |
+| Publish conflict | `publish_draft` stops with a message; it never merges automatically |
+| Token invalid or email not on allowlist | 401 with `WWW-Authenticate` and resource metadata; no details about the reason |
+| Upload rejected | Message with the reason (type, size) |
+| nuLiga feed down | Build continues with last good data |
+
+Logs never contain tokens or content data. The only personal data in logs is the acting editor's email in audit entries.
+
+## 9. Testing
+
+Development follows TDD: red, green, refactor.
+
+| Area | Tests |
+|---|---|
+| `schema/` | Unit tests per type; every protection rule starts as a failing test |
+| `mcp/` tools | Tests against a Git test double; contract tests against the MCP SDK |
+| Auth | Resource-server checks: missing token, wrong audience, email not on allowlist, wrong role |
+| Upload | Wrong magic bytes, oversize, EXIF removed after re-encoding |
+| CI guard | A bot commit outside `content/` is blocked |
+| `site/` | Playwright end-to-end tests and axe accessibility checks on the built pages |
+| Security | The relevant OWASP ASVS 5.0 L2 requirements, mainly chapters V4, V5, V8, V10, V13 and V16, mapped to tests. The plan of sub-project 4 takes the IDs from the ASVS script |
+
+## 10. Out of scope for v1
+
+- Web editor (v2, same backend).
+- Four-eyes publishing and per-team permissions.
+- Newsletter with double opt-in.
+- Online forms; the only candidate later is an anonymous "Kummerkasten".
+- Helper sign-ups (the Event links to an external tool).
+- Content migration from the old site.
+
+## 11. Open points for the club
+
+- Current status of Capoeira, Alte Herren, hobby football.
+- Is the Förderverein still active, and who is its board?
+- Status of the "Qualitätsbündnis Sport NRW".
+- Who receives which role mail alias? Where are the mailboxes hosted after the IONOS cleanup?
+- Which of the 8 calendar feeds belong to which team?
+- Which volunteers edit, and do they have Claude accounts?
+- The club board accepts Cloudflare as a US provider (DPA, privacy notice).
