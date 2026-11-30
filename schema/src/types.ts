@@ -1,0 +1,189 @@
+import { z } from 'zod';
+import { markdownSchema } from './markdown.ts';
+import {
+  archivedSchema,
+  dateSchema,
+  httpsUrlSchema,
+  idSchema,
+  imageRefSchema,
+  mailAliasSchema,
+  mediaRefSchema,
+  phoneSchema,
+  photoSchema,
+  seasonSchema,
+  timeSchema,
+  trainingSlotSchema,
+} from './primitives.ts';
+
+const nameSchema = z.string().min(1, 'Name fehlt').max(120);
+const titleSchema = z.string().min(1, 'Titel fehlt').max(160);
+const orderSchema = z.number().int().default(100);
+const idListSchema = z.array(idSchema).default([]);
+
+export const genderSchema = z.enum(['female', 'male', 'mixed']);
+export type Gender = z.infer<typeof genderSchema>;
+
+export const ageClassSchema = z.enum(['senior', 'A', 'B', 'C', 'D', 'E', 'F', 'pre-group', 'kiga']);
+export type AgeClass = z.infer<typeof ageClassSchema>;
+
+export const teamSchema = z
+  .strictObject({
+    name: nameSchema,
+    gender: genderSchema,
+    ageClass: ageClassSchema,
+    season: seasonSchema,
+    matchMode: z.enum(['league', 'tournaments', 'none']),
+    league: z.string().min(1).max(120).optional(),
+    group: z.string().min(1).max(120).optional(),
+    coaches: idListSchema,
+    trainingSlots: z.array(trainingSlotSchema).default([]),
+    nuligaUrl: httpsUrlSchema.optional(),
+    icsUrl: httpsUrlSchema.optional(),
+    photo: photoSchema.optional(),
+    order: orderSchema,
+    archived: archivedSchema,
+  })
+  .refine((team) => team.matchMode !== 'league' || team.league !== undefined, {
+    message: 'Liga fehlt (Spielbetrieb "league")',
+    path: ['league'],
+  });
+export type Team = z.infer<typeof teamSchema>;
+
+export const departmentSchema = z.strictObject({
+  name: nameSchema,
+  description: markdownSchema,
+  leader: idSchema.optional(),
+  trainingSlots: z.array(trainingSlotSchema).default([]),
+  intake: z.enum(['open', 'full']).default('open'),
+  order: orderSchema,
+  archived: archivedSchema,
+});
+export type Department = z.infer<typeof departmentSchema>;
+
+export const personSchema = z.strictObject({
+  name: nameSchema,
+  phone: phoneSchema.optional(),
+  photo: photoSchema.optional(),
+  archived: archivedSchema,
+});
+export type Person = z.infer<typeof personSchema>;
+
+export const roleKindSchema = z.enum(['board', 'trainer', 'department', 'function']);
+export type RoleKind = z.infer<typeof roleKindSchema>;
+
+export const roleSchema = z.strictObject({
+  title: titleSchema,
+  kind: roleKindSchema,
+  people: idListSchema,
+  mailAlias: mailAliasSchema.optional(),
+  termEnd: z.number().int().min(2000).max(2100).optional(),
+  order: orderSchema,
+  archived: archivedSchema,
+});
+export type Role = z.infer<typeof roleSchema>;
+
+export const venueSchema = z.strictObject({
+  name: nameSchema,
+  kind: z.enum(['hall', 'field', 'clubhouse']),
+  street: z.string().min(1, 'Straße fehlt').max(120),
+  postalCode: z.string().regex(/^\d{5}$/, 'Postleitzahl mit 5 Ziffern angeben'),
+  city: z.string().min(1, 'Ort fehlt').max(80),
+  directions: markdownSchema.optional(),
+  parking: z.string().max(500).optional(),
+  notes: z.string().max(500).optional(),
+  archived: archivedSchema,
+});
+export type Venue = z.infer<typeof venueSchema>;
+
+export const newsSchema = z.strictObject({
+  title: titleSchema,
+  date: dateSchema,
+  teams: idListSchema,
+  departments: idListSchema,
+  image: photoSchema.optional(),
+  archived: archivedSchema,
+});
+export type News = z.infer<typeof newsSchema>;
+
+const labelSchema = z.string().min(1).max(160);
+
+export const eventSchema = z
+  .strictObject({
+    title: titleSchema,
+    series: idSchema.optional(),
+    start: dateSchema,
+    end: dateSchema,
+    venue: idSchema,
+    description: markdownSchema.optional(),
+    ageClasses: z.array(z.string().min(1).max(60)).default([]),
+    fees: z
+      .array(z.strictObject({ label: labelSchema, amountEur: z.number().nonnegative() }))
+      .default([]),
+    deadlines: z.array(z.strictObject({ label: labelSchema, date: dateSchema })).default([]),
+    schedule: z
+      .array(z.strictObject({ date: dateSchema, time: timeSchema, label: labelSchema }))
+      .default([]),
+    participants: z
+      .array(
+        z.strictObject({
+          group: z.string().min(1).max(80),
+          clubs: z.array(z.string().min(1).max(120)),
+        }),
+      )
+      .default([]),
+    documents: idListSchema,
+    sponsors: idListSchema,
+    liveTickerUrl: httpsUrlSchema.optional(),
+    helperSignupUrl: httpsUrlSchema.optional(),
+    archived: archivedSchema,
+  })
+  .refine((event) => event.end >= event.start, {
+    message: 'Ende liegt vor dem Beginn',
+    path: ['end'],
+  });
+export type ClubEvent = z.infer<typeof eventSchema>;
+
+export const documentSchema = z.strictObject({
+  title: titleSchema,
+  group: z.string().min(1, 'Gruppe fehlt').max(80),
+  file: mediaRefSchema,
+  year: z.number().int().min(1900).max(2100).optional(),
+  archived: archivedSchema,
+});
+export type ContentDocument = z.infer<typeof documentSchema>;
+
+export const sponsorSchema = z.strictObject({
+  name: nameSchema,
+  logo: imageRefSchema,
+  url: httpsUrlSchema.optional(),
+  level: z.enum(['main', 'partner', 'supporter']).default('supporter'),
+  tournamentPartner: z.boolean().default(false),
+  order: orderSchema,
+  archived: archivedSchema,
+});
+export type Sponsor = z.infer<typeof sponsorSchema>;
+
+export const feeTableSchema = z.strictObject({
+  title: titleSchema,
+  rows: z
+    .array(
+      z.strictObject({
+        category: z.string().min(1).max(120),
+        amountEur: z.number().nonnegative(),
+        period: z.enum(['month', 'quarter', 'year', 'once']),
+      }),
+    )
+    .min(1, 'Mindestens eine Zeile angeben'),
+  notes: markdownSchema.optional(),
+  order: orderSchema,
+  archived: archivedSchema,
+});
+export type FeeTable = z.infer<typeof feeTableSchema>;
+
+export const pageSchema = z.strictObject({
+  title: titleSchema,
+  section: z.enum(['club', 'handball', 'support-association', 'prevention', 'legal']).optional(),
+  order: orderSchema,
+  archived: archivedSchema,
+});
+export type Page = z.infer<typeof pageSchema>;
