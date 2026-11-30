@@ -1,0 +1,69 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import PeopleList from '../../components/PeopleList.astro';
+import TrainingTable from '../../components/TrainingTable.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { mailAddress, mediaUrl } from '../../lib/site.ts';
+import { active, birthYears, resolveRole } from '../../lib/views.ts';
+
+export const getStaticPaths = (async () => {
+  const store = await getStore();
+  return active(store.teams).map((team) => {
+    const coaches = team.coaches.flatMap((id) => {
+      const role = store.roles.find((candidate) => candidate.id === id);
+      return role && !role.archived ? [resolveRole(store, role)] : [];
+    });
+    const rows = team.trainingSlots.map((slot) => ({
+      ...slot,
+      venueName: store.venues.find((venue) => venue.id === slot.venue)?.name ?? slot.venue,
+    }));
+    return { params: { id: team.id }, props: { team, coaches, rows } };
+  });
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { team, coaches, rows } = Astro.props;
+const years = birthYears(team.season, team.ageClass);
+const contact = coaches.find((coach) => coach.role.mailAlias !== undefined)?.role.mailAlias;
+const matchModeText = { league: team.league, tournaments: 'Nur Turniere', none: 'Kein Spielbetrieb' }[team.matchMode];
+---
+
+<Base title={team.name}>
+  <h1>{team.name}</h1>
+  {
+    team.photo && (
+      <figure>
+        <img src={mediaUrl(team.photo.file)} alt={team.photo.alt} />
+        {team.photo.caption && <figcaption>{team.photo.caption}</figcaption>}
+      </figure>
+    )
+  }
+  <dl>
+    <dt>Saison</dt>
+    <dd>{team.season}</dd>
+    <dt>Spielbetrieb</dt>
+    <dd>{matchModeText}{team.group && `, ${team.group}`}</dd>
+    {
+      years && (
+        <>
+          <dt>Jahrgänge</dt>
+          <dd>Jahrgänge {years[0]} und {years[1]}</dd>
+        </>
+      )
+    }
+    <dt>Training geleitet von</dt>
+    <dd><PeopleList roles={coaches} /></dd>
+    {
+      contact && (
+        <>
+          <dt>Kontakt</dt>
+          <dd><a href={`mailto:${mailAddress(contact)}`}>{mailAddress(contact)}</a></dd>
+        </>
+      )
+    }
+  </dl>
+  <h2>Trainingszeiten</h2>
+  <TrainingTable rows={rows} />
+  {team.nuligaUrl && <p><a href={team.nuligaUrl}>Tabelle und Spielplan auf nuLiga</a></p>}
+</Base>

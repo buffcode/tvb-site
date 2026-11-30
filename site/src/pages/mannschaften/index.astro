@@ -1,0 +1,26 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { teamGroups } from '../../lib/views.ts';
+
+const groups = teamGroups(await getStore());
+---
+
+<Base title="Mannschaften">
+  <h1>Mannschaften</h1>
+  {
+    groups.map((group) => (
+      <section>
+        <h2>{group.label}</h2>
+        <ul>
+          {group.teams.map((team) => (
+            <li>
+              <a href={`/mannschaften/${team.id}/`}>{team.name}</a>
+              {team.league && <span> – {team.league}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</Base>

@@ -1,0 +1,17 @@
+---
+import TrainingTable from '../components/TrainingTable.astro';
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { trainingTimes } from '../lib/views.ts';
+
+const rows = trainingTimes(await getStore()).map((row) => ({
+  ...row.slot,
+  venueName: row.venue?.name ?? row.slot.venue,
+  owner: { name: row.ownerName, href: `/${row.ownerKind === 'team' ? 'mannschaften' : 'abteilungen'}/${row.ownerId}/` },
+}));
+---
+
+<Base title="Trainingszeiten">
+  <h1>Trainingszeiten</h1>
+  <TrainingTable rows={rows} />
+</Base>

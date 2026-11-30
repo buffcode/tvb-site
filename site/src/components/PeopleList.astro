@@ -1,0 +1,11 @@
+---
+import type { ResolvedRole } from '../lib/views.ts';
+
+interface Props {
+  roles: ResolvedRole[];
+}
+
+const names = Astro.props.roles.flatMap((resolved) => resolved.people.map((person) => person.name));
+---
+
+{names.length === 0 ? <span>noch offen</span> : <span>{names.join(', ')}</span>}

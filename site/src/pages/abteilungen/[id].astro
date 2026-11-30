@@ -1,0 +1,46 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import Markdown from '../../components/Markdown.astro';
+import PeopleList from '../../components/PeopleList.astro';
+import TrainingTable from '../../components/TrainingTable.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { mailAddress } from '../../lib/site.ts';
+import { active, resolveRole } from '../../lib/views.ts';
+
+export const getStaticPaths = (async () => {
+  const store = await getStore();
+  return active(store.departments).map((department) => {
+    const leaderRole = store.roles.find((role) => role.id === department.leader && !role.archived);
+    const leader = leaderRole ? resolveRole(store, leaderRole) : undefined;
+    const rows = department.trainingSlots.map((slot) => ({
+      ...slot,
+      venueName: store.venues.find((venue) => venue.id === slot.venue)?.name ?? slot.venue,
+    }));
+    return { params: { id: department.id }, props: { department, leader, rows } };
+  });
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { department, leader, rows } = Astro.props;
+---
+
+<Base title={department.name}>
+  <h1>{department.name}</h1>
+  <Markdown text={department.description} />
+  {department.intake === 'full' && <p><strong>Die Gruppe ist voll. Bitte vorher Kontakt aufnehmen.</strong></p>}
+  {
+    leader && (
+      <p>
+        {leader.role.title}: <PeopleList roles={[leader]} />
+        {leader.role.mailAlias && (
+          <>
+            {' '}– <a href={`mailto:${mailAddress(leader.role.mailAlias)}`}>{mailAddress(leader.role.mailAlias)}</a>
+          </>
+        )}
+      </p>
+    )
+  }
+  <h2>Trainingszeiten</h2>
+  <TrainingTable rows={rows} />
+</Base>

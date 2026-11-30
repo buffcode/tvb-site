@@ -1,0 +1,27 @@
+---
+import PeopleList from '../components/PeopleList.astro';
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { coachOverview } from '../lib/views.ts';
+
+const rows = coachOverview(await getStore());
+---
+
+<Base title="Trainerinnen und Trainer">
+  <h1>Trainerinnen und Trainer</h1>
+  <table>
+    <thead>
+      <tr><th scope="col">Mannschaft</th><th scope="col">Training geleitet von</th></tr>
+    </thead>
+    <tbody>
+      {
+        rows.map((row) => (
+          <tr>
+            <td><a href={`/mannschaften/${row.team.id}/`}>{row.team.name}</a></td>
+            <td><PeopleList roles={row.coaches} /></td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</Base>

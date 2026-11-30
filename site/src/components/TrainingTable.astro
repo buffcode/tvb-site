@@ -1,0 +1,40 @@
+---
+import type { Weekday } from '@tvb/schema';
+import { WEEKDAY_LABELS } from '../lib/site.ts';
+
+interface Props {
+  rows: { weekday: Weekday; start: string; end: string; venueName: string; owner?: { name: string; href: string } }[];
+}
+
+const { rows } = Astro.props;
+const showOwner = rows.some((row) => row.owner !== undefined);
+---
+
+{
+  rows.length === 0 ? (
+    <p>Keine Trainingszeiten eingetragen.</p>
+  ) : (
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Tag</th>
+          <th scope="col">Zeit</th>
+          {showOwner && <th scope="col">Gruppe</th>}
+          <th scope="col">Ort</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr>
+            <td>{WEEKDAY_LABELS[row.weekday]}</td>
+            <td>
+              {row.start}–{row.end} Uhr
+            </td>
+            {showOwner && <td>{row.owner && <a href={row.owner.href}>{row.owner.name}</a>}</td>}
+            <td>{row.venueName}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}

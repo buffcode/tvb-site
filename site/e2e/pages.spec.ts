@@ -8,6 +8,14 @@ export const routes: [string, string][] = [
   ['/datenschutz/', 'Datenschutz'],
   ['/praevention/', 'Prävention'],
   ['/geschichte/', 'Geschichte'],
+  ['/mannschaften/', 'Mannschaften'],
+  ['/mannschaften/damen-1/', '1. Damen'],
+  ['/mannschaften/kiga/', 'KiGa-Liga'],
+  ['/abteilungen/', 'Abteilungen'],
+  ['/abteilungen/tischtennis/', 'Tischtennis'],
+  ['/trainingszeiten/', 'Trainingszeiten'],
+  ['/trainer/', 'Trainerinnen und Trainer'],
+  ['/jugend/altersklassen/', 'Altersklassen'],
 ];
 
 for (const [path, heading] of routes) {
@@ -43,4 +51,46 @@ test('Fußzeile verlinkt Prävention, Impressum und Datenschutz', async ({ page 
 test('Markdown wird ohne rohes HTML gerendert', async ({ page }) => {
   await page.goto('/geschichte/');
   await expect(page.locator('main strong')).toHaveText('1912');
+});
+
+test('Mannschaftsseite zeigt Liga, Trainer und Trainingszeiten', async ({ page }) => {
+  await page.goto('/mannschaften/damen-1/');
+  await expect(page.getByText('Regionalliga')).toBeVisible();
+  await expect(page.getByText('Max Mustermann')).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /Dienstag.*20:30.*22:00.*Sporthalle Beispiel/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Tabelle und Spielplan auf nuLiga' }),
+  ).toHaveAttribute('href', 'https://hnr-handball.liga.nu/');
+});
+
+test('Jugendmannschaft zeigt Jahrgänge, offene Trainerstelle und kein Spielbetrieb', async ({
+  page,
+}) => {
+  await page.goto('/mannschaften/wd-jugend/');
+  await expect(page.getByText('Jahrgänge 2013 und 2014')).toBeVisible();
+  await expect(page.getByText('noch offen')).toBeVisible();
+  await page.goto('/mannschaften/kiga/');
+  await expect(page.getByText('Kein Spielbetrieb')).toBeVisible();
+});
+
+test('Trainingszeiten fassen Mannschaften und Abteilungen zusammen', async ({ page }) => {
+  await page.goto('/trainingszeiten/');
+  const rows = page.getByRole('row');
+  await expect(rows.nth(1)).toContainText('Montag');
+  await expect(rows.nth(1)).toContainText('Tischtennis');
+});
+
+test('Abteilung zeigt Aufnahmestopp und Leitung', async ({ page }) => {
+  await page.goto('/abteilungen/tischtennis/');
+  await expect(
+    page.getByText('Die Gruppe ist voll. Bitte vorher Kontakt aufnehmen.'),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'tischtennis@tvbiefang1912.de' })).toBeVisible();
+});
+
+test('Altersklassen zeigen die Jahrgänge der aktuellen Saison', async ({ page }) => {
+  await page.goto('/jugend/altersklassen/');
+  await expect(page.getByRole('row', { name: /D-Jugend.*2013.*2014/ })).toBeVisible();
 });

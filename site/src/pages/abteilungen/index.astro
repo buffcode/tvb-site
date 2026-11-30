@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { active } from '../../lib/views.ts';
+
+const departments = active((await getStore()).departments).toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'de'));
+---
+
+<Base title="Abteilungen">
+  <h1>Abteilungen</h1>
+  <ul>
+    {departments.map((department) => <li><a href={`/abteilungen/${department.id}/`}>{department.name}</a></li>)}
+  </ul>
+</Base>

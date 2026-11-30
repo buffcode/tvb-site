@@ -1,0 +1,34 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { YOUTH_AGE_CLASSES, birthYears, currentSeason } from '../../lib/views.ts';
+
+const season = currentSeason(await getStore());
+---
+
+<Base title="Altersklassen">
+  <h1>Altersklassen</h1>
+  {
+    season === undefined ? (
+      <p>Noch keine Saison eingetragen.</p>
+    ) : (
+      <table>
+        <caption>Saison {season}</caption>
+        <thead>
+          <tr><th scope="col">Altersklasse</th><th scope="col">Jahrgänge</th></tr>
+        </thead>
+        <tbody>
+          {YOUTH_AGE_CLASSES.map(({ ageClass, label }) => {
+            const years = birthYears(season, ageClass);
+            return (
+              <tr>
+                <td>{label}</td>
+                <td>{years && `${years[0]} und ${years[1]}`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    )
+  }
+</Base>
