@@ -1,0 +1,72 @@
+---
+import { SITE_NAME } from '../lib/site.ts';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const current = Astro.url.pathname;
+const nav = [
+  { href: '/aktuelles/', label: 'Aktuelles' },
+  { href: '/mannschaften/', label: 'Mannschaften' },
+  { href: '/abteilungen/', label: 'Abteilungen' },
+  { href: '/trainingszeiten/', label: 'Trainingszeiten' },
+  { href: '/jugendturnier/', label: 'Jugendturnier' },
+  { href: '/verein/vorstand/', label: 'Verein' },
+  { href: '/kontakt/', label: 'Kontakt' },
+];
+---
+
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title === SITE_NAME ? title : `${title} – ${SITE_NAME}`}</title>
+    {description && <meta name="description" content={description} />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Zum Inhalt springen</a>
+    <header>
+      <a class="brand" href="/">{SITE_NAME}</a>
+      <nav aria-label="Hauptnavigation">
+        <ul>
+          {
+            nav.map((item) => (
+              <li>
+                <a href={item.href} aria-current={current.startsWith(item.href) ? 'page' : undefined}>
+                  {item.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer>
+      <nav aria-label="Rechtliches und Hilfe">
+        <ul>
+          <li><a href="/praevention/">Prävention und Ansprechpersonen</a></li>
+          <li><a href="/kontakt/">Kontakt</a></li>
+          <li><a href="/impressum/">Impressum</a></li>
+          <li><a href="/datenschutz/">Datenschutz</a></li>
+        </ul>
+      </nav>
+    </footer>
+    <style is:global>
+      body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0 auto; max-width: 60rem; padding: 0 1rem; color: #1a1a1a; background: #fff; }
+      a { color: #0b4f9c; }
+      .skip-link { position: absolute; left: -999px; }
+      .skip-link:focus { left: 1rem; top: 1rem; background: #fff; padding: 0.5rem; }
+      nav ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1rem; }
+      table { border-collapse: collapse; }
+      th, td { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #ddd; }
+      img { max-width: 100%; height: auto; }
+    </style>
+  </body>
+</html>

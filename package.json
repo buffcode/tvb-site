@@ -10,7 +10,9 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p schema/tsconfig.json",
+    "typecheck": "tsc -p schema/tsconfig.json && npm run -s check -w site",
+    "build": "npm run build -w site",
+    "e2e": "npm run e2e -w site",
     "test": "vitest run",
     "validate": "node schema/src/cli/validate.ts",
     "prepare": "husky"

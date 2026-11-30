@@ -1,0 +1,22 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import Markdown from '../components/Markdown.astro';
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { active } from '../lib/views.ts';
+
+export const getStaticPaths = (async () => {
+  const store = await getStore();
+  return active(store.pages).map((page) => ({ params: { page: page.id }, props: { page } }));
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { page } = Astro.props;
+---
+
+<Base title={page.title}>
+  <article>
+    <h1>{page.title}</h1>
+    <Markdown text={page.body} />
+  </article>
+</Base>

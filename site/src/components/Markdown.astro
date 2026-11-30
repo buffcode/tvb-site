@@ -1,0 +1,12 @@
+---
+import { renderMarkdown } from '@tvb/schema';
+
+interface Props {
+  text: string;
+}
+
+// Safe: the renderer escapes HTML and the loader has checked the Markdown subset.
+const html = renderMarkdown(Astro.props.text);
+---
+
+<div class="markdown" set:html={html} />
