@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { checkMarkdown, markdownSchema, renderMarkdown } from '../src/markdown.ts';
+
+describe('markdown subset', () => {
+  it('renders headings, lists, links and emphasis', () => {
+    const html = renderMarkdown(
+      '## Training\n\n- **Dienstag** und *Donnerstag*\n- [nuLiga](https://hnr-handball.liga.nu/)',
+    );
+    expect(html).toContain('<h2>Training</h2>');
+    expect(html).toContain('<strong>Dienstag</strong>');
+    expect(html).toContain('<em>Donnerstag</em>');
+    expect(html).toContain('<a href="https://hnr-handball.liga.nu/">nuLiga</a>');
+  });
+
+  it('escapes raw HTML instead of rendering it', () => {
+    const html = renderMarkdown('<script>alert(1)</script>');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('does not render images or javascript links', () => {
+    expect(renderMarkdown('![Bild](https://example.org/a.png)')).not.toContain('<img');
+    expect(renderMarkdown('[x](javascript:alert(1))')).not.toContain('href="javascript');
+  });
+
+  it('accepts https and site-relative links', () => {
+    expect(checkMarkdown('[a](https://example.org) [b](/kontakt/)')).toEqual([]);
+  });
+
+  it('reports http and protocol-relative links', () => {
+    expect(checkMarkdown('[a](http://example.org)')).toEqual([
+      'Link nicht erlaubt: http://example.org (nur https:// oder interne Pfade mit /)',
+    ]);
+    expect(checkMarkdown('[a](//example.org)')).toHaveLength(1);
+  });
+
+  it('reports level-1 headings', () => {
+    expect(checkMarkdown('# Titel')).toEqual([
+      'Überschrift # nicht erlaubt, bitte ## bis #### verwenden',
+    ]);
+  });
+
+  it('exposes issues through the zod schema', () => {
+    const result = markdownSchema.safeParse('[a](http://example.org)');
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain('Link nicht erlaubt');
+  });
+});
