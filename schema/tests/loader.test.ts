@@ -148,7 +148,7 @@ describe('loadContent', () => {
         symlink(join(dir, 'venues/a.yaml'), join(dir, 'venues/b.yaml')),
       );
       expect(issues).toEqual([
-        { file: 'venues/b.yaml', path: '', message: 'Nur .yaml-Dateien erlaubt' },
+        { file: 'venues/b.yaml', path: '', message: 'Symbolische Links sind nicht erlaubt' },
       ]);
     });
 
@@ -161,7 +161,7 @@ describe('loadContent', () => {
         {
           file: 'media/logo.png',
           path: '',
-          message: 'Ungültiger Dateiname oder Dateityp in media/',
+          message: 'Symbolische Links sind nicht erlaubt',
         },
       ]);
     });

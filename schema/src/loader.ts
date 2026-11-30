@@ -81,6 +81,10 @@ async function loadCollection(
   if (!entries) return;
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     const file = `${name}/${entry.name}`;
+    if (entry.isSymbolicLink()) {
+      issues.push({ file, path: '', message: 'Symbolische Links sind nicht erlaubt' });
+      continue;
+    }
     if (!entry.isFile() || !entry.name.endsWith(extension)) {
       issues.push({ file, path: '', message: `Nur ${extension}-Dateien erlaubt` });
       continue;
@@ -127,6 +131,10 @@ async function loadMedia(root: string, store: ContentStore, issues: ContentIssue
   if (!entries) return;
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     const file = `media/${entry.name}`;
+    if (entry.isSymbolicLink()) {
+      issues.push({ file, path: '', message: 'Symbolische Links sind nicht erlaubt' });
+      continue;
+    }
     if (!entry.isFile() || !MEDIA_FILE_PATTERN.test(entry.name)) {
       issues.push({ file, path: '', message: 'Ungültiger Dateiname oder Dateityp in media/' });
       continue;
