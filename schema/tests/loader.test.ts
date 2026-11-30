@@ -1,9 +1,25 @@
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatIssues, loadContent } from '../src/loader.ts';
 import { writeTree } from './helpers.ts';
 
 const venue =
   'name: Sporthalle\nkind: hall\nstreet: Weg 1\npostalCode: "46149"\ncity: Oberhausen\n';
+
+async function issuesFor(
+  files: Record<string, string | Uint8Array>,
+  extra: (dir: string, outside: string) => Promise<void>,
+) {
+  const dir = await writeTree(files);
+  const outside = await mkdtemp(join(tmpdir(), 'tvb-outside-'));
+  await writeFile(join(outside, 'logo.png'), 'x');
+  await extra(dir, outside);
+  const result = await loadContent(dir);
+  if (result.ok) throw new Error('expected issues');
+  return result.issues;
+}
 
 describe('loadContent', () => {
   it('loads valid YAML and Markdown entries with ids and defaults', async () => {
@@ -110,6 +126,93 @@ describe('loadContent', () => {
       'media/Foto 1.jpg',
       'media/run.sh',
     ]);
+  });
+
+  describe('filesystem shape', () => {
+    it('rejects a symlinked media folder', async () => {
+      const issues = await issuesFor({}, (dir, outside) => symlink(outside, join(dir, 'media')));
+      expect(issues).toEqual([
+        { file: 'media', path: '', message: 'Symbolische Links sind nicht erlaubt' },
+      ]);
+    });
+
+    it('rejects a symlinked collection folder', async () => {
+      const issues = await issuesFor({}, (dir, outside) => symlink(outside, join(dir, 'venues')));
+      expect(issues).toEqual([
+        { file: 'venues', path: '', message: 'Symbolische Links sind nicht erlaubt' },
+      ]);
+    });
+
+    it('rejects a symlinked file inside a collection folder', async () => {
+      const issues = await issuesFor({ 'venues/a.yaml': venue }, (dir) =>
+        symlink(join(dir, 'venues/a.yaml'), join(dir, 'venues/b.yaml')),
+      );
+      expect(issues).toEqual([
+        { file: 'venues/b.yaml', path: '', message: 'Nur .yaml-Dateien erlaubt' },
+      ]);
+    });
+
+    it('rejects a symlinked file inside media', async () => {
+      const issues = await issuesFor({}, async (dir, outside) => {
+        await mkdir(join(dir, 'media'));
+        await symlink(join(outside, 'logo.png'), join(dir, 'media/logo.png'));
+      });
+      expect(issues).toEqual([
+        {
+          file: 'media/logo.png',
+          path: '',
+          message: 'Ungültiger Dateiname oder Dateityp in media/',
+        },
+      ]);
+    });
+
+    it('rejects a symlinked allowed non-folder entry', async () => {
+      const issues = await issuesFor({}, (dir, outside) =>
+        symlink(join(outside, 'logo.png'), join(dir, 'README.md')),
+      );
+      expect(issues).toEqual([
+        { file: 'README.md', path: '', message: 'Symbolische Links sind nicht erlaubt' },
+      ]);
+    });
+
+    it('rejects a regular file named like media or a collection', async () => {
+      const issues = await issuesFor({ media: 'x', venues: 'x' }, async () => {});
+      expect(issues).toEqual([
+        { file: 'media', path: '', message: 'Muss ein Ordner sein' },
+        { file: 'venues', path: '', message: 'Muss ein Ordner sein' },
+      ]);
+    });
+
+    it('rejects oversized collection files without reading them', async () => {
+      const issues = await issuesFor(
+        { 'venues/halle.yaml': 'a: ' + 'x'.repeat(262_144) },
+        async () => {},
+      );
+      expect(issues).toEqual([
+        {
+          file: 'venues/halle.yaml',
+          path: '',
+          message: 'Datei ist zu groß (max. 256 KB)',
+        },
+      ]);
+    });
+  });
+
+  it('rejects YAML alias bombs', async () => {
+    const aliases = Array.from({ length: 25 }, () => '*a').join(', ');
+    const dir = await writeTree({ 'venues/halle.yaml': `a: &a x\nb: [${aliases}]\n` });
+    const result = await loadContent(dir);
+    if (result.ok) throw new Error('expected issues');
+    expect(result.issues[0]).toMatchObject({ file: 'venues/halle.yaml', path: '' });
+    expect(result.issues[0]?.message).toMatch(/^YAML-Fehler/);
+  });
+
+  it('rejects a __proto__ key in a venue file', async () => {
+    const dir = await writeTree({ 'venues/halle.yaml': `${venue}__proto__:\n  polluted: true\n` });
+    const result = await loadContent(dir);
+    if (result.ok) throw new Error('expected issues');
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatchObject({ file: 'venues/halle.yaml' });
   });
 
   it('formats issues as one line each', () => {

@@ -1,4 +1,5 @@
-import { readdir, readFile } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { ZodError } from 'zod';
@@ -15,6 +16,9 @@ import {
   type ContentIssue,
   type ContentStore,
 } from './registry.ts';
+
+const FOLDER_NAMES = new Set<string>([...COLLECTION_NAMES, 'media']);
+const MAX_FILE_BYTES = 262_144;
 
 export type LoadResult = { ok: true; store: ContentStore } | { ok: false; issues: ContentIssue[] };
 
@@ -50,6 +54,21 @@ function parseMarkdownFile(text: string): Parsed {
   }
 }
 
+async function listFolder(
+  root: string,
+  name: string,
+  issues: ContentIssue[],
+): Promise<Dirent[] | undefined> {
+  try {
+    return await readdir(join(root, name), { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      issues.push({ file: name, path: '', message: 'Ordner nicht lesbar' });
+    }
+    return undefined;
+  }
+}
+
 async function loadCollection(
   root: string,
   name: CollectionName,
@@ -58,12 +77,8 @@ async function loadCollection(
 ): Promise<void> {
   const { format, schema } = collections[name];
   const extension = format === 'yaml' ? '.yaml' : '.md';
-  let entries;
-  try {
-    entries = await readdir(join(root, name), { withFileTypes: true });
-  } catch {
-    return; // a missing collection folder means "no entries"
-  }
+  const entries = await listFolder(root, name, issues); // a missing folder means "no entries"
+  if (!entries) return;
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     const file = `${name}/${entry.name}`;
     if (!entry.isFile() || !entry.name.endsWith(extension)) {
@@ -77,6 +92,10 @@ async function loadCollection(
         path: '',
         message: 'Dateiname: nur Kleinbuchstaben, Ziffern und Bindestriche',
       });
+      continue;
+    }
+    if ((await stat(join(root, file))).size > MAX_FILE_BYTES) {
+      issues.push({ file, path: '', message: 'Datei ist zu groß (max. 256 KB)' });
       continue;
     }
     const text = await readFile(join(root, file), 'utf8');
@@ -104,12 +123,8 @@ async function loadCollection(
 }
 
 async function loadMedia(root: string, store: ContentStore, issues: ContentIssue[]): Promise<void> {
-  let entries;
-  try {
-    entries = await readdir(join(root, 'media'), { withFileTypes: true });
-  } catch {
-    return;
-  }
+  const entries = await listFolder(root, 'media', issues);
+  if (!entries) return;
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     const file = `media/${entry.name}`;
     if (!entry.isFile() || !MEDIA_FILE_PATTERN.test(entry.name)) {
@@ -132,6 +147,7 @@ export async function loadContent(dir: string): Promise<LoadResult> {
   }
   const issues: ContentIssue[] = [];
   const store = emptyStore();
+  const unusable = new Set<string>();
   for (const entry of rootEntries) {
     if (!ALLOWED_ROOT_ENTRIES.has(entry.name)) {
       issues.push({
@@ -139,10 +155,18 @@ export async function loadContent(dir: string): Promise<LoadResult> {
         path: '',
         message: 'Unbekannte Datei oder unbekannter Ordner',
       });
+    } else if (entry.isSymbolicLink()) {
+      issues.push({ file: entry.name, path: '', message: 'Symbolische Links sind nicht erlaubt' });
+      unusable.add(entry.name);
+    } else if (FOLDER_NAMES.has(entry.name) && !entry.isDirectory()) {
+      issues.push({ file: entry.name, path: '', message: 'Muss ein Ordner sein' });
+      unusable.add(entry.name);
     }
   }
-  for (const name of COLLECTION_NAMES) await loadCollection(dir, name, store, issues);
-  await loadMedia(dir, store, issues);
+  for (const name of COLLECTION_NAMES) {
+    if (!unusable.has(name)) await loadCollection(dir, name, store, issues);
+  }
+  if (!unusable.has('media')) await loadMedia(dir, store, issues);
   issues.push(...checkReferences(store), ...checkRequiredPages(store));
   return issues.length === 0 ? { ok: true, store } : { ok: false, issues };
 }
