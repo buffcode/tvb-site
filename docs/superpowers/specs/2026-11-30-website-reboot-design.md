@@ -18,14 +18,15 @@ We do not migrate content. The club supplies current content; the inventory of t
 | Topic | Decision | Reason |
 |---|---|---|
 | Approach | Content in Git as single source of truth; custom remote MCP server with task-shaped tools | Narrow, schema-checked writes; Git history allows revert |
-| AI client | Claude (web, desktop, mobile). The MCP server stays standards-compliant for other clients | ChatGPT does not allow write calls on custom MCP servers; Claude allows write tools on every plan |
+| AI client | Claude (web, desktop, mobile). The MCP server stays standards-compliant for other clients | Claude allows write tools on every plan, Free included. ChatGPT allows them at most on Business/Enterprise/Edu (admin-managed), so it is not an option for volunteers |
+| Repositories | Two repos: `tvb-site` (code) and `tvb-content` (content only). The backend can write only to `tvb-content` | A compromised backend can never change code that a build executes |
 | Editing paths | v1: MCP only. v2: web editor on the same backend | Smallest initial attack surface; web editor follows after review |
 | Lockout fallback in v1 | A maintainer edits Git directly; nightly repo mirror to a second remote | No dependency on one client or one account |
 | Authentication | Bought, not built: OAuth 2.1 library plus Cloudflare Access (email one-time code) | Auth, sessions and OAuth are about 80 ASVS L2 requirements; proven components cover them |
-| Hosting | H1: Cloudflare Pages + Worker + Access, GitHub + Actions, on club accounts | No server to patch, about 0 € cost; US provider covered by DPA and privacy notice |
+| Hosting | H1: Cloudflare Pages + Worker + Access, GitHub + Actions, on club accounts | No server to patch; US provider covered by DPA and privacy notice. Cost: Workers Paid 5 $/month plus a GitHub plan that allows rulesets on private repos (section 11) |
 | Permissions | Two roles: `editor`, `admin` (manages allowlist). No four-eyes publishing in v1 | YAGNI; the backend can add both later |
 | Static site generator | Astro with content collections and zod schemas | The same schemas validate site build, MCP tools and CI |
-| Match schedules | Fetched from nuLiga ICS feeds at build time, never edited by hand | The old site automated them through 8 imported calendar feeds |
+| Match schedules | Fetched from nuLiga ICS feeds at build time, never edited by hand | The old site automated them through 8 imported calendar feeds. **Assumption:** the feeds come from nuLiga; verify before sub-project 3 |
 
 ## 3. Sub-projects
 
@@ -47,28 +48,36 @@ Volunteer ── Claude ──HTTPS + OAuth 2.1──► MCP server (Cloudflare 
     │                                        │  task-shaped tools, schema checks
     └── browser ── upload page, preview ─────┤  same login (Cloudflare Access)
                                              │
-                                             ▼  GitHub App (contents: write, no workflows)
-                                     content repo: content/**  ── draft/<editor> branches
-                                             │
-nuLiga ICS feeds ── nightly build ──────────►│ GitHub Actions: validate → astro build → checks
-                                             │
+                                             ▼  GitHub App (contents: write on tvb-content only, no workflows)
+                          tvb-content (private): data files + media ── draft/<editor> branches
+                                             │ push → repository_dispatch
+                                             ▼
+nuLiga ICS feeds ── nightly ──► tvb-site Actions: code from protected main + content from the pushed branch
+                                             │   validate → astro build → checks → deploy (direct upload)
                      preview per draft branch ◄── Cloudflare Pages (behind Access)
                      production on main       ◄── Cloudflare Pages (public, static)
 ```
 
 ### 4.1 Repository layout
 
+**`tvb-site`** (code; the backend has no access):
+
 | Path | Job |
 |---|---|
 | `schema/` | zod schemas of all content types and the protection rules. Used by `site/`, `mcp/` and CI |
-| `content/` | One file per entry: YAML for structured data, Markdown for body text. `content/media/` holds uploads |
-| `site/` | Astro site. Reads only `content/` and the generated match data. The build fails on any schema error |
-| `mcp/` | Remote MCP server: Streamable HTTP, OAuth 2.1, tools, upload endpoint |
-| `.github/` | CI workflows and the guard check |
+| `site/` | Astro site. Reads only the checked-out content and the generated match data. The build fails on any schema error |
+| `mcp/` | Remote MCP server: Streamable HTTP, OAuth 2.1, tools, upload endpoint. Bundles `schema/` at deploy |
+| `.github/` | CI workflows: validate, build, deploy, nightly ICS build, mirror |
 | `docs/` | Specs, plans, runbooks, research |
 
+**`tvb-content`** (data only): one file per entry, YAML for structured data and Markdown for body text, `media/` for uploads.
+It contains no code, no `package.json` and no build configuration. The validator rejects any path outside the known content folders.
+
 Each unit has one job and a defined interface: `schema/` exports types and validators; `mcp/` and `site/`
-depend only on `schema/` and on Git, never on each other.
+depend only on `schema/` and on the content repo, never on each other.
+
+**Rule:** every build and every check takes its code from protected `main` of `tvb-site`.
+It never executes anything from a content branch; content is only parsed as data.
 
 ## 5. Content model (sub-project 1)
 
@@ -107,8 +116,10 @@ The site generates these views from the data. Nobody maintains them by hand:
 The backend enforces these rules as schema rules. CI checks them again.
 
 1. Person: phone and address fields require `consent: true` and a consent date.
-2. Team or News with `youth: true`: photos require `consent: true`; the backend rejects captions that contain person names
-   (heuristic plus check against the person list); there is no player-profile type.
+2. Team or News with `youth: true`: photos require `consent: true`. Youth photos have **no caption field**, so names cannot be attached to a photo.
+   There is no player-profile type.
+   **Limit of v1:** names in free text of youth News cannot be enforced by a schema, because minors are not in the person list.
+   The tool warns when a youth text contains capitalized word pairs that look like names; the preview step and the editors' guideline cover the rest.
 3. Contact data appears only as role mail aliases (for example `jugend@…`). There is no free-text email field.
 4. Links must use `https:`. Images and files come only from upload IDs, never from external URLs.
 5. Body text is a Markdown subset: headings, lists, links, bold, italic. No HTML, no embeds.
@@ -156,17 +167,23 @@ The backend enforces these rules as schema rules. CI checks them again.
 - The upload page uses the same login.
 - The Worker checks file type by magic bytes (JPEG, PNG, WebP, PDF) and limits size to 10 MB.
 - The Worker re-encodes images with a WASM codec. This removes EXIF and GPS data before anything reaches Git.
+  This needs the Workers Paid plan (5 $/month); the free plan allows only 10 ms CPU per request.
+  The build creates the responsive image sizes.
 - PDFs are stored unchanged and never rendered by our code.
-- The upload commits the file to `content/media/` on the editor's draft branch and returns the upload ID.
+- The upload commits the file to `media/` in `tvb-content` on the editor's draft branch and returns the upload ID.
 
 ## 7. Pipeline and hosting (frame for sub-project 3)
 
-- **GitHub App** for the backend: installed on the content repo only, permission `contents: write`, no `workflows` permission.
-  GitHub therefore rejects every change to CI files from the backend.
-- **Branch ruleset:** the app pushes to `draft/*`. Changes reach `main` only through merges with green required checks.
-- **Guard check:** a required CI check fails when a bot commit touches files outside `content/`.
+- **Both repos are private.** Draft branches and uploads hold unpublished content, and personal data must be erasable.
+- **GitHub App** for the backend: installed on `tvb-content` only, permission `contents: write`, no `workflows` permission.
+  GitHub therefore rejects every change to workflow files from the backend.
+- **Branch rulesets** on both repos: the app pushes to `draft/*` of `tvb-content`. Changes reach `main` only through merges with green required checks.
+  Rulesets on private repos need GitHub Pro or Team (see section 11).
+- **Content check:** a required check validates every content branch with the validator from `tvb-site` `main`.
+  It fails on schema errors, protection-rule violations and paths outside the known content folders.
 - **Audit trail:** every commit has the editor as author and the app as committer.
-- **Cloudflare Pages:** builds every draft branch as preview (behind Access) and `main` as production.
+- **Build and deploy:** GitHub Actions in `tvb-site` build and upload to Cloudflare Pages (direct upload),
+  every draft branch as preview behind Access, `main` as production. Pages never builds from a content branch on its own.
 - **Nightly build:** fetches the nuLiga ICS feeds. If a feed fails, the build uses the last good data or shows a link to nuLiga.
   A deploy never fails because of nuLiga.
 - **Mirror:** a nightly job mirrors the repo to a second remote (for example Codeberg).
@@ -195,7 +212,7 @@ Development follows TDD: red, green, refactor.
 | `mcp/` tools | Tests against a Git test double; contract tests against the MCP SDK |
 | Auth | Resource-server checks: missing token, wrong audience, email not on allowlist, wrong role |
 | Upload | Wrong magic bytes, oversize, EXIF removed after re-encoding |
-| CI guard | A bot commit outside `content/` is blocked |
+| Content check | A content branch with a path outside the content folders, a schema error or a rule violation fails; the check runs no code from the branch |
 | `site/` | Playwright end-to-end tests and axe accessibility checks on the built pages |
 | Security | The relevant OWASP ASVS 5.0 L2 requirements, mainly chapters V4, V5, V8, V10, V13 and V16, mapped to tests. The plan of sub-project 4 takes the IDs from the ASVS script |
 
@@ -217,3 +234,6 @@ Development follows TDD: red, green, refactor.
 - Which of the 8 calendar feeds belong to which team?
 - Which volunteers edit, and do they have Claude accounts?
 - The club board accepts Cloudflare as a US provider (DPA, privacy notice).
+- GitHub plan for rulesets on private repos: GitHub Team through the GitHub nonprofit program (free for verified
+  charitable organizations; eligibility of the club to be checked), otherwise a paid plan for the two admin seats.
+- This repository (`tv-biefang-website`) becomes `tvb-site`; `tvb-content` is created in sub-project 3.

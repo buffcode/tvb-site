@@ -1,6 +1,6 @@
 # Inventory of the old site tvbiefang1912.de
 
-Date: 2026-11-30. Source: `wget` crawl of the live site over HTTP (172 HTML pages), plus 18 parent pages fetched one by one.
+Date: 2026-11-30. Source: `wget` crawl of the live site over HTTP (154 HTML pages), plus 18 parent pages fetched one by one (172 in total).
 Purpose: input for the new information architecture and content model. We do not migrate content.
 
 > **Caveat:** everything here comes from a compromised server. Bank details, PDFs, outbound links and people
