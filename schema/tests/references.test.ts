@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { loadContent } from '../src/loader.ts';
+import { writeTree } from './helpers.ts';
+
+const team = [
+  'name: 1. Damen',
+  'gender: female',
+  'ageClass: senior',
+  'season: 2025/26',
+  'matchMode: league',
+  'league: Regionalliga',
+  'coaches: [trainer-damen-1]',
+  'trainingSlots:',
+  '  - { weekday: tue, start: "20:30", end: "22:00", venue: halle }',
+  'photo: { file: media/damen-1.jpg, alt: Mannschaftsfoto }',
+].join('\n');
+
+async function issuesFor(files: Record<string, string>, options?: { withRequiredPages?: boolean }) {
+  const result = await loadContent(await writeTree(files, options));
+  return result.ok ? [] : result.issues;
+}
+
+describe('reference integrity', () => {
+  it('reports unknown roles, venues and media of a team', async () => {
+    expect(await issuesFor({ 'teams/damen-1.yaml': team })).toEqual([
+      {
+        file: 'teams/damen-1.yaml',
+        path: 'coaches.0',
+        message: 'Verweis ins Leere: Rolle "trainer-damen-1" gibt es nicht',
+      },
+      {
+        file: 'teams/damen-1.yaml',
+        path: 'trainingSlots.0.venue',
+        message: 'Verweis ins Leere: Ort "halle" gibt es nicht',
+      },
+      {
+        file: 'teams/damen-1.yaml',
+        path: 'photo.file',
+        message: 'Verweis ins Leere: Datei "media/damen-1.jpg" gibt es nicht',
+      },
+    ]);
+  });
+
+  it('accepts a team whose references exist', async () => {
+    expect(
+      await issuesFor({
+        'teams/damen-1.yaml': team,
+        'roles/trainer-damen-1.yaml': 'title: Trainer 1. Damen\nkind: trainer\n',
+        'venues/halle.yaml':
+          'name: Halle\nkind: hall\nstreet: Weg 1\npostalCode: "46149"\ncity: Oberhausen\n',
+        'media/damen-1.jpg': 'jpg',
+      }),
+    ).toEqual([]);
+  });
+
+  it('reports unknown people of a role and unknown documents of an event', async () => {
+    const issues = await issuesFor({
+      'roles/vorsitz.yaml': 'title: Vorsitz\nkind: board\npeople: [niemand]\n',
+      'events/turnier.yaml':
+        'title: Turnier\nstart: 2026-07-11\nend: 2026-07-12\nvenue: halle\ndocuments: [regeln]\n',
+    });
+    expect(issues.map((i) => `${i.file} ${i.path}`)).toEqual([
+      'roles/vorsitz.yaml people.0',
+      'events/turnier.yaml venue',
+      'events/turnier.yaml documents.0',
+    ]);
+  });
+
+  it('rejects page ids that collide with fixed routes', async () => {
+    expect(await issuesFor({ 'pages/kontakt.md': '---\ntitle: Kontakt\n---\nText\n' })).toEqual([
+      { file: 'pages/kontakt.md', path: '', message: 'Seiten-ID "kontakt" ist reserviert' },
+    ]);
+  });
+
+  it('requires imprint, privacy and prevention pages', async () => {
+    expect(await issuesFor({}, { withRequiredPages: false })).toEqual([
+      { file: 'pages/impressum.md', path: '', message: 'Pflichtseite fehlt' },
+      { file: 'pages/datenschutz.md', path: '', message: 'Pflichtseite fehlt' },
+      { file: 'pages/praevention.md', path: '', message: 'Pflichtseite fehlt' },
+    ]);
+  });
+});

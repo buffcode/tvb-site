@@ -1,9 +1,121 @@
-import type { ContentIssue, ContentStore } from './registry.ts';
+import {
+  REQUIRED_PAGE_IDS,
+  RESERVED_PAGE_IDS,
+  collections,
+  type CollectionName,
+  type ContentIssue,
+  type ContentStore,
+} from './registry.ts';
 
-export function checkReferences(_store: ContentStore): ContentIssue[] {
-  return [];
+type Target = CollectionName | 'media';
+
+interface Reference {
+  path: string;
+  target: Target;
+  value: string;
 }
 
-export function checkRequiredPages(_store: ContentStore): ContentIssue[] {
-  return [];
+function labelOf(target: Target): string {
+  return target === 'media' ? 'Datei' : collections[target].label;
+}
+
+const one = (path: string, target: Target, value: string | undefined): Reference[] =>
+  value === undefined ? [] : [{ path, target, value }];
+
+const many = (path: string, target: Target, values: readonly string[]): Reference[] =>
+  values.map((value, index) => ({ path: `${path}.${index}`, target, value }));
+
+const venuesOf = (slots: readonly { venue: string }[]): Reference[] =>
+  slots.map((slot, index) => ({
+    path: `trainingSlots.${index}.venue`,
+    target: 'venues',
+    value: slot.venue,
+  }));
+
+export function checkReferences(store: ContentStore): ContentIssue[] {
+  const known: Record<Target, Set<string>> = {
+    teams: new Set(store.teams.map((e) => e.id)),
+    departments: new Set(store.departments.map((e) => e.id)),
+    people: new Set(store.people.map((e) => e.id)),
+    roles: new Set(store.roles.map((e) => e.id)),
+    venues: new Set(store.venues.map((e) => e.id)),
+    news: new Set(store.news.map((e) => e.id)),
+    events: new Set(store.events.map((e) => e.id)),
+    documents: new Set(store.documents.map((e) => e.id)),
+    sponsors: new Set(store.sponsors.map((e) => e.id)),
+    fees: new Set(store.fees.map((e) => e.id)),
+    pages: new Set(store.pages.map((e) => e.id)),
+    media: new Set(store.media),
+  };
+  const issues: ContentIssue[] = [];
+  const check = (file: string, references: Reference[]): void => {
+    for (const ref of references) {
+      if (!known[ref.target].has(ref.value)) {
+        issues.push({
+          file,
+          path: ref.path,
+          message: `Verweis ins Leere: ${labelOf(ref.target)} "${ref.value}" gibt es nicht`,
+        });
+      }
+    }
+  };
+
+  for (const t of store.teams) {
+    check(`teams/${t.id}.yaml`, [
+      ...many('coaches', 'roles', t.coaches),
+      ...venuesOf(t.trainingSlots),
+      ...one('photo.file', 'media', t.photo?.file),
+    ]);
+  }
+  for (const d of store.departments) {
+    check(`departments/${d.id}.yaml`, [
+      ...one('leader', 'roles', d.leader),
+      ...venuesOf(d.trainingSlots),
+    ]);
+  }
+  for (const p of store.people) {
+    check(`people/${p.id}.yaml`, one('photo.file', 'media', p.photo?.file));
+  }
+  for (const r of store.roles) {
+    check(`roles/${r.id}.yaml`, many('people', 'people', r.people));
+  }
+  for (const n of store.news) {
+    check(`news/${n.id}.md`, [
+      ...many('teams', 'teams', n.teams),
+      ...many('departments', 'departments', n.departments),
+      ...one('image.file', 'media', n.image?.file),
+    ]);
+  }
+  for (const e of store.events) {
+    check(`events/${e.id}.yaml`, [
+      ...one('venue', 'venues', e.venue),
+      ...many('documents', 'documents', e.documents),
+      ...many('sponsors', 'sponsors', e.sponsors),
+    ]);
+  }
+  for (const d of store.documents) {
+    check(`documents/${d.id}.yaml`, one('file', 'media', d.file));
+  }
+  for (const s of store.sponsors) {
+    check(`sponsors/${s.id}.yaml`, one('logo', 'media', s.logo));
+  }
+  for (const p of store.pages) {
+    if (RESERVED_PAGE_IDS.includes(p.id)) {
+      issues.push({
+        file: `pages/${p.id}.md`,
+        path: '',
+        message: `Seiten-ID "${p.id}" ist reserviert`,
+      });
+    }
+  }
+  return issues;
+}
+
+export function checkRequiredPages(store: ContentStore): ContentIssue[] {
+  const present = new Set(store.pages.filter((p) => !p.archived).map((p) => p.id));
+  return REQUIRED_PAGE_IDS.filter((id) => !present.has(id)).map((id) => ({
+    file: `pages/${id}.md`,
+    path: '',
+    message: 'Pflichtseite fehlt',
+  }));
 }
