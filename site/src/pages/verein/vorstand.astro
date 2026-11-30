@@ -1,0 +1,34 @@
+---
+import PeopleList from '../../components/PeopleList.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { mailAddress } from '../../lib/site.ts';
+import { boardRoles } from '../../lib/views.ts';
+
+const roles = boardRoles(await getStore());
+---
+
+<Base title="Vorstand">
+  <h1>Vorstand</h1>
+  <table>
+    <thead>
+      <tr><th scope="col">Amt</th><th scope="col">Name</th><th scope="col">Gewählt bis</th><th scope="col">Kontakt</th></tr>
+    </thead>
+    <tbody>
+      {
+        roles.map((resolved) => (
+          <tr>
+            <td>{resolved.role.title}</td>
+            <td><PeopleList roles={[resolved]} /></td>
+            <td>{resolved.role.termEnd ?? ''}</td>
+            <td>
+              {resolved.role.mailAlias && (
+                <a href={`mailto:${mailAddress(resolved.role.mailAlias)}`}>{mailAddress(resolved.role.mailAlias)}</a>
+              )}
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</Base>

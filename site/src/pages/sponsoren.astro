@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { mediaUrl } from '../lib/site.ts';
+import { active } from '../lib/views.ts';
+
+const LEVEL_ORDER = { main: 0, partner: 1, supporter: 2 } as const;
+const sponsors = active((await getStore()).sponsors).toSorted(
+  (a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || a.order - b.order || a.name.localeCompare(b.name, 'de'),
+);
+---
+
+<Base title="Sponsoren">
+  <h1>Sponsoren</h1>
+  <ul>
+    {
+      sponsors.map((sponsor) => (
+        <li>
+          {sponsor.url ? (
+            <a href={sponsor.url}>
+              <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} width="200" />
+            </a>
+          ) : (
+            <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} width="200" />
+          )}
+        </li>
+      ))
+    }
+  </ul>
+</Base>

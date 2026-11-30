@@ -1,0 +1,36 @@
+---
+import Markdown from '../../components/Markdown.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { formatEuro } from '../../lib/site.ts';
+import { active } from '../../lib/views.ts';
+
+const PERIOD_LABELS = { month: 'pro Monat', quarter: 'pro Quartal', year: 'pro Jahr', once: 'einmalig' } as const;
+const tables = active((await getStore()).fees).toSorted((a, b) => a.order - b.order);
+---
+
+<Base title="Beiträge">
+  <h1>Beiträge</h1>
+  {
+    tables.map((table) => (
+      <section>
+        <h2>{table.title}</h2>
+        <table>
+          <thead>
+            <tr><th scope="col">Gruppe</th><th scope="col">Betrag</th><th scope="col">Zeitraum</th></tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row) => (
+              <tr>
+                <td>{row.category}</td>
+                <td>{formatEuro(row.amountEur)}</td>
+                <td>{PERIOD_LABELS[row.period]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {table.notes && <Markdown text={table.notes} />}
+      </section>
+    ))
+  }
+</Base>

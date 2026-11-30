@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { mediaUrl } from '../lib/site.ts';
+import { active } from '../lib/views.ts';
+
+const documents = active((await getStore()).documents);
+const groups = [...new Set(documents.map((d) => d.group))].toSorted((a, b) => a.localeCompare(b, 'de'));
+---
+
+<Base title="Downloads">
+  <h1>Downloads</h1>
+  {
+    groups.map((group) => (
+      <section>
+        <h2>{group}</h2>
+        <ul>
+          {documents
+            .filter((d) => d.group === group)
+            .toSorted((a, b) => a.title.localeCompare(b.title, 'de'))
+            .map((d) => (
+              <li>
+                <a href={mediaUrl(d.file)}>{d.year ? `${d.title} (${d.year})` : d.title}</a>
+              </li>
+            ))}
+        </ul>
+      </section>
+    ))
+  }
+</Base>

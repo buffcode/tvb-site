@@ -1,0 +1,26 @@
+---
+import Markdown from '../components/Markdown.astro';
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { active } from '../lib/views.ts';
+
+const KIND_LABELS = { hall: 'Halle', field: 'Sportplatz', clubhouse: 'Vereinsheim' } as const;
+const venues = active((await getStore()).venues).toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+---
+
+<Base title="Hallen und Orte">
+  <h1>Hallen und Orte</h1>
+  {
+    venues.map((venue) => (
+      <section>
+        <h2>{venue.name}</h2>
+        <p>
+          {KIND_LABELS[venue.kind]} · {venue.street}, {venue.postalCode} {venue.city}
+        </p>
+        {venue.directions && <Markdown text={venue.directions} />}
+        {venue.parking && <p>Parken: {venue.parking}</p>}
+        {venue.notes && <p>{venue.notes}</p>}
+      </section>
+    ))
+  }
+</Base>

@@ -1,0 +1,33 @@
+---
+import PeopleList from '../components/PeopleList.astro';
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { mailAddress } from '../lib/site.ts';
+import { contactDirectory } from '../lib/views.ts';
+
+const contacts = contactDirectory(await getStore());
+---
+
+<Base title="Kontakt">
+  <h1>Kontakt</h1>
+  <table>
+    <thead>
+      <tr><th scope="col">Thema</th><th scope="col">Ansprechperson</th><th scope="col">E-Mail</th></tr>
+    </thead>
+    <tbody>
+      {
+        contacts.map((resolved) => (
+          <tr>
+            <td>{resolved.role.title}</td>
+            <td><PeopleList roles={[resolved]} /></td>
+            <td>
+              {resolved.role.mailAlias && (
+                <a href={`mailto:${mailAddress(resolved.role.mailAlias)}`}>{mailAddress(resolved.role.mailAlias)}</a>
+              )}
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</Base>

@@ -16,6 +16,12 @@ export const routes: [string, string][] = [
   ['/trainingszeiten/', 'Trainingszeiten'],
   ['/trainer/', 'Trainerinnen und Trainer'],
   ['/jugend/altersklassen/', 'Altersklassen'],
+  ['/verein/vorstand/', 'Vorstand'],
+  ['/verein/beitraege/', 'Beiträge'],
+  ['/kontakt/', 'Kontakt'],
+  ['/hallen/', 'Hallen und Orte'],
+  ['/downloads/', 'Downloads'],
+  ['/sponsoren/', 'Sponsoren'],
 ];
 
 for (const [path, heading] of routes) {
@@ -93,4 +99,37 @@ test('Abteilung zeigt Aufnahmestopp und Leitung', async ({ page }) => {
 test('Altersklassen zeigen die Jahrgänge der aktuellen Saison', async ({ page }) => {
   await page.goto('/jugend/altersklassen/');
   await expect(page.getByRole('row', { name: /D-Jugend.*2013.*2014/ })).toBeVisible();
+});
+
+test('Vorstand zeigt Ämter, Personen und Amtszeit', async ({ page }) => {
+  await page.goto('/verein/vorstand/');
+  await expect(
+    page.getByRole('row', { name: /1\. Vorsitzende.*Erika Mustermann.*2027/ }),
+  ).toBeVisible();
+});
+
+test('Kontakt listet nur Rollen-Mailadressen', async ({ page }) => {
+  await page.goto('/kontakt/');
+  await expect(page.getByRole('link', { name: 'kummerkasten@tvbiefang1912.de' })).toHaveAttribute(
+    'href',
+    'mailto:kummerkasten@tvbiefang1912.de',
+  );
+  await expect(page.getByRole('link', { name: 'jugend@tvbiefang1912.de' })).toBeVisible();
+});
+
+test('Beiträge werden als Euro-Beträge je Zeitraum gezeigt', async ({ page }) => {
+  await page.goto('/verein/beitraege/');
+  await expect(page.getByRole('row', { name: /Erwachsene.*45,00\s€.*Quartal/ })).toBeVisible();
+});
+
+test('Downloads verlinken die Dateien aus media', async ({ page, request }) => {
+  await page.goto('/downloads/');
+  const link = page.getByRole('link', { name: 'Eintrittserklärung (2026)' });
+  await expect(link).toHaveAttribute('href', '/media/eintrittserklaerung.pdf');
+  expect((await request.get('/media/eintrittserklaerung.pdf')).status()).toBe(200);
+});
+
+test('Sponsoren zeigen Logo mit Namen als Alternativtext', async ({ page }) => {
+  await page.goto('/sponsoren/');
+  await expect(page.getByRole('img', { name: 'Beispiel GmbH' })).toBeVisible();
 });
