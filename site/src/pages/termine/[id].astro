@@ -1,0 +1,27 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import EventDetail from '../../components/EventDetail.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { active } from '../../lib/views.ts';
+
+export const getStaticPaths = (async () => {
+  const store = await getStore();
+  return active(store.events).map((event) => ({
+    params: { id: event.id },
+    props: {
+      event,
+      venue: store.venues.find((venue) => venue.id === event.venue),
+      documents: active(store.documents).filter((d) => event.documents.includes(d.id)),
+      sponsors: active(store.sponsors).filter((s) => event.sponsors.includes(s.id)),
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { event, venue, documents, sponsors } = Astro.props;
+---
+
+<Base title={event.title}>
+  <EventDetail event={event} venue={venue} documents={documents} sponsors={sponsors} />
+</Base>

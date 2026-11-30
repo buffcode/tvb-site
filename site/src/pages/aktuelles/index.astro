@@ -1,0 +1,21 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { formatDate } from '../../lib/site.ts';
+import { latestNews } from '../../lib/views.ts';
+
+const news = latestNews(await getStore());
+---
+
+<Base title="Aktuelles">
+  <h1>Aktuelles</h1>
+  <ul>
+    {
+      news.map((item) => (
+        <li>
+          <time datetime={item.date}>{formatDate(item.date)}</time> – <a href={`/aktuelles/${item.id}/`}>{item.title}</a>
+        </li>
+      ))
+    }
+  </ul>
+</Base>

@@ -22,6 +22,10 @@ export const routes: [string, string][] = [
   ['/hallen/', 'Hallen und Orte'],
   ['/downloads/', 'Downloads'],
   ['/sponsoren/', 'Sponsoren'],
+  ['/aktuelles/', 'Aktuelles'],
+  ['/aktuelles/2026-11-01-saisonstart/', 'Saisonstart der 1. Damen'],
+  ['/termine/jugendturnier-2026/', 'Jugendturnier 2026'],
+  ['/jugendturnier/', 'Jugendturnier 2026'],
 ];
 
 for (const [path, heading] of routes) {
@@ -132,4 +136,44 @@ test('Downloads verlinken die Dateien aus media', async ({ page, request }) => {
 test('Sponsoren zeigen Logo mit Namen als Alternativtext', async ({ page }) => {
   await page.goto('/sponsoren/');
   await expect(page.getByRole('img', { name: 'Beispiel GmbH' })).toBeVisible();
+});
+
+test('Startseite zeigt die neueste Nachricht und das aktuelle Turnier', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Saisonstart der 1. Damen' })).toHaveAttribute(
+    'href',
+    '/aktuelles/2026-11-01-saisonstart/',
+  );
+  await expect(page.getByRole('link', { name: 'Jugendturnier 2026' })).toHaveAttribute(
+    'href',
+    '/jugendturnier/',
+  );
+});
+
+test('Nachricht zeigt Datum und verlinkt die Mannschaft', async ({ page }) => {
+  await page.goto('/aktuelles/2026-11-01-saisonstart/');
+  await expect(page.getByText('01.11.2026')).toBeVisible();
+  await expect(page.getByRole('link', { name: '1. Damen' }).last()).toHaveAttribute(
+    'href',
+    '/mannschaften/damen-1/',
+  );
+});
+
+test('Turnierseite zeigt Termine, Startgeld, Zeitplan, Teilnehmer und Helferliste', async ({
+  page,
+}) => {
+  await page.goto('/jugendturnier/');
+  await expect(page.getByText('11.07.2026 bis 12.07.2026')).toBeVisible();
+  // Intl puts a non-breaking space before "€", hence \s.
+  await expect(page.getByText(/Startgeld je Mannschaft: 25,00\s€/)).toBeVisible();
+  await expect(page.getByRole('row', { name: /11\.07\.2026.*09:00.*E-Jugend/ })).toBeVisible();
+  await expect(page.getByText('Beispielverein A')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Zur Helferliste' })).toHaveAttribute(
+    'href',
+    'https://example.org/helferliste',
+  );
+  await expect(page.getByRole('link', { name: 'Turnierregeln' })).toHaveAttribute(
+    'href',
+    '/media/turnierregeln.pdf',
+  );
 });

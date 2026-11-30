@@ -1,0 +1,48 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import Markdown from '../../components/Markdown.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { formatDate, mediaUrl } from '../../lib/site.ts';
+import { active } from '../../lib/views.ts';
+
+export const getStaticPaths = (async () => {
+  const store = await getStore();
+  return active(store.news).map((item) => ({
+    params: { id: item.id },
+    props: {
+      item,
+      teams: active(store.teams).filter((team) => item.teams.includes(team.id)),
+      departments: active(store.departments).filter((department) => item.departments.includes(department.id)),
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { item, teams, departments } = Astro.props;
+---
+
+<Base title={item.title}>
+  <article>
+    <h1>{item.title}</h1>
+    <p><time datetime={item.date}>{formatDate(item.date)}</time></p>
+    {
+      item.image && (
+        <figure>
+          <img src={mediaUrl(item.image.file)} alt={item.image.alt} />
+          {item.image.caption && <figcaption>{item.image.caption}</figcaption>}
+        </figure>
+      )
+    }
+    <Markdown text={item.body} />
+    {
+      (teams.length > 0 || departments.length > 0) && (
+        <p>
+          Mehr zu:{' '}
+          {teams.map((team) => <a href={`/mannschaften/${team.id}/`}>{team.name}</a>)}
+          {departments.map((department) => <a href={`/abteilungen/${department.id}/`}>{department.name}</a>)}
+        </p>
+      )
+    }
+  </article>
+</Base>

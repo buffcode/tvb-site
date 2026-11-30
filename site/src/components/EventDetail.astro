@@ -1,0 +1,98 @@
+---
+import type { ClubEvent, ContentDocument, Entry, Sponsor, Venue } from '@tvb/schema';
+import { formatDate, formatEuro, mediaUrl } from '../lib/site.ts';
+import Markdown from './Markdown.astro';
+
+interface Props {
+  event: Entry<ClubEvent>;
+  venue: Entry<Venue> | undefined;
+  documents: Entry<ContentDocument>[];
+  sponsors: Entry<Sponsor>[];
+}
+
+const { event, venue, documents, sponsors } = Astro.props;
+const dates = event.start === event.end ? formatDate(event.start) : `${formatDate(event.start)} bis ${formatDate(event.end)}`;
+---
+
+<article>
+  <h1>{event.title}</h1>
+  <p>{dates}{venue && `, ${venue.name}, ${venue.street}, ${venue.postalCode} ${venue.city}`}</p>
+  {event.description && <Markdown text={event.description} />}
+  {
+    event.ageClasses.length > 0 && (
+      <>
+        <h2>Altersklassen</h2>
+        <ul>{event.ageClasses.map((ageClass) => <li>{ageClass}</li>)}</ul>
+      </>
+    )
+  }
+  {
+    (event.fees.length > 0 || event.deadlines.length > 0) && (
+      <>
+        <h2>Kosten und Fristen</h2>
+        <ul>
+          {event.fees.map((fee) => <li>{fee.label}: {formatEuro(fee.amountEur)}</li>)}
+          {event.deadlines.map((deadline) => <li>{deadline.label}: {formatDate(deadline.date)}</li>)}
+        </ul>
+      </>
+    )
+  }
+  {
+    event.schedule.length > 0 && (
+      <>
+        <h2>Zeitplan</h2>
+        <table>
+          <thead>
+            <tr><th scope="col">Datum</th><th scope="col">Uhrzeit</th><th scope="col">Programm</th></tr>
+          </thead>
+          <tbody>
+            {event.schedule.map((item) => (
+              <tr>
+                <td>{formatDate(item.date)}</td>
+                <td>{item.time} Uhr</td>
+                <td>{item.label}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
+    )
+  }
+  {
+    event.participants.length > 0 && (
+      <>
+        <h2>Teilnehmer</h2>
+        {event.participants.map((group) => (
+          <section>
+            <h3>{group.group}</h3>
+            <ol>{group.clubs.map((club) => <li>{club}</li>)}</ol>
+          </section>
+        ))}
+      </>
+    )
+  }
+  {
+    documents.length > 0 && (
+      <>
+        <h2>Unterlagen</h2>
+        <ul>{documents.map((d) => <li><a href={mediaUrl(d.file)}>{d.title}</a></li>)}</ul>
+      </>
+    )
+  }
+  {event.helperSignupUrl && <p><a href={event.helperSignupUrl}>Zur Helferliste</a></p>}
+  {event.liveTickerUrl && <p><a href={event.liveTickerUrl}>Zum Liveticker</a></p>}
+  {
+    sponsors.length > 0 && (
+      <>
+        <h2>Partner</h2>
+        <ul>
+          {sponsors.map((s) => (
+            <li>
+              <img src={mediaUrl(s.logo)} alt={s.name} width="160" />
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+</article>

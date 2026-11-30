@@ -1,9 +1,39 @@
 ---
 import Base from '../layouts/Base.astro';
-import { SITE_NAME } from '../lib/site.ts';
+import { getStore } from '../lib/content.ts';
+import { SITE_NAME, formatDate } from '../lib/site.ts';
+import { currentEvent, latestNews } from '../lib/views.ts';
+
+const store = await getStore();
+const news = latestNews(store, 3);
+const tournament = currentEvent(store, 'jugendturnier');
 ---
 
 <Base title={SITE_NAME}>
   <h1>{SITE_NAME}</h1>
   <p>Handball und mehr in Oberhausen-Biefang.</p>
+  {
+    news.length > 0 && (
+      <section>
+        <h2>Aktuelles</h2>
+        <ul>
+          {news.map((item) => (
+            <li>
+              <time datetime={item.date}>{formatDate(item.date)}</time> – <a href={`/aktuelles/${item.id}/`}>{item.title}</a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+  {
+    tournament && (
+      <section>
+        <h2>Jugendturnier</h2>
+        <p>
+          <a href="/jugendturnier/">{tournament.title}</a>: {formatDate(tournament.start)} bis {formatDate(tournament.end)}
+        </p>
+      </section>
+    )
+  }
 </Base>

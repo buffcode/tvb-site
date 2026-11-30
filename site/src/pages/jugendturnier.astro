@@ -1,0 +1,25 @@
+---
+import EventDetail from '../components/EventDetail.astro';
+import Base from '../layouts/Base.astro';
+import { getStore } from '../lib/content.ts';
+import { active, currentEvent } from '../lib/views.ts';
+
+const store = await getStore();
+const event = currentEvent(store, 'jugendturnier');
+const venue = event && store.venues.find((v) => v.id === event.venue);
+const documents = event ? active(store.documents).filter((d) => event.documents.includes(d.id)) : [];
+const sponsors = event ? active(store.sponsors).filter((s) => event.sponsors.includes(s.id)) : [];
+---
+
+<Base title={event?.title ?? 'Jugendturnier'}>
+  {
+    event ? (
+      <EventDetail event={event} venue={venue} documents={documents} sponsors={sponsors} />
+    ) : (
+      <>
+        <h1>Jugendturnier</h1>
+        <p>Derzeit ist kein Turnier geplant.</p>
+      </>
+    )
+  }
+</Base>
