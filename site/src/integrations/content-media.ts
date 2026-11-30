@@ -1,4 +1,4 @@
-import { cp, readFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AstroIntegration } from 'astro';
 
@@ -20,7 +20,12 @@ export function contentMedia(mediaDir: string): AstroIntegration {
         server.middlewares.use((req, res, next) => {
           const url = req.url ?? '';
           if (!url.startsWith('/media/')) return next();
-          const name = decodeURIComponent(url.slice('/media/'.length).split('?')[0] ?? '');
+          let name: string;
+          try {
+            name = decodeURIComponent(url.slice('/media/'.length).split('?')[0] ?? '');
+          } catch {
+            return next();
+          }
           const match = MEDIA_NAME.exec(name);
           if (!match?.[1]) return next();
           const mime = MIME[match[1]] ?? 'application/octet-stream';
@@ -34,10 +39,20 @@ export function contentMedia(mediaDir: string): AstroIntegration {
         });
       },
       'astro:build:done': async ({ dir }) => {
+        let names: string[];
         try {
-          await cp(mediaDir, new URL('media/', dir), { recursive: true });
+          names = await readdir(mediaDir);
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          throw error;
+        }
+        const target = new URL('media/', dir);
+        await mkdir(target, { recursive: true });
+        for (const name of names.toSorted()) {
+          if (!MEDIA_NAME.test(name)) continue;
+          const source = join(mediaDir, name);
+          if (!(await lstat(source)).isFile()) continue; // lstat: symlinks are not regular files
+          await copyFile(source, new URL(name, target));
         }
       },
     },
