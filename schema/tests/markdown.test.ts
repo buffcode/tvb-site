@@ -45,4 +45,17 @@ describe('markdown subset', () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toContain('Link nicht erlaubt');
   });
+
+  it('neutralizes data: links', () => {
+    expect(checkMarkdown('[x](data:text/html,abc)')).toEqual([]);
+    expect(renderMarkdown('[x](data:text/html,abc)')).not.toContain('href="data:');
+  });
+
+  it('reports headings deeper than level 4', () => {
+    expect(checkMarkdown('##### Klein')).toHaveLength(1);
+  });
+
+  it('accepts a valid body through the zod schema', () => {
+    expect(markdownSchema.safeParse('## Titel\n\n- [a](/kontakt/)').success).toBe(true);
+  });
 });
