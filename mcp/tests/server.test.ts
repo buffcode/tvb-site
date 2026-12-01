@@ -9,11 +9,13 @@ import { createServer } from '../src/server.ts';
 import { createTestPoc, TEMPLATE_DIR } from './helpers.ts';
 
 const TOOLS = [
+  'archive_content',
   'assign_role',
   'discard_draft',
   'get_content',
   'get_preview',
   'list_content',
+  'list_drafts',
   'publish_draft',
   'request_upload',
   'save_department',
@@ -32,6 +34,7 @@ describe('instructions', () => {
   it('contain the workflow and every editorial rule from AGENTS.md', async () => {
     const instructions = await buildInstructions(TEMPLATE_DIR);
     expect(instructions).toContain('publish_draft');
+    for (const name of TOOLS) expect(instructions).toContain(name);
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));
@@ -65,10 +68,18 @@ describe('MCP server', () => {
     expect(tools.find((tool) => tool.name === 'publish_draft')?.annotations?.destructiveHint).toBe(
       true,
     );
+    const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
+    expect(byName('archive_content')?.destructiveHint).toBe(true);
+    expect(byName('list_drafts')?.readOnlyHint).toBe(true);
+    expect(tools).toHaveLength(19);
 
     const result = await client.callTool({
       name: 'save_news',
-      arguments: { title: 'Über das Protokoll', date: '2026-12-01', text: 'Hallo' },
+      arguments: {
+        title: 'Über das Protokoll',
+        date: '2026-12-01',
+        text: 'Hallo',
+      },
     });
     expect(result.isError).toBeFalsy();
     expect(await git(repo.draftDir, ['log', '-1', '--format=%an'])).toBe('Erika Muster');

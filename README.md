@@ -5,14 +5,14 @@ Design and decisions: `docs/superpowers/specs/2026-11-30-website-reboot-design.m
 
 ## Layout
 
-| Path                | Content                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| `schema/`           | zod schemas, Markdown subset, content loader, `validate` command                   |
-| `site/`             | Astro site; reads content from `CONTENT_DIR`                                       |
-| `content-template/` | Fictional sample content in the layout of the `tvb-content` repo, with `AGENTS.md` |
-| `mcp/`              | MCP server (proof of concept, stdio): tools that edit content in a draft branch    |
-| `poc/`              | Local stand-in for CI, hosting and upload: builds and serves preview and live      |
-| `docs/`             | Specs, plans, runbooks, research                                                   |
+| Path                | Content                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `schema/`           | zod schemas, Markdown subset, content loader, `validate` command                            |
+| `site/`             | Astro site; reads content from `CONTENT_DIR`                                                |
+| `content-template/` | Fictional sample content in the layout of the `tvb-content` repo, with `AGENTS.md`          |
+| `mcp/`              | MCP server (proof of concept, stdio): tools for all content types, edited in a draft branch |
+| `poc/`              | Local stand-in for CI, hosting and upload: builds and serves preview and live               |
+| `docs/`             | Specs, plans, runbooks, research                                                            |
 
 ## Commands
 

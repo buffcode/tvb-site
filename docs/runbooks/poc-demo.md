@@ -57,6 +57,30 @@ Claude Desktop unter Windows mit dem Repo in WSL: Node 26 muss in der Login-Shel
 
 Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-website`.
 
+## Werkzeuge
+
+| Werkzeug | Zweck |
+|---|---|
+| `list_content` | Einträge einer Inhaltsart auflisten |
+| `get_content` | Einen Eintrag vollständig lesen (vor jeder Änderung) |
+| `list_drafts` | Alle Entwürfe mit Zahl der Änderungen; der eigene ist markiert |
+| `get_preview` | Vorschau-Link, Build-Stand und offene Änderungen |
+| `save_news` | Beitrag anlegen oder ersetzen |
+| `save_event` | Termin anlegen oder ändern |
+| `save_team` | Mannschaft anlegen oder ändern |
+| `save_department` | Abteilung anlegen oder ändern |
+| `save_person` | Person anlegen oder ändern |
+| `assign_role` | Rolle besetzen oder anlegen |
+| `save_venue` | Ort anlegen oder ändern |
+| `save_document` | Dokument (PDF oder Bild) anlegen oder ändern |
+| `save_sponsor` | Sponsor anlegen oder ändern |
+| `save_fees` | Beitragstabelle anlegen oder ändern |
+| `save_page` | Textseite anlegen oder ändern |
+| `request_upload` | Upload-Link für Foto oder PDF |
+| `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
+| `discard_draft` | Entwurf verwerfen |
+| `archive_content` | Eintrag ausblenden oder zurückholen (`archived: false`); löscht nichts |
+
 ## Demo-Ablauf
 
 1. „Schreib einen kurzen Bericht: Die 1. Damen haben gestern 28:24 gegen Beispielstadt gewonnen.“
@@ -68,7 +92,11 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
    ersetzt (Mannschaften, Text, Bild), und ergänzt ihn dann mit `save_news`.
 5. „Zeig mir die offenen Änderungen.“ → `get_preview`.
 6. „Veröffentliche das.“ → `publish_draft`; Live 4410 zeigt die Änderungen nach dem Build.
-7. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
+7. „Die Sporthalle heißt jetzt Biefanghalle.“ → `save_venue` mit `id`; nur der Name ändert sich, Adresse und
+   übrige Felder bleiben.
+8. „Lade die Beitragsordnung als PDF hoch und stell sie unter Downloads.“ → `request_upload`, PDF (bis 5 MB)
+   auf der Upload-Seite wählen, dann `save_document` mit `uploadId`; die Vorschau zeigt den Download.
+9. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
 
 Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder starten.
 

@@ -77,6 +77,22 @@ export class ContentRepo {
     return out ? out.split('\n') : [];
   }
 
+  /** Every `draft/*` branch with the number of commits that main does not have yet. */
+  async listDrafts(): Promise<{ branch: string; ahead: number }[]> {
+    const out = await git(this.contentDir, [
+      'for-each-ref',
+      '--format=%(refname:short)',
+      'refs/heads/draft/',
+    ]);
+    const branches = out ? out.split('\n') : [];
+    return Promise.all(
+      branches.map(async (branch) => ({
+        branch,
+        ahead: Number(await git(this.contentDir, ['rev-list', '--count', `main..${branch}`])),
+      })),
+    );
+  }
+
   /** Fast-forwards main to `head`, the draft head that was checked; refuses if the draft moved since. */
   async publish(head: string): Promise<void> {
     if ((await this.head()) !== head) {

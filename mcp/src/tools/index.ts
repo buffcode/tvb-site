@@ -2,6 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolContext } from '../context.ts';
 import { createSerial } from '../serial.ts';
 import { fail, type ToolResult } from '../result.ts';
+import { archiveContent, archiveContentShape, type ArchiveContentInput } from './archive.ts';
+import { listDrafts } from './drafts.ts';
 import { assignRole, assignRoleShape, type AssignRoleInput } from './assign-role.ts';
 import {
   saveDepartment,
@@ -67,6 +69,16 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: read,
     },
     (input) => guarded(() => getContent(ctx, input)),
+  );
+  server.registerTool(
+    'list_drafts',
+    {
+      title: 'Entwürfe auflisten',
+      description:
+        'Listet alle Entwürfe (Änderungen, die noch nicht live sind) mit der Zahl ihrer Änderungen und kennzeichnet den eigenen.',
+      annotations: read,
+    },
+    () => guarded(() => listDrafts(ctx)),
   );
   server.registerTool(
     'save_news',
@@ -225,5 +237,16 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: destructive,
     },
     () => guarded(() => discardDraft(ctx)),
+  );
+  server.registerTool(
+    'archive_content',
+    {
+      title: 'Inhalt archivieren',
+      description:
+        'Blendet einen Eintrag von der Website aus (archived true) oder holt ihn zurück (archived false). Löscht nichts. Nutze das statt Löschen.',
+      inputSchema: archiveContentShape,
+      annotations: destructive,
+    },
+    (input) => guarded(() => archiveContent(ctx, input as ArchiveContentInput)),
   );
 }

@@ -17,7 +17,8 @@ Clients: Claude Code for prototyping, Claude Desktop for the demo. Both start th
 Success criteria:
 
 - All four demo scenarios work from Claude Desktop: create a post, create or change an event,
-  change a team's training slots, add an uploaded photo to a post.
+  change a team's training slots, add an uploaded photo to a post. The full tool set (section 4,
+  added later) additionally covers every other content type, PDF uploads, `archive_content` and `list_drafts`.
 - Invalid input never reaches a commit; Claude gets a German list of field errors.
 - Live changes only through `publish_draft`, and only after a green preview build of the current draft.
 - The whole setup runs offline except for the Claude client itself.
@@ -100,16 +101,28 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 |---|---|---|---|
 | `list_content` | `readOnlyHint` | `collection` | IDs and titles or names of the entries |
 | `get_content` | `readOnlyHint` | `collection`, `id` | The entry as data (Markdown body as text) |
+| `list_drafts` | `readOnlyHint` | – | Every `draft/*` branch with the number of commits not yet on `main`; the caller's own draft is marked |
 | `save_news` | write | `id?`, `title`, `date`, `text`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }` | Create or replace a post. New ID: `<date>-<slug of title>` |
 | `save_event` | write | `id?` plus event fields | Create, or merge the given fields into an existing event |
-| `save_team` | write | `id` plus team fields | Merge the given fields into an existing team (for example `trainingSlots`) |
+| `save_team` | write | `id?` plus team fields | Create a team, or merge the given fields into an existing one (for example `trainingSlots`) |
+| `save_department` | write | `id?` plus department fields | Create or merge a department |
+| `save_person` | write | `id?` plus person fields | Create or merge a person (photo via `uploadId`) |
+| `assign_role` | write | `id?`, `people?`, `title?`, `kind?` | Set the people of a role, or create or change a role |
+| `save_venue` | write | `id?` plus venue fields | Create or merge a venue |
+| `save_document` | write | `id?` plus document fields, `file?: { uploadId \| file }` | Create or merge a download; the file is an image or a PDF |
+| `save_sponsor` | write | `id?` plus sponsor fields, `logo?: { uploadId \| file }` | Create or merge a sponsor |
+| `save_fees` | write | `id?` plus fee table fields | Create or merge a fee table |
+| `save_page` | write | `id?` plus page fields, `text?` | Create or merge a text page; the body stays when `text` is omitted |
 | `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes |
 | `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, list of changes against `main` |
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
+| `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted |
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
-what the build accepts. Merges in `save_event` and `save_team` replace whole top-level fields
+what the build accepts. Every `save_*` except `save_news` creates or merges: without `id` a new entry gets the
+slug of its name or title (made unique with `-2`, `-3`, ...); with an existing `id` the given fields are merged;
+with an unknown `id` that exact ID is created. Merges replace whole top-level fields
 (for example the full `trainingSlots` list); they do not merge inside lists.
 
 ### 4.1 Save flow
@@ -169,5 +182,4 @@ TDD, vitest, in the existing root test run.
 
 - Login, OAuth, Cloudflare Access, any network listener other than 127.0.0.1.
 - Remote MCP (Streamable HTTP), GitHub App, CI, Cloudflare Pages.
-- PDF uploads and tools for people, roles, venues, pages, sponsors, documents and fees.
-- `archive_content`, four-eyes publishing, several editors at the same time.
+- Four-eyes publishing, several editors at the same time.

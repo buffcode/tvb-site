@@ -27,6 +27,17 @@ describe('ContentRepo', () => {
     expect(await repo.changes()).toEqual(['Seite: Test']);
   });
 
+  it('lists draft branches with the commits not yet on main', async () => {
+    const { repo, contentDir } = await createTestPoc();
+    expect(await repo.listDrafts()).toEqual([]);
+    const dir = await repo.ensureDraft();
+    expect(await repo.listDrafts()).toEqual([{ branch: 'draft/erika-muster', ahead: 0 }]);
+    await writeFile(join(dir, 'README.md'), '# Test\n');
+    await repo.commit(['README.md'], 'Seite: Test');
+    await git(contentDir, ['branch', 'feature/other', 'main']);
+    expect(await repo.listDrafts()).toEqual([{ branch: 'draft/erika-muster', ahead: 1 }]);
+  });
+
   it('returns null when nothing changed', async () => {
     const { repo } = await createTestPoc();
     await repo.ensureDraft();
