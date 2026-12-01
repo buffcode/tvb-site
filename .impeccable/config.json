@@ -1,0 +1,22 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": ["site/src/styles/components.css"],
+        "createdAt": "2026-12-01T21:45:22.307Z",
+        "reason": "approved design: green 4-5px top edge on cards is the signature of the Nachbarschaft Sprint direction (k2@3 components.css, approved in design picker 2026-12-01)"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": ["site/src/layouts/TextPage.astro"],
+        "createdAt": "2026-12-01T21:45:22.316Z",
+        "reason": "approved design: green 4-5px top edge on cards is the signature of the Nachbarschaft Sprint direction (k2@3 components.css, approved in design picker 2026-12-01)"
+      }
+    ]
+  }
+}
