@@ -27,7 +27,7 @@ export function messagePage(message: string): string {
 export const RELOAD_PATH = '/__poc/version';
 
 /**
- * Reloads the page as soon as the served build changes. Polls every 1.5 s and keeps polling
+ * Reloads the page as soon as the served build changes. Polls every 5 s and keeps polling
  * while the service is unreachable, so a restart of `npm run poc` does not break it.
  */
 function reloadScript(version: string): string {
@@ -39,9 +39,9 @@ function reloadScript(version: string): string {
       const { version } = await response.json();
       if (version !== current) return location.reload();
     } catch {}
-    setTimeout(check, 1500);
+    setTimeout(check, 5000);
   };
-  setTimeout(check, 1500);
+  setTimeout(check, 5000);
 })();</script>`;
 }
 
