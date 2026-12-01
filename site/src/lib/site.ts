@@ -3,6 +3,9 @@ import type { Weekday } from '@tvb/schema';
 export const SITE_NAME = 'TV Biefang 1912 e.V.';
 export const MAIL_DOMAIN = 'tvbiefang1912.de';
 
+/** Role alias of the child-protection contact (Kummerkasten); highlighted on the contact page. */
+export const PREVENTION_ALIAS = 'kummerkasten';
+
 export const mailAddress = (alias: string): string => `${alias}@${MAIL_DOMAIN}`;
 export const mediaUrl = (ref: string): string => `/${ref}`;
 
