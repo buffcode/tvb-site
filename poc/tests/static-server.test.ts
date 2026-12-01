@@ -1,0 +1,75 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { createServer, request, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createStaticHandler } from '../src/static-server.ts';
+
+let server: Server | undefined;
+afterEach(() => server?.close());
+
+async function serve(root: string | undefined) {
+  server = createServer(createStaticHandler(async () => root, 'Noch kein Entwurf'));
+  await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
+  return (server.address() as AddressInfo).port;
+}
+
+function get(port: number, path: string) {
+  return new Promise<{ status: number; body: string; type: string; location: string }>(
+    (resolve, reject) => {
+      request({ host: '127.0.0.1', port, path }, (res) => {
+        let body = '';
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            body,
+            type: String(res.headers['content-type']),
+            location: String(res.headers.location),
+          }),
+        );
+      })
+        .on('error', reject)
+        .end();
+    },
+  );
+}
+
+describe('static server', () => {
+  it('serves index files, redirects directories and answers 404', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await mkdir(join(root, 'termine'));
+    await writeFile(join(root, 'index.html'), '<h1>Start</h1>');
+    await writeFile(join(root, 'termine', 'index.html'), '<h1>Termine</h1>');
+    await writeFile(join(root, '404.html'), 'nicht da');
+    const port = await serve(root);
+    expect(await get(port, '/')).toMatchObject({
+      status: 200,
+      body: '<h1>Start</h1>',
+      type: 'text/html; charset=utf-8',
+    });
+    expect(await get(port, '/termine/')).toMatchObject({ status: 200, body: '<h1>Termine</h1>' });
+    expect(await get(port, '/termine')).toMatchObject({ status: 301, location: '/termine/' });
+    expect(await get(port, '/fehlt/')).toMatchObject({ status: 404, body: 'nicht da' });
+  });
+
+  it('never serves files outside the root', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await writeFile(join(parent, 'geheim.txt'), 'geheim');
+    const root = join(parent, 'site');
+    await mkdir(root);
+    const port = await serve(root);
+    const response = await get(port, '/..%2fgeheim.txt');
+    expect(response.status).toBe(403);
+    expect(response.body).not.toContain('geheim');
+  });
+
+  it('shows the empty message when there is nothing built yet', async () => {
+    const port = await serve(undefined);
+    expect(await get(port, '/')).toMatchObject({
+      status: 503,
+      body: expect.stringContaining('Noch kein Entwurf'),
+    });
+  });
+});
