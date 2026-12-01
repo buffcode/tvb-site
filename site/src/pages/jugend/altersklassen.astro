@@ -1,29 +1,39 @@
 ---
-import Base from '../../layouts/Base.astro';
+import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
+import { relatedLinks } from '../../lib/navigation.ts';
 import { YOUTH_AGE_CLASSES, birthYears, currentSeason } from '../../lib/views.ts';
 
-const season = currentSeason(await getStore());
+const store = await getStore();
+const season = currentSeason(store);
 ---
 
-<Base title="Altersklassen">
-  <h1>Altersklassen</h1>
+<TextPage
+  title="Altersklassen"
+  crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: 'Altersklassen' }]}
+  eyebrow="Jugend"
+  lead={season ? `In welcher Altersklasse spielt welcher Jahrgang? Stand: Saison ${season}.` : undefined}
+  related={relatedLinks(store, '/jugend/altersklassen/')}
+>
   {
     season === undefined ? (
-      <p>Noch keine Saison eingetragen.</p>
+      <p class="dp-empty">Noch keine Saison eingetragen.</p>
     ) : (
-      <table>
-        <caption>Saison {season}</caption>
+      <table class="dp-table dp-table--stack">
+        <caption class="dp-visually-hidden">Altersklassen der Saison {season}</caption>
         <thead>
-          <tr><th scope="col">Altersklasse</th><th scope="col">Jahrgänge</th></tr>
+          <tr>
+            <th scope="col">Altersklasse</th>
+            <th scope="col">Jahrgänge</th>
+          </tr>
         </thead>
         <tbody>
           {YOUTH_AGE_CLASSES.map(({ ageClass, label }) => {
             const years = birthYears(season, ageClass);
             return (
               <tr>
-                <td>{label}</td>
-                <td>{years && `${years[0]} und ${years[1]}`}</td>
+                <td data-label="Altersklasse">{label}</td>
+                <td data-label="Jahrgänge">{years && `${years[0]} und ${years[1]}`}</td>
               </tr>
             );
           })}
@@ -31,4 +41,4 @@ const season = currentSeason(await getStore());
       </table>
     )
   }
-</Base>
+</TextPage>

@@ -1,0 +1,83 @@
+---
+import type { Entry, Venue } from '@tvb/schema';
+import { mapUrl } from '../lib/site.ts';
+import Markdown from './Markdown.astro';
+
+interface Props {
+  venue: Entry<Venue>;
+  titleLevel?: 2 | 3;
+  /** Show directions, parking and notes (venue page); otherwise only notes and parking as one line. */
+  details?: boolean;
+  /** Extra link below the address, e.g. to the venue page. */
+  link?: { href: string; label: string } | undefined;
+}
+
+const KIND_LABELS = { hall: 'Halle', field: 'Sportplatz', clubhouse: 'Vereinsheim' } as const;
+const { venue, titleLevel = 3, details = false, link } = Astro.props;
+const Title = `h${titleLevel}` as const;
+const hint = [venue.notes, venue.parking].filter(Boolean).join(' ');
+---
+
+<article class="dp-card venue" id={details ? venue.id : undefined}>
+  <div class="dp-card__body">
+    <p class="cap kind">{KIND_LABELS[venue.kind]}</p>
+    <Title class="name">{venue.name}</Title>
+    <address>
+      {venue.street}
+      <br />
+      {venue.postalCode} {venue.city}
+    </address>
+    {
+      details ? (
+        <>
+          {venue.directions && <Markdown text={venue.directions} />}
+          {venue.parking && <p>Parken: {venue.parking}</p>}
+          {venue.notes && <p>{venue.notes}</p>}
+        </>
+      ) : (
+        hint && <p class="dp-help">{hint}</p>
+      )
+    }
+    <div class="actions">
+      <a class="dp-button dp-button--secondary dp-button--sm" href={mapUrl(venue)} rel="noopener noreferrer">
+        Karte öffnen<span class="dp-visually-hidden">: {venue.name} (OpenStreetMap)</span>
+        <svg class="dp-button__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
+        </svg>
+      </a>
+      {
+        link && (
+          <a class="dp-link" href={link.href}>
+            {link.label}
+            <span class="dp-visually-hidden">: {venue.name}</span>
+          </a>
+        )
+      }
+    </div>
+  </div>
+</article>
+
+<style>
+  .venue .dp-card__body {
+    gap: var(--dp-space-3);
+  }
+  .kind {
+    color: var(--dp-color-muted);
+  }
+  .name {
+    font-size: 1.55rem;
+  }
+  address {
+    font-style: normal;
+    font-weight: 700;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dp-space-2) var(--dp-space-4);
+  }
+  .actions .dp-button {
+    white-space: nowrap;
+  }
+</style>

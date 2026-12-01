@@ -1,34 +1,71 @@
 ---
 import PeopleList from '../../components/PeopleList.astro';
-import Base from '../../layouts/Base.astro';
+import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
+import { relatedLinks } from '../../lib/navigation.ts';
 import { mailAddress } from '../../lib/site.ts';
 import { boardRoles } from '../../lib/views.ts';
 
-const roles = boardRoles(await getStore());
+const store = await getStore();
+const roles = boardRoles(store);
 ---
 
-<Base title="Vorstand">
-  <h1>Vorstand</h1>
-  <table>
-    <thead>
-      <tr><th scope="col">Amt</th><th scope="col">Name</th><th scope="col">Gewählt bis</th><th scope="col">Kontakt</th></tr>
-    </thead>
-    <tbody>
-      {
-        roles.map((resolved) => (
-          <tr>
-            <td>{resolved.role.title}</td>
-            <td><PeopleList roles={[resolved]} /></td>
-            <td>{resolved.role.termEnd ?? ''}</td>
-            <td>
-              {resolved.role.mailAlias && (
-                <a href={`mailto:${mailAddress(resolved.role.mailAlias)}`}>{mailAddress(resolved.role.mailAlias)}</a>
-              )}
-            </td>
-          </tr>
-        ))
-      }
-    </tbody>
-  </table>
-</Base>
+<TextPage
+  title="Vorstand"
+  crumbs={[{ label: 'Verein' }, { label: 'Vorstand' }]}
+  eyebrow="Verein"
+  lead="Der Vorstand leitet den TV Biefang 1912 ehrenamtlich. Schreibt bitte an das Amt, nicht an Einzelpersonen: So erreicht eure Nachricht auch bei Urlaub oder Amtswechsel die richtige Stelle."
+  outline={[
+    { id: 'zusammensetzung', text: 'Zusammensetzung' },
+    { id: 'kontakt', text: 'Kontakt' },
+  ]}
+  related={relatedLinks(store, '/verein/vorstand/')}
+>
+  <section aria-labelledby="zusammensetzung">
+    <h2 id="zusammensetzung">Zusammensetzung</h2>
+    {
+      roles.length === 0 ? (
+        <p class="dp-empty">Noch keine Ämter eingetragen.</p>
+      ) : (
+        <table class="dp-table dp-table--stack" aria-label="Ämter im Vorstand">
+          <thead>
+            <tr>
+              <th scope="col">Amt</th>
+              <th scope="col">Name</th>
+              <th scope="col">Gewählt bis</th>
+              <th scope="col">Erreichbar über</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roles.map((resolved) => (
+              <tr>
+                <td data-label="Amt">{resolved.role.title}</td>
+                <td data-label="Name">
+                  <PeopleList roles={[resolved]} />
+                </td>
+                <td data-label="Gewählt bis">{resolved.role.termEnd ?? '–'}</td>
+                <td data-label="Erreichbar über">
+                  {resolved.role.mailAlias ? (
+                    <a class="dp-link" href={`mailto:${mailAddress(resolved.role.mailAlias)}`}>
+                      {mailAddress(resolved.role.mailAlias)}
+                    </a>
+                  ) : (
+                    '–'
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+  </section>
+  <section aria-labelledby="kontakt">
+    <h2 id="kontakt">Kontakt</h2>
+    <p>Satzung und Formulare stehen unter Downloads. Für alle anderen Anliegen nutzt das Kontaktformular.</p>
+    <div class="btnrow">
+      <a class="dp-button dp-button--primary dp-button--md" href="/kontakt/#formular">Kontaktformular</a>
+      <a class="dp-button dp-button--secondary dp-button--md" href="/downloads/">Downloads</a>
+    </div>
+  </section>
+</TextPage>

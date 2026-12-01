@@ -65,3 +65,7 @@ export const today = (): string => new Date().toISOString().slice(0, 10);
 
 const euroFormat = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 export const formatEuro = (amount: number): string => euroFormat.format(amount);
+
+/** OpenStreetMap search for an address; the page only links to it, nothing loads before a click. */
+export const mapUrl = (venue: { street: string; postalCode: string; city: string }): string =>
+  `https://www.openstreetmap.org/search?query=${encodeURIComponent(`${venue.street}, ${venue.postalCode} ${venue.city}`)}`;

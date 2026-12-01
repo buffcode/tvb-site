@@ -1,30 +1,87 @@
 ---
-import Base from '../layouts/Base.astro';
+import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
+import { relatedLinks } from '../lib/navigation.ts';
 import { mediaUrl } from '../lib/site.ts';
 import { active } from '../lib/views.ts';
 
-const LEVEL_ORDER = { main: 0, partner: 1, supporter: 2 } as const;
-const sponsors = active((await getStore()).sponsors).toSorted(
-  (a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || a.order - b.order || a.name.localeCompare(b.name, 'de'),
-);
+const LEVELS = [
+  { level: 'main', label: 'Hauptsponsoren' },
+  { level: 'partner', label: 'Partner' },
+  { level: 'supporter', label: 'Unterstützer' },
+] as const;
+const store = await getStore();
+const sponsors = active(store.sponsors).toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'de'));
+const groups = LEVELS.map((group) => ({
+  ...group,
+  sponsors: sponsors.filter((sponsor) => sponsor.level === group.level),
+})).filter((group) => group.sponsors.length > 0);
 ---
 
-<Base title="Sponsoren">
-  <h1>Sponsoren</h1>
-  <ul>
-    {
-      sponsors.map((sponsor) => (
-        <li>
-          {sponsor.url ? (
-            <a href={sponsor.url}>
-              <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} width="200" />
-            </a>
-          ) : (
-            <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} width="200" />
-          )}
-        </li>
-      ))
-    }
-  </ul>
-</Base>
+<TextPage
+  title="Sponsoren"
+  crumbs={[{ label: 'Verein' }, { label: 'Sponsoren' }]}
+  eyebrow="Verein"
+  lead="Diese Unternehmen und Partner unterstützen den TV Biefang 1912. Danke!"
+  outline={groups.map((group) => ({ id: `stufe-${group.level}`, text: group.label }))}
+  related={relatedLinks(store, '/sponsoren/')}
+>
+  {groups.length === 0 && <p class="dp-empty">Noch keine Sponsoren eingetragen.</p>}
+  {
+    groups.map((group) => (
+      <section aria-labelledby={`stufe-${group.level}`}>
+        <h2 id={`stufe-${group.level}`}>{group.label}</h2>
+        <ul class="logos">
+          {group.sponsors.map((sponsor) => (
+            <li>
+              {sponsor.url ? (
+                <a href={sponsor.url} rel="noopener noreferrer">
+                  <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} loading="lazy" decoding="async" />
+                </a>
+              ) : (
+                <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} loading="lazy" decoding="async" />
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+  <section aria-labelledby="sponsor-werden">
+    <h2 id="sponsor-werden">Sponsor werden</h2>
+    <p>Ihr möchtet den Jugendhandball in Biefang unterstützen? Schreibt uns, wir melden uns.</p>
+    <div class="btnrow">
+      <a class="dp-button dp-button--primary dp-button--md" href="/kontakt/">Kontakt aufnehmen</a>
+    </div>
+  </section>
+</TextPage>
+
+<style>
+  .logos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+    gap: var(--dp-space-3);
+    max-width: none;
+    padding: 0;
+    list-style: none;
+  }
+  .logos li {
+    display: grid;
+    place-items: center;
+    min-height: 7rem;
+    padding: var(--dp-space-4);
+    border: 1px solid var(--dp-color-border);
+    border-radius: var(--dp-radius-md);
+    background: #fff;
+  }
+  .logos a {
+    display: grid;
+    place-items: center;
+    width: 100%;
+  }
+  .logos img {
+    max-width: 100%;
+    max-height: 5rem;
+    object-fit: contain;
+  }
+</style>

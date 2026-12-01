@@ -1,30 +1,79 @@
 ---
-import Base from '../layouts/Base.astro';
+import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
+import { relatedLinks } from '../lib/navigation.ts';
 import { mediaUrl } from '../lib/site.ts';
 import { active } from '../lib/views.ts';
 
-const documents = active((await getStore()).documents);
+const store = await getStore();
+const documents = active(store.documents);
 const groups = [...new Set(documents.map((d) => d.group))].toSorted((a, b) => a.localeCompare(b, 'de'));
+const groupId = (group: string) => `gruppe-${groups.indexOf(group) + 1}`;
+const fileType = (file: string) => file.split('.').at(-1)?.toUpperCase() ?? '';
 ---
 
-<Base title="Downloads">
-  <h1>Downloads</h1>
+<TextPage
+  title="Downloads"
+  crumbs={[{ label: 'Verein' }, { label: 'Downloads' }]}
+  eyebrow="Verein"
+  lead="Formulare, Satzung und Unterlagen zum Herunterladen."
+  outline={groups.map((group) => ({ id: groupId(group), text: group }))}
+  related={relatedLinks(store, '/downloads/')}
+>
+  {groups.length === 0 && <p class="dp-empty">Noch keine Unterlagen eingetragen.</p>}
   {
     groups.map((group) => (
-      <section>
-        <h2>{group}</h2>
-        <ul>
+      <section aria-labelledby={groupId(group)}>
+        <h2 id={groupId(group)}>{group}</h2>
+        <ul class="files">
           {documents
             .filter((d) => d.group === group)
             .toSorted((a, b) => a.title.localeCompare(b.title, 'de'))
             .map((d) => (
               <li>
                 <a href={mediaUrl(d.file)}>{d.year ? `${d.title} (${d.year})` : d.title}</a>
+                <span class="dp-badge type" aria-hidden="true">
+                  {fileType(d.file)}
+                </span>
               </li>
             ))}
         </ul>
       </section>
     ))
   }
-</Base>
+</TextPage>
+
+<style>
+  .files {
+    display: grid;
+    gap: var(--dp-space-2);
+    max-width: 44rem;
+    padding: 0;
+    list-style: none;
+  }
+  .files li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dp-space-3);
+    min-height: 3.25rem;
+    padding: var(--dp-space-2) var(--dp-space-4);
+    border: 1px solid var(--dp-color-border);
+    border-left: 5px solid var(--dp-color-accent);
+    border-radius: var(--dp-radius-md);
+    background: var(--dp-color-surface);
+  }
+  .files a {
+    color: var(--dp-color-primary);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+  .files a:hover {
+    color: var(--dp-color-text);
+  }
+  .type {
+    flex: none;
+  }
+</style>

@@ -1,27 +1,50 @@
 ---
 import PeopleList from '../components/PeopleList.astro';
-import Base from '../layouts/Base.astro';
+import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
+import { relatedLinks } from '../lib/navigation.ts';
 import { coachOverview } from '../lib/views.ts';
 
-const rows = coachOverview(await getStore());
+const store = await getStore();
+const rows = coachOverview(store);
 ---
 
-<Base title="Trainerinnen und Trainer">
-  <h1>Trainerinnen und Trainer</h1>
-  <table>
-    <thead>
-      <tr><th scope="col">Mannschaft</th><th scope="col">Training geleitet von</th></tr>
-    </thead>
-    <tbody>
-      {
-        rows.map((row) => (
+<TextPage
+  title="Trainerinnen und Trainer"
+  crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: 'Trainerteams' }]}
+  eyebrow="Handball"
+  lead="Wer welches Training leitet. Fragen an ein Trainerteam stellt ihr am besten über das Kontaktformular."
+  related={relatedLinks(store, '/trainer/')}
+>
+  {
+    rows.length === 0 ? (
+      <p class="dp-empty">Noch keine Mannschaften eingetragen.</p>
+    ) : (
+      <table class="dp-table dp-table--stack" aria-label="Trainerteams je Mannschaft">
+        <thead>
           <tr>
-            <td><a href={`/mannschaften/${row.team.id}/`}>{row.team.name}</a></td>
-            <td><PeopleList roles={row.coaches} /></td>
+            <th scope="col">Mannschaft</th>
+            <th scope="col">Training geleitet von</th>
           </tr>
-        ))
-      }
-    </tbody>
-  </table>
-</Base>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr>
+              <td data-label="Mannschaft">
+                <a class="dp-link" href={`/mannschaften/${row.team.id}/`}>
+                  {row.team.name}
+                </a>
+              </td>
+              <td data-label="Training geleitet von">
+                <PeopleList roles={row.coaches} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
+  <div class="btnrow">
+    <a class="dp-button dp-button--primary dp-button--md" href="/kontakt/#formular">Kontaktformular</a>
+  </div>
+</TextPage>

@@ -2,6 +2,7 @@
 import ContentItem from '../components/ContentItem.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import TrainingTable from '../components/TrainingTable.astro';
+import VenueCard from '../components/VenueCard.astro';
 import Base from '../layouts/Base.astro';
 import { getStore } from '../lib/content.ts';
 import { SITE_PICTURES } from '../lib/picture.ts';
@@ -10,7 +11,6 @@ import { AGE_GROUP_LABELS, active, ageGroup, ageLabel, trainingTimes, type AgeGr
 import { WEEKDAYS, type Venue } from '@tvb/schema';
 
 const store = await getStore();
-const KIND_LABELS = { hall: 'Halle', field: 'Sportplatz', clubhouse: 'Vereinsheim' } as const;
 const rows = trainingTimes(store).map((row) => {
   const team = row.ownerKind === 'team' ? store.teams.find((t) => t.id === row.ownerId) : undefined;
   return {
@@ -139,20 +139,7 @@ const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[
             <ul class="venues">
               {venues.map((venue) => (
                 <li>
-                  <article class="dp-card">
-                    <div class="dp-card__body">
-                      <h3>{venue.name}</h3>
-                      <address>
-                        {venue.street}
-                        <br />
-                        {venue.postalCode} {venue.city}
-                      </address>
-                      <p class="kind">{KIND_LABELS[venue.kind]}</p>
-                      <a class="dp-link" href={`/hallen/#${venue.id}`}>
-                        Zur Hallenseite<span class="dp-visually-hidden">: {venue.name}</span>
-                      </a>
-                    </div>
-                  </article>
+                  <VenueCard venue={venue} link={{ href: `/hallen/#${venue.id}`, label: 'Anfahrt und Hinweise' }} />
                 </li>
               ))}
             </ul>
@@ -279,18 +266,5 @@ const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[
     gap: var(--dp-space-3);
     list-style: none;
     padding: 0;
-  }
-  .venues h3 {
-    font-size: 1.6rem;
-  }
-  .venues address {
-    font-style: normal;
-  }
-  .kind {
-    color: var(--dp-color-muted);
-    font-size: var(--dp-text-sm);
-  }
-  .venues .dp-link {
-    align-self: flex-start;
   }
 </style>

@@ -2,6 +2,7 @@
 import ContentItem from '../components/ContentItem.astro';
 import PeopleList from '../components/PeopleList.astro';
 import SectionHeading from '../components/SectionHeading.astro';
+import VenueCard from '../components/VenueCard.astro';
 import Base from '../layouts/Base.astro';
 import { getStore } from '../lib/content.ts';
 import { contentPicture } from '../lib/picture.ts';
@@ -15,8 +16,6 @@ const venues = active(store.venues).toSorted((a, b) => a.name.localeCompare(b.na
 const formRoles = contactDirectory(store).flatMap((resolved) =>
   resolved.role.mailAlias ? [{ alias: resolved.role.mailAlias, title: resolved.role.title }] : [],
 );
-const mapUrl = (venue: (typeof venues)[number]) =>
-  `https://www.openstreetmap.org/search?query=${encodeURIComponent(`${venue.street}, ${venue.postalCode} ${venue.city}`)}`;
 ---
 
 <Base title="Kontakt" crumbs={[{ label: 'Kontakt' }]}>
@@ -150,25 +149,7 @@ const mapUrl = (venue: (typeof venues)[number]) =>
             <SectionHeading id="venues-title">Anfahrt</SectionHeading>
             <p>Hier spielen und trainieren wir. Die Karte öffnet sich erst nach eurem Klick bei OpenStreetMap.</p>
             {venues.map((venue) => (
-              <article class="dp-card">
-                <div class="dp-card__body">
-                  <h3>{venue.name}</h3>
-                  <address>
-                    {venue.street}
-                    <br />
-                    {venue.postalCode} {venue.city}
-                  </address>
-                  {(venue.notes || venue.parking) && (
-                    <p class="dp-help">{[venue.notes, venue.parking].filter(Boolean).join(' ')}</p>
-                  )}
-                  <a class="dp-button dp-button--secondary dp-button--sm" href={mapUrl(venue)} rel="noopener noreferrer">
-                    Karte öffnen<span class="dp-visually-hidden">: {venue.name} (OpenStreetMap)</span>
-                    <svg class="dp-button__icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-                    </svg>
-                  </a>
-                </div>
-              </article>
+              <VenueCard venue={venue} />
             ))}
           </aside>
         )
@@ -315,8 +296,7 @@ const mapUrl = (venue: (typeof venues)[number]) =>
     letter-spacing: 0.08em;
     color: var(--dp-color-muted);
   }
-  .roles .dp-button,
-  .col-side .dp-button {
+  .roles .dp-button {
     align-self: flex-start;
     white-space: nowrap;
   }
@@ -361,15 +341,5 @@ const mapUrl = (venue: (typeof venues)[number]) =>
     display: flex;
     flex-wrap: wrap;
     gap: var(--dp-space-3);
-  }
-  .col-side .dp-card__body {
-    gap: var(--dp-space-3);
-  }
-  .col-side h3 {
-    font-size: 1.55rem;
-  }
-  .col-side address {
-    font-style: normal;
-    font-weight: 700;
   }
 </style>

@@ -1,26 +1,45 @@
 ---
-import Markdown from '../components/Markdown.astro';
-import Base from '../layouts/Base.astro';
+import VenueCard from '../components/VenueCard.astro';
+import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
+import { relatedLinks } from '../lib/navigation.ts';
 import { active } from '../lib/views.ts';
 
-const KIND_LABELS = { hall: 'Halle', field: 'Sportplatz', clubhouse: 'Vereinsheim' } as const;
-const venues = active((await getStore()).venues).toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+const store = await getStore();
+const venues = active(store.venues).toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
 ---
 
-<Base title="Hallen und Orte">
-  <h1>Hallen und Orte</h1>
+<TextPage
+  title="Hallen und Orte"
+  crumbs={[{ label: 'Verein' }, { label: 'Hallen' }]}
+  eyebrow="Verein"
+  lead="Hier trainieren und spielen wir. Die Karte öffnet sich erst nach eurem Klick bei OpenStreetMap."
+  related={relatedLinks(store, '/hallen/')}
+>
   {
-    venues.map((venue) => (
-      <section>
-        <h2>{venue.name}</h2>
-        <p>
-          {KIND_LABELS[venue.kind]} · {venue.street}, {venue.postalCode} {venue.city}
-        </p>
-        {venue.directions && <Markdown text={venue.directions} />}
-        {venue.parking && <p>Parken: {venue.parking}</p>}
-        {venue.notes && <p>{venue.notes}</p>}
-      </section>
-    ))
+    venues.length === 0 ? (
+      <p class="dp-empty">Noch keine Orte eingetragen.</p>
+    ) : (
+      <ul class="cards">
+        {venues.map((venue) => (
+          <li>
+            <VenueCard venue={venue} titleLevel={2} details />
+          </li>
+        ))}
+      </ul>
+    )
   }
-</Base>
+</TextPage>
+
+<style>
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: var(--dp-space-4);
+    padding: var(--dp-space-4) 0 0;
+    list-style: none;
+  }
+  .cards > li {
+    max-width: none;
+  }
+</style>
