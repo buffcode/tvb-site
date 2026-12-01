@@ -139,7 +139,7 @@ const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[
             <ul class="venues">
               {venues.map((venue) => (
                 <li>
-                  <VenueCard venue={venue} link={{ href: `/hallen/#${venue.id}`, label: 'Anfahrt und Hinweise' }} />
+                  <VenueCard venue={venue} map={false} showKind={false} link={{ href: `/hallen/#${venue.id}`, label: 'Zur Hallenseite' }} />
                 </li>
               ))}
             </ul>

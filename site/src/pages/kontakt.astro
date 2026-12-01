@@ -149,7 +149,7 @@ const formRoles = contactDirectory(store).flatMap((resolved) =>
             <SectionHeading id="venues-title">Anfahrt</SectionHeading>
             <p>Hier spielen und trainieren wir. Die Karte öffnet sich erst nach eurem Klick bei OpenStreetMap.</p>
             {venues.map((venue) => (
-              <VenueCard venue={venue} />
+              <VenueCard venue={venue} showKind={false} />
             ))}
           </aside>
         )
