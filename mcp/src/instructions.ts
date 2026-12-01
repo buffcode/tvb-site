@@ -20,6 +20,7 @@ Werkzeuge nach Bereich:
 - Mitgliedsbeiträge: save_fees
 - Seiten: save_page
 Alle save_*-Werkzeuge außer save_news legen ohne id einen neuen Eintrag an und ändern mit id den bestehenden; nicht genannte Felder bleiben erhalten, Listen werden ganz ersetzt.
+Wenn du den name oder title einer Mannschaft, Abteilung, eines Ortes, einer Person, Rolle, Seite, eines Termins, Sponsors, Dokuments oder einer Beitragstabelle änderst, rufe danach rename_content auf, damit die Adresse zum neuen Namen passt, und sage das in der Antwort. Ausnahmen: die Pflichtseiten (impressum, datenschutz, praevention) und Beiträge (nur auf Wunsch).
 Nichts löschen: mit archive_content ausblenden (archived false holt den Eintrag zurück).
 
 Fotos und PDFs: request_upload aufrufen, der Person den Link geben, warten bis die Datei hochgeladen ist, dann das passende save_*-Werkzeug mit uploadId (bei Bildern mit Bildbeschreibung alt) aufrufen.

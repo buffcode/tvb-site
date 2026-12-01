@@ -1,0 +1,99 @@
+import {
+  COLLECTION_NAMES,
+  ID_PATTERN,
+  REQUIRED_PAGE_IDS,
+  collections,
+  type CollectionName,
+} from '@tvb/schema';
+import { z } from 'zod';
+import { entryPath, listIds, readEntry, type RawEntry } from '../content-files.ts';
+import { readDir, type ToolContext } from '../context.ts';
+import { rewriteLinks, rewriteLinksDeep, rewriteReferences } from '../references.ts';
+import { fail, type ToolResult } from '../result.ts';
+import { saveChanges } from '../save-entry.ts';
+import { slugify } from '../slug.ts';
+import { collectionSchema } from './read.ts';
+
+export const renameContentShape = {
+  collection: collectionSchema,
+  id: z.string().describe('Bisherige ID des Eintrags (siehe list_content)'),
+  newId: z
+    .string()
+    .optional()
+    .describe(
+      'Neue ID (Kleinbuchstaben, Ziffern, Bindestriche). Ohne Angabe wird sie aus dem Namen bzw. Titel des Eintrags gebildet.',
+    ),
+};
+
+export interface RenameContentInput {
+  collection: CollectionName;
+  id: string;
+  newId?: string;
+}
+
+function defaultId(collection: CollectionName, entry: RawEntry): string {
+  if (collection === 'news') {
+    const date = typeof entry.data.date === 'string' ? entry.data.date : '';
+    const title = typeof entry.data.title === 'string' ? entry.data.title : '';
+    return date && title ? `${date}-${slugify(title, 50)}` : '';
+  }
+  const name = entry.data.name ?? entry.data.title;
+  return typeof name === 'string' ? slugify(name) : '';
+}
+
+/** Changes an entry's id (file name, address) and every reference to it in one commit. */
+export async function renameContent(
+  ctx: ToolContext,
+  input: RenameContentInput,
+): Promise<ToolResult> {
+  const { collection, id } = input;
+  const { label } = collections[collection];
+  if (!ID_PATTERN.test(id)) return fail('Ungültige ID.');
+  if (input.newId !== undefined && !ID_PATTERN.test(input.newId)) return fail('Ungültige ID.');
+  if (collection === 'pages' && REQUIRED_PAGE_IDS.includes(id)) {
+    return fail(`Die Seite "${id}" ist eine Pflichtseite, die ID muss bleiben.`);
+  }
+  const dir = await readDir(ctx);
+  const existing = await readEntry(dir, collection, id);
+  if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
+  const newId = input.newId ?? defaultId(collection, existing);
+  if (!newId) return fail('Aus dem Namen lässt sich keine ID bilden. Bitte newId angeben.');
+  if (newId === id) return fail('Die ID passt schon.');
+  if (await readEntry(dir, collection, newId)) {
+    return fail(`Die ID "${newId}" ist schon vergeben.`);
+  }
+
+  const writes: { collection: CollectionName; id: string; entry: RawEntry }[] = [];
+  for (const holder of COLLECTION_NAMES) {
+    for (const holderId of await listIds(dir, holder)) {
+      const isSelf = holder === collection && holderId === id;
+      const entry = isSelf ? existing : await readEntry(dir, holder, holderId);
+      if (!entry) continue;
+      const data = rewriteLinksDeep(
+        rewriteReferences(entry.data, collection, holder, id, newId),
+        collection,
+        id,
+        newId,
+      ) as Record<string, unknown>;
+      const body = rewriteLinks(entry.body, collection, id, newId);
+      const changed = JSON.stringify(data) !== JSON.stringify(entry.data) || body !== entry.body;
+      if (isSelf) writes.push({ collection, id: newId, entry: { data, body } });
+      else if (changed)
+        writes.push({
+          collection: holder,
+          id: holderId,
+          entry: { data, body },
+        });
+    }
+  }
+
+  return saveChanges(ctx, {
+    writes,
+    removeFiles: [entryPath(collection, id)],
+    message: `${label}: ID ${id} → ${newId}`,
+    success:
+      `ID geändert: ${id} → ${newId}. Alle Verweise sind angepasst; die alte Adresse gilt nicht mehr. ` +
+      `Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
+      'Veröffentlichen erst, wenn die Person zustimmt (publish_draft).',
+  });
+}

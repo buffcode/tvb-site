@@ -17,8 +17,19 @@ export interface SaveRequest {
   label: string;
 }
 
-/** Writes the entry into the draft, validates the whole content and commits, or restores. */
-export async function saveEntry(ctx: ToolContext, request: SaveRequest): Promise<ToolResult> {
+export interface ChangeRequest {
+  writes: { collection: CollectionName; id: string; entry: RawEntry }[];
+  extraFiles?: { path: string; source: string }[];
+  /** Files deleted from the draft in the same commit. */
+  removeFiles?: string[];
+  /** Commit message. */
+  message: string;
+  /** Shown to the person when the commit succeeded. */
+  success: string;
+}
+
+/** Writes entries and removes files in the draft, validates the whole content and commits, or restores. */
+export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Promise<ToolResult> {
   const touched: string[] = [];
   try {
     const dir = await ctx.repo.ensureDraft();
@@ -31,31 +42,42 @@ export async function saveEntry(ctx: ToolContext, request: SaveRequest): Promise
       touched.push(path);
       await rm(join(dir, path), { force: true });
     }
-    touched.push(entryPath(request.collection, request.id));
-    await writeEntry(dir, request.collection, request.id, request.entry);
+    for (const write of request.writes) {
+      touched.push(entryPath(write.collection, write.id));
+      await writeEntry(dir, write.collection, write.id, write.entry);
+    }
 
     const result = await loadContent(dir);
     if (!result.ok) {
       await ctx.repo.restore(touched);
       return fail(`Nicht gespeichert. Bitte korrigieren:\n${formatIssues(result.issues)}`);
     }
-    const label = collections[request.collection].label;
-    const head = await ctx.repo.commit(touched, `${label}: ${request.label} (${request.id})`);
+    const head = await ctx.repo.commit(touched, request.message);
     if (!head) return ok('Keine Änderung: Der Inhalt war schon so gespeichert.');
-    return ok(
-      `Im Entwurf gespeichert (${request.id}). Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
-        'Veröffentlichen erst, wenn die Person zustimmt (publish_draft).',
-    );
+    return ok(request.success);
   } catch (error) {
-    process.stderr.write(`saveEntry: ${String(error)}\n`);
+    process.stderr.write(`saveChanges: ${String(error)}\n`);
     try {
       await ctx.repo.restore(touched);
     } catch (restoreError) {
-      process.stderr.write(`saveEntry restore: ${String(restoreError)}\n`);
+      process.stderr.write(`saveChanges restore: ${String(restoreError)}\n`);
       return fail(
         'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
       );
     }
     return fail('Speichern fehlgeschlagen. Es wurde nichts geändert.');
   }
+}
+
+/** Writes one entry into the draft, validates the whole content and commits, or restores. */
+export function saveEntry(ctx: ToolContext, request: SaveRequest): Promise<ToolResult> {
+  return saveChanges(ctx, {
+    writes: [{ collection: request.collection, id: request.id, entry: request.entry }],
+    extraFiles: request.extraFiles,
+    removeFiles: request.removeFiles,
+    message: `${collections[request.collection].label}: ${request.label} (${request.id})`,
+    success:
+      `Im Entwurf gespeichert (${request.id}). Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
+      'Veröffentlichen erst, wenn die Person zustimmt (publish_draft).',
+  });
 }

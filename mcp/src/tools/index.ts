@@ -21,6 +21,7 @@ import { getContent, getContentShape, listContent, listContentShape } from './re
 import { saveEvent, saveEventShape, type SaveEventInput } from './save-event.ts';
 import { saveNews, saveNewsShape } from './save-news.ts';
 import { saveTeam, saveTeamShape, type SaveTeamInput } from './save-team.ts';
+import { renameContent, renameContentShape, type RenameContentInput } from './rename.ts';
 import { requestUpload } from './upload.ts';
 
 /** All tool calls share one queue so two calls never touch git or the worktree at once. */
@@ -249,5 +250,16 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: destructive,
     },
     (input) => guarded(() => archiveContent(ctx, input as ArchiveContentInput)),
+  );
+  server.registerTool(
+    'rename_content',
+    {
+      title: 'ID und Adresse ändern',
+      description:
+        'Ändert die ID eines Eintrags und damit seine Adresse auf der Website, und passt alle Verweise und internen Links darauf an. Die alten Adressen funktionieren danach nicht mehr. Nutze das nach dem Umbenennen eines Namens oder Titels, damit die Adresse zum neuen Namen passt. Nicht für die Pflichtseiten (impressum, datenschutz, praevention).',
+      inputSchema: renameContentShape,
+      annotations: write,
+    },
+    (input) => guarded(() => renameContent(ctx, input as RenameContentInput)),
   );
 }

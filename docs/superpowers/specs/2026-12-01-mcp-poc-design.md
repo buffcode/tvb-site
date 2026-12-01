@@ -118,6 +118,7 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
 | `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted |
+| `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. Refuses unknown or taken IDs, an unchanged ID and the required pages; validation failure restores everything |
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
 what the build accepts. Every `save_*` except `save_news` creates or merges: without `id` a new entry gets the

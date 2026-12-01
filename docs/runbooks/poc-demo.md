@@ -79,6 +79,7 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `request_upload` | Upload-Link für Foto oder PDF |
 | `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
 | `discard_draft` | Entwurf verwerfen |
+| `rename_content` | ID und damit Adresse eines Eintrags ändern; alle Verweise und internen Links werden angepasst |
 | `archive_content` | Eintrag ausblenden oder zurückholen (`archived: false`); löscht nichts |
 
 ## Demo-Ablauf
@@ -93,7 +94,8 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 5. „Zeig mir die offenen Änderungen.“ → `get_preview`.
 6. „Veröffentliche das.“ → `publish_draft`; Live 4410 zeigt die Änderungen nach dem Build.
 7. „Die Sporthalle heißt jetzt Biefanghalle.“ → `save_venue` mit `id`; nur der Name ändert sich, Adresse und
-   übrige Felder bleiben.
+   übrige Felder bleiben. Danach ruft Claude `rename_content` auf: die Adresse wandert von
+   `/hallen/#sporthalle-beispiel` nach `/hallen/#biefanghalle`, Mannschaften und Termine verweisen auf die neue ID.
 8. „Lade die Beitragsordnung als PDF hoch und stell sie unter Downloads.“ → `request_upload`, PDF (bis 5 MB)
    auf der Upload-Seite wählen, dann `save_document` mit `uploadId`; die Vorschau zeigt den Download.
 9. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.

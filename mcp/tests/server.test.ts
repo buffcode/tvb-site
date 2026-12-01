@@ -17,6 +17,7 @@ const TOOLS = [
   'list_content',
   'list_drafts',
   'publish_draft',
+  'rename_content',
   'request_upload',
   'save_department',
   'save_document',
@@ -71,7 +72,7 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(19);
+    expect(tools).toHaveLength(20);
 
     const result = await client.callTool({
       name: 'save_news',
