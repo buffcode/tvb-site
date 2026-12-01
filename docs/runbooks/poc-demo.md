@@ -64,8 +64,8 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `list_content` | Einträge einer Inhaltsart auflisten |
 | `get_content` | Einen Eintrag vollständig lesen (vor jeder Änderung) |
 | `list_drafts` | Alle Entwürfe mit Zahl der Änderungen; der eigene ist markiert |
-| `get_preview` | Vorschau-Link, Build-Stand und offene Änderungen |
-| `save_news` | Beitrag anlegen oder ersetzen |
+| `get_preview` | Vorschau-Link, Build-Stand und offene Änderungen, je Eintrag eine Zeile (neu, geändert, entfernt, umbenannt) |
+| `save_news` | Beitrag anlegen oder ändern (nicht genannte Felder bleiben) |
 | `save_event` | Termin anlegen oder ändern |
 | `save_team` | Mannschaft anlegen oder ändern |
 | `save_department` | Abteilung anlegen oder ändern |
@@ -79,6 +79,7 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `request_upload` | Upload-Link für Foto oder PDF |
 | `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
 | `discard_draft` | Entwurf verwerfen |
+| `discard_entry` | Änderungen an einem einzelnen Eintrag (samt Fotos und PDFs) zurücknehmen; der Rest des Entwurfs bleibt |
 | `rename_content` | ID und damit Adresse eines Eintrags ändern; alle Verweise und internen Links werden angepasst |
 | `archive_content` | Eintrag ausblenden oder zurückholen (`archived: false`); löscht nichts |
 
@@ -89,8 +90,7 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 2. „Leg für den 19. Dezember die Weihnachtsfeier in der Sporthalle an.“ → `save_event`; Vorschau `/termine/`.
 3. „Die 1. Damen trainieren dienstags ab sofort von 19 bis 20:30 Uhr.“ → `save_team`; Vorschau `/trainingszeiten/`.
 4. „Ich möchte ein Foto zum Bericht hochladen.“ → `request_upload`, Link öffnen, Foto wählen,
-   Claude liest den Beitrag zuerst mit `get_content`, weil `save_news` mit `id` den ganzen Beitrag
-   ersetzt (Mannschaften, Text, Bild), und ergänzt ihn dann mit `save_news`.
+   Claude ergänzt den Beitrag mit `save_news` und `id`; Text, Mannschaften und weitere Felder bleiben erhalten.
 5. „Zeig mir die offenen Änderungen.“ → `get_preview`.
 6. „Veröffentliche das.“ → `publish_draft`; Live 4410 zeigt die Änderungen nach dem Build.
 7. „Die Sporthalle heißt jetzt Biefanghalle.“ → `save_venue` mit `id`; nur der Name ändert sich, Adresse und

@@ -102,7 +102,7 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `list_content` | `readOnlyHint` | `collection` | IDs and titles or names of the entries |
 | `get_content` | `readOnlyHint` | `collection`, `id` | The entry as data (Markdown body as text) |
 | `list_drafts` | `readOnlyHint` | – | Every `draft/*` branch with the number of commits not yet on `main`; the caller's own draft is marked |
-| `save_news` | write | `id?`, `title`, `date`, `text`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }` | Create or replace a post. New ID: `<date>-<slug of title>` |
+| `save_news` | write | `id?`, `title?`, `date?`, `text?`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }` | Create a post (`title`, `date` and `text` required) or merge the given fields into an existing one (`id`). New ID: `<date>-<slug of title>`; refused if it exists |
 | `save_event` | write | `id?` plus event fields | Create, or merge the given fields into an existing event |
 | `save_team` | write | `id?` plus team fields | Create a team, or merge the given fields into an existing one (for example `trainingSlots`) |
 | `save_department` | write | `id?` plus department fields | Create or merge a department |
@@ -114,17 +114,20 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `save_fees` | write | `id?` plus fee table fields | Create or merge a fee table |
 | `save_page` | write | `id?` plus page fields, `text?` | Create or merge a text page; the body stays when `text` is omitted |
 | `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes |
-| `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, list of changes against `main` |
+| `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, open changes against `main` grouped per entry (`neu`, `geändert`, `entfernt`, `umbenannt`, with media files), derived from `git diff --name-status` |
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
+| `discard_entry` | `destructiveHint` | `collection`, `id` | Restore one entry and its `media/<id>.*` and `media/<id>-*.*` files from `main` (delete them if not on `main`) in one commit; refuses when nothing differs from live; a rename is not undone |
 | `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted |
-| `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. Refuses unknown or taken IDs, an unchanged ID and the required pages; validation failure restores everything |
+| `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. Refuses unknown or taken IDs and the required pages; an unchanged ID gets the normal answer "Die Adresse passt bereits zum Namen."; validation failure restores everything |
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
-what the build accepts. Every `save_*` except `save_news` creates or merges: without `id` a new entry gets the
-slug of its name or title (made unique with `-2`, `-3`, ...); with an existing `id` the given fields are merged;
+what the build accepts. Every `save_*` creates or merges: without `id` a new entry gets the
+slug of its name or title (refused with a hint if that ID exists); with an existing `id` the given fields are merged;
 with an unknown `id` that exact ID is created. Merges replace whole top-level fields
-(for example the full `trainingSlots` list); they do not merge inside lists.
+(for example the full `trainingSlots` list); they do not merge inside lists, and the answer notes a list that became empty.
+Input objects are strict: an unknown field is an error naming the field and the allowed fields. Markdown fields
+refuse raw HTML.
 
 ### 4.1 Save flow
 
