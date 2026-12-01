@@ -64,9 +64,20 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 2. „Leg für den 19. Dezember die Weihnachtsfeier in der Sporthalle an.“ → `save_event`; Vorschau `/termine/`.
 3. „Die 1. Damen trainieren dienstags ab sofort von 19 bis 20:30 Uhr.“ → `save_team`; Vorschau `/trainingszeiten/`.
 4. „Ich möchte ein Foto zum Bericht hochladen.“ → `request_upload`, Link öffnen, Foto wählen,
-   Claude ergänzt den Beitrag mit `save_news`.
+   Claude liest den Beitrag zuerst mit `get_content`, weil `save_news` mit `id` den ganzen Beitrag
+   ersetzt (Mannschaften, Text, Bild), und ergänzt ihn dann mit `save_news`.
 5. „Zeig mir die offenen Änderungen.“ → `get_preview`.
 6. „Veröffentliche das.“ → `publish_draft`; Live 4410 zeigt die Änderungen nach dem Build.
 7. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
 
 Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder starten.
+
+## Grenzen des Proof of Concept
+
+- Es arbeitet immer nur eine Person gleichzeitig.
+- Die Vorschau zeigt den zuletzt gebauten Entwurf.
+- Ein fehlgeschlagener Build wird erst nach der nächsten Änderung oder nach einem Neustart von
+  `npm run poc` wiederholt.
+- Der Build nutzt den Stand des Arbeitsverzeichnisses; ein Commit während eines Builds wird vom
+  folgenden Build geprüft.
+- Fehlermeldungen zu falschen Eingabeformaten kommen mit einem englischen Präfix vom SDK.

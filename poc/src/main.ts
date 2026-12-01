@@ -38,7 +38,7 @@ async function listTargets(): Promise<Target[]> {
 async function latestPreview(): Promise<string | undefined> {
   const dir = join(paths.dist, 'preview');
   const slugs = (await readdir(dir).catch(() => [] as string[])).filter(
-    (name) => !name.endsWith('.tmp'),
+    (name) => !name.endsWith('.tmp') && !name.endsWith('.old'),
   );
   const dated = await Promise.all(
     slugs.map(async (slug) => {
