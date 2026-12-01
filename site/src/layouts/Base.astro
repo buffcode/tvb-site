@@ -5,7 +5,7 @@ import '../styles/components.css';
 import '../styles/base.css';
 import { getStore } from '../lib/content.ts';
 import { SITE_NAME } from '../lib/site.ts';
-import { active } from '../lib/views.ts';
+import { clubMenu } from '../lib/navigation.ts';
 
 export interface Crumb {
   label: string;
@@ -23,19 +23,7 @@ const { title, description, crumbs } = Astro.props;
 const current = Astro.url.pathname;
 const isHome = current === '/';
 
-const clubPages = active((await getStore()).pages)
-  .filter((page) => page.section === 'club')
-  .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'))
-  .map((page) => ({ href: `/${page.id}/`, label: page.title }));
-const clubMenu = [
-  { href: '/verein/vorstand/', label: 'Vorstand' },
-  { href: '/verein/beitraege/', label: 'Beiträge' },
-  ...clubPages,
-  { href: '/hallen/', label: 'Hallen' },
-  { href: '/downloads/', label: 'Downloads' },
-  { href: '/sponsoren/', label: 'Sponsoren' },
-  { href: '/praevention/', label: 'Prävention' },
-];
+const clubLinks = clubMenu(await getStore());
 const nav = [
   { href: '/abteilungen/', label: 'Abteilungen' },
   { href: '/mannschaften/', label: 'Mannschaften' },
@@ -44,7 +32,7 @@ const nav = [
   { href: '/aktuelles/', label: 'Aktuelles' },
   { href: '/kontakt/', label: 'Kontakt' },
 ];
-const inClub = clubMenu.some((item) => current.startsWith(item.href)) || current.startsWith('/verein/');
+const inClub = clubLinks.some((item) => current.startsWith(item.href)) || current.startsWith('/verein/');
 const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
 ---
 
@@ -109,7 +97,7 @@ const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
                 </button>
                 <ul class="sub" id="sub-club">
                   {
-                    clubMenu.map((item) => (
+                    clubLinks.map((item) => (
                       <li>
                         <a href={item.href} aria-current={current.startsWith(item.href) ? 'page' : undefined}>
                           {item.label}

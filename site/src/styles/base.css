@@ -615,6 +615,11 @@
     text-decoration-thickness: 2px;
     text-underline-offset: 4px;
   }
+  .toc li a.is-here {
+    border-left-color: var(--dp-color-accent);
+    background: var(--tint);
+    color: var(--dp-color-text);
+  }
   .toc li a:focus-visible {
     outline-offset: -3px;
   }

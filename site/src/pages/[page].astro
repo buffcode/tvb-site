@@ -1,22 +1,28 @@
 ---
+import { renderMarkdown } from '@tvb/schema';
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
-import Markdown from '../components/Markdown.astro';
-import Base from '../layouts/Base.astro';
+import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
+import { addHeadingAnchors } from '../lib/headings.ts';
+import { SECTION_LABELS, relatedLinks } from '../lib/navigation.ts';
 import { active } from '../lib/views.ts';
 
 export const getStaticPaths = (async () => {
   const store = await getStore();
-  return active(store.pages).map((page) => ({ params: { page: page.id }, props: { page } }));
+  return active(store.pages).map((page) => ({
+    params: { page: page.id },
+    props: { page, related: relatedLinks(store, `/${page.id}/`) },
+  }));
 }) satisfies GetStaticPaths;
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
-const { page } = Astro.props;
+const { page, related } = Astro.props;
+const section = page.section ? SECTION_LABELS[page.section] : undefined;
+// Safe: the renderer escapes HTML and the loader has checked the Markdown subset.
+const { html, outline } = addHeadingAnchors(renderMarkdown(page.body));
+const crumbs = page.section === 'club' ? [{ label: 'Verein' }, { label: page.title }] : [{ label: page.title }];
 ---
 
-<Base title={page.title}>
-  <article>
-    <h1>{page.title}</h1>
-    <Markdown text={page.body} />
-  </article>
-</Base>
+<TextPage title={page.title} crumbs={crumbs} eyebrow={section} outline={outline} related={related}>
+  <div class="markdown" set:html={html} />
+</TextPage>

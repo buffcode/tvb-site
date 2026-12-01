@@ -1,0 +1,151 @@
+---
+import type { OutlineEntry } from '../lib/headings.ts';
+import type { NavLink } from '../lib/navigation.ts';
+import Base, { type Crumb } from './Base.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  crumbs: Crumb[];
+  /** Small line above the title, e.g. the section ("Verein"). */
+  eyebrow?: string | undefined;
+  lead?: string | undefined;
+  /** Sections for "Auf dieser Seite"; the list only appears with two or more entries. */
+  outline?: OutlineEntry[];
+  related?: NavLink[];
+}
+
+const { title, description, crumbs, eyebrow, lead, outline = [], related = [] } = Astro.props;
+const showToc = outline.length > 1;
+---
+
+<Base title={title} description={description} crumbs={crumbs}>
+  <div class="wrap">
+    <div class:list={['page', { 'page--toc': showToc }]}>
+      <header class="pagehead">
+        {eyebrow && <span class="cap eyebrow">{eyebrow}</span>}
+        <h1>{title}</h1>
+        {lead && <p class="lead">{lead}</p>}
+        <slot name="head" />
+      </header>
+
+      {
+        showToc && (
+          <aside class="toc" aria-label="Auf dieser Seite">
+            <details class="dp-accordion" id="toc-box" open>
+              <summary>Auf dieser Seite</summary>
+              <ul>
+                {outline.map((entry) => (
+                  <li>
+                    <a href={`#${entry.id}`}>{entry.text}</a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </aside>
+        )
+      }
+
+      <article class="article">
+        <slot />
+      </article>
+
+      {
+        related.length > 0 && (
+          <nav class="related" aria-labelledby="related-title">
+            <h2 id="related-title">Verwandte Seiten</h2>
+            <ul class="related-list">
+              {related.map((link) => (
+                <li>
+                  <a href={link.href}>
+                    <span class="related-name">
+                      {link.label}
+                      <svg viewBox="0 0 36 14" aria-hidden="true">
+                        <line x1="2" y1="7" x2="34" y2="7" />
+                        <line x1="26" y1="2" x2="34" y2="7" />
+                        <line x1="26" y1="12" x2="34" y2="7" />
+                      </svg>
+                    </span>
+                    <span class="related-text">{link.text}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { initToc } from '../scripts/toc.ts';
+
+  initToc();
+</script>
+
+<style>
+  .related-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--dp-space-3);
+    padding: 0;
+    list-style: none;
+  }
+  @media (min-width: 640px) {
+    .related-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .related-list a {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dp-space-1);
+    height: 100%;
+    min-height: 6.5rem;
+    padding: var(--dp-space-4);
+    border: 1px solid var(--dp-color-border);
+    border-top: 5px solid var(--dp-color-accent);
+    border-radius: var(--dp-radius-md);
+    background: var(--dp-color-surface);
+    color: var(--dp-color-text);
+    text-decoration: none;
+    transition: background-color 0.2s;
+  }
+  .related-list a:hover {
+    background: var(--tint);
+  }
+  .related-name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dp-space-3);
+    font: italic 800 1.5rem/1.05 var(--dp-font-heading);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .related-list a:hover .related-name {
+    text-decoration: underline;
+    text-decoration-color: var(--dp-color-accent);
+    text-decoration-thickness: 4px;
+    text-underline-offset: 5px;
+  }
+  .related-name svg {
+    flex: none;
+    width: 28px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  .related-text {
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .related-list a {
+      transition: none;
+    }
+  }
+</style>

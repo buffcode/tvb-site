@@ -203,3 +203,14 @@ test('Kontaktformular zählt Zeichen und übernimmt die Rolle der Karte', async 
   await card.click();
   await expect(page.getByLabel('Anliegen an')).toHaveValue('jugend');
 });
+
+test('Textseite springt über "Auf dieser Seite" zu den Abschnitten', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/geschichte/');
+  const toc = page.getByRole('complementary', { name: 'Auf dieser Seite' });
+  await toc.getByText('Auf dieser Seite').click();
+  await toc.getByRole('link', { name: 'Der Verein heute' }).click();
+  await expect(page).toHaveURL(/#der-verein-heute$/);
+  await expect(page.getByRole('heading', { level: 2, name: 'Der Verein heute' })).toBeInViewport();
+  await expect(page.getByRole('navigation', { name: 'Verwandte Seiten' })).toBeVisible();
+});
