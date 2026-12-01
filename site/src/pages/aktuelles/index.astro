@@ -1,21 +1,45 @@
 ---
-import Base from '../../layouts/Base.astro';
+import ContentItem from '../../components/ContentItem.astro';
+import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
+import { contentPicture } from '../../lib/picture.ts';
 import { formatDate } from '../../lib/site.ts';
-import { latestNews } from '../../lib/views.ts';
+import { latestNews, newsExcerpt } from '../../lib/views.ts';
 
-const news = latestNews(await getStore());
+const store = await getStore();
+const news = latestNews(store);
+const teamName = (id: string) => store.teams.find((team) => team.id === id)?.name;
 ---
 
-<Base title="Aktuelles">
-  <h1>Aktuelles</h1>
-  <ul>
-    {
-      news.map((item) => (
-        <li>
-          <time datetime={item.date}>{formatDate(item.date)}</time> – <a href={`/aktuelles/${item.id}/`}>{item.title}</a>
-        </li>
-      ))
-    }
-  </ul>
-</Base>
+<TextPage
+  title="Aktuelles"
+  crumbs={[{ label: 'Aktuelles' }]}
+  lead="Neuigkeiten, Spielberichte und Hinweise aus dem Verein, die neuesten zuerst."
+>
+  {
+    news.length === 0 ? (
+      <p class="dp-empty">Noch keine Beiträge veröffentlicht.</p>
+    ) : (
+      <ul class="ci-grid ci-grid--auto">
+        {news.map((item) => (
+          <li class="slot">
+            <ContentItem
+              type="post"
+              layout="tile"
+              title={item.title}
+              titleLevel={2}
+              meta={[
+                { date: item.date, label: formatDate(item.date) },
+                ...item.teams.flatMap((id) => teamName(id) ?? []).slice(0, 1),
+              ]}
+              text={newsExcerpt(item.body)}
+              picture={item.image && contentPicture(item.image)}
+              sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw"
+              action={{ href: `/aktuelles/${item.id}/`, label: 'Beitrag lesen' }}
+            />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</TextPage>

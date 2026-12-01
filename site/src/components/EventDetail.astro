@@ -1,98 +1,283 @@
 ---
 import type { ClubEvent, ContentDocument, Entry, Sponsor, Venue } from '@tvb/schema';
+import type { Crumb } from '../layouts/Base.astro';
+import TextPage from '../layouts/TextPage.astro';
+import { SITE_PICTURES } from '../lib/picture.ts';
 import { formatDate, formatEuro, mediaUrl } from '../lib/site.ts';
 import Markdown from './Markdown.astro';
+import VenueCard from './VenueCard.astro';
 
 interface Props {
   event: Entry<ClubEvent>;
   venue: Entry<Venue> | undefined;
   documents: Entry<ContentDocument>[];
   sponsors: Entry<Sponsor>[];
+  crumbs: Crumb[];
 }
 
-const { event, venue, documents, sponsors } = Astro.props;
-const dates = event.start === event.end ? formatDate(event.start) : `${formatDate(event.start)} bis ${formatDate(event.end)}`;
+const { event, venue, documents, sponsors, crumbs } = Astro.props;
+const dates =
+  event.start === event.end ? formatDate(event.start) : `${formatDate(event.start)} bis ${formatDate(event.end)}`;
+// Events have no image field; the tournament shows the site's tournament photo.
+const picture = event.series === 'jugendturnier' ? SITE_PICTURES.tournament : undefined;
+const sections = [
+  { id: 'ueberblick', text: 'Überblick', show: true },
+  { id: 'kosten', text: 'Kosten und Fristen', show: event.fees.length > 0 || event.deadlines.length > 0 },
+  { id: 'zeitplan', text: 'Zeitplan', show: event.schedule.length > 0 },
+  { id: 'teilnehmer', text: 'Teilnehmer', show: event.participants.length > 0 },
+  { id: 'unterlagen', text: 'Unterlagen', show: documents.length > 0 },
+  { id: 'anfahrt', text: 'Anfahrt', show: venue !== undefined },
+  { id: 'partner', text: 'Partner', show: sponsors.length > 0 },
+];
+const outline = sections.filter((section) => section.show).map(({ id, text }) => ({ id, text }));
 ---
 
-<article>
-  <h1>{event.title}</h1>
-  <p>{dates}{venue && `, ${venue.name}, ${venue.street}, ${venue.postalCode} ${venue.city}`}</p>
-  {event.description && <Markdown text={event.description} />}
-  {
-    event.ageClasses.length > 0 && (
-      <>
-        <h2>Altersklassen</h2>
-        <ul>{event.ageClasses.map((ageClass) => <li>{ageClass}</li>)}</ul>
-      </>
-    )
-  }
+<TextPage title={event.title} crumbs={crumbs} eyebrow="Termin" outline={outline}>
+  <p class="when" slot="head">
+    <span class="dp-badge"><time datetime={event.start}>{dates}</time></span>
+    {venue && <span class="cap">{venue.name}</span>}
+  </p>
+
+  <section aria-labelledby="ueberblick">
+    <h2 id="ueberblick">Überblick</h2>
+    {
+      picture && (
+        <figure class="photo">
+          <img
+            src={picture.src}
+            srcset={picture.srcset}
+            sizes="(min-width: 1024px) 720px, 100vw"
+            alt={picture.alt}
+            loading="lazy"
+            decoding="async"
+          />
+        </figure>
+      )
+    }
+    {event.description && <Markdown text={event.description} />}
+    {
+      event.ageClasses.length > 0 && (
+        <>
+          <h3>Altersklassen</h3>
+          <ul class="list">
+            {event.ageClasses.map((ageClass) => (
+              <li>{ageClass}</li>
+            ))}
+          </ul>
+        </>
+      )
+    }
+    {
+      (event.helperSignupUrl || event.liveTickerUrl) && (
+        <div class="btnrow">
+          {event.helperSignupUrl && (
+            <a class="dp-button dp-button--primary dp-button--md" href={event.helperSignupUrl} rel="noopener noreferrer">
+              Zur Helferliste
+            </a>
+          )}
+          {event.liveTickerUrl && (
+            <a class="dp-button dp-button--secondary dp-button--md" href={event.liveTickerUrl} rel="noopener noreferrer">
+              Zum Liveticker
+            </a>
+          )}
+        </div>
+      )
+    }
+  </section>
+
   {
     (event.fees.length > 0 || event.deadlines.length > 0) && (
-      <>
-        <h2>Kosten und Fristen</h2>
-        <ul>
-          {event.fees.map((fee) => <li>{fee.label}: {formatEuro(fee.amountEur)}</li>)}
-          {event.deadlines.map((deadline) => <li>{deadline.label}: {formatDate(deadline.date)}</li>)}
+      <section aria-labelledby="kosten">
+        <h2 id="kosten">Kosten und Fristen</h2>
+        <ul class="list">
+          {event.fees.map((fee) => (
+            <li>
+              {fee.label}: {formatEuro(fee.amountEur)}
+            </li>
+          ))}
+          {event.deadlines.map((deadline) => (
+            <li>
+              {deadline.label}: {formatDate(deadline.date)}
+            </li>
+          ))}
         </ul>
-      </>
+      </section>
     )
   }
+
   {
     event.schedule.length > 0 && (
-      <>
-        <h2>Zeitplan</h2>
-        <table>
+      <section aria-labelledby="zeitplan">
+        <h2 id="zeitplan">Zeitplan</h2>
+        <table class="dp-table dp-table--stack" aria-label={`Zeitplan ${event.title}`}>
           <thead>
-            <tr><th scope="col">Datum</th><th scope="col">Uhrzeit</th><th scope="col">Programm</th></tr>
+            <tr>
+              <th scope="col">Datum</th>
+              <th scope="col">Uhrzeit</th>
+              <th scope="col">Programm</th>
+            </tr>
           </thead>
           <tbody>
             {event.schedule.map((item) => (
               <tr>
-                <td>{formatDate(item.date)}</td>
-                <td>{item.time} Uhr</td>
-                <td>{item.label}</td>
+                <td data-label="Datum">{formatDate(item.date)}</td>
+                <td data-label="Uhrzeit" class="time">
+                  {item.time}&nbsp;Uhr
+                </td>
+                <td data-label="Programm">{item.label}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </>
+      </section>
     )
   }
+
   {
     event.participants.length > 0 && (
-      <>
-        <h2>Teilnehmer</h2>
-        {event.participants.map((group) => (
-          <section>
-            <h3>{group.group}</h3>
-            <ol>{group.clubs.map((club) => <li>{club}</li>)}</ol>
-          </section>
-        ))}
-      </>
+      <section aria-labelledby="teilnehmer">
+        <h2 id="teilnehmer">Teilnehmer</h2>
+        <div class="groups">
+          {event.participants.map((group) => (
+            <article class="dp-card">
+              <div class="dp-card__body">
+                <h3>{group.group}</h3>
+                <ol>
+                  {group.clubs.map((club) => (
+                    <li>{club}</li>
+                  ))}
+                </ol>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
     )
   }
+
   {
     documents.length > 0 && (
-      <>
-        <h2>Unterlagen</h2>
-        <ul>{documents.map((d) => <li><a href={mediaUrl(d.file)}>{d.title}</a></li>)}</ul>
-      </>
+      <section aria-labelledby="unterlagen">
+        <h2 id="unterlagen">Unterlagen</h2>
+        <div class="btnrow">
+          {documents.map((d) => (
+            <a class="dp-button dp-button--secondary dp-button--md" href={mediaUrl(d.file)}>
+              {d.title}
+            </a>
+          ))}
+        </div>
+      </section>
     )
   }
-  {event.helperSignupUrl && <p><a href={event.helperSignupUrl}>Zur Helferliste</a></p>}
-  {event.liveTickerUrl && <p><a href={event.liveTickerUrl}>Zum Liveticker</a></p>}
+
+  {
+    venue && (
+      <section aria-labelledby="anfahrt">
+        <h2 id="anfahrt">Anfahrt</h2>
+        <div class="venue">
+          <VenueCard venue={venue} link={{ href: `/hallen/#${venue.id}`, label: 'Anfahrt und Hinweise' }} />
+        </div>
+      </section>
+    )
+  }
+
   {
     sponsors.length > 0 && (
-      <>
-        <h2>Partner</h2>
-        <ul>
+      <section aria-labelledby="partner">
+        <h2 id="partner">Partner</h2>
+        <ul class="logos">
           {sponsors.map((s) => (
             <li>
-              <img src={mediaUrl(s.logo)} alt={s.name} width="160" />
+              <img src={mediaUrl(s.logo)} alt={s.name} loading="lazy" decoding="async" />
             </li>
           ))}
         </ul>
-      </>
+      </section>
     )
   }
-</article>
+</TextPage>
+
+<style>
+  .when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dp-space-2) var(--dp-space-3);
+    margin-top: var(--dp-space-4);
+  }
+  .photo {
+    max-width: 45rem;
+    margin: 0 0 var(--dp-space-4);
+    overflow: hidden;
+    border: 2px solid var(--on-gruen);
+    border-radius: var(--dp-radius-lg);
+    aspect-ratio: 16 / 9;
+  }
+  .photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .list {
+    display: grid;
+    gap: var(--dp-space-2);
+    padding-left: 0;
+    list-style: none;
+  }
+  .list > li {
+    position: relative;
+    padding-left: var(--dp-space-5);
+  }
+  .list > li::before {
+    content: '';
+    position: absolute;
+    top: 0.55em;
+    left: 0;
+    width: 0.9rem;
+    height: 0.55rem;
+    background: var(--dp-color-accent);
+    transform: skewX(-20deg);
+  }
+  .time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: var(--dp-space-3);
+  }
+  .groups h3 {
+    margin: 0;
+  }
+  .groups ol {
+    padding-left: var(--dp-space-5);
+  }
+  .venue {
+    max-width: 28rem;
+  }
+  .logos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--dp-space-3);
+    padding: 0;
+    list-style: none;
+  }
+  .logos li {
+    display: grid;
+    place-items: center;
+    width: 12rem;
+    min-height: 6rem;
+    padding: var(--dp-space-3);
+    border: 1px solid var(--dp-color-border);
+    border-radius: var(--dp-radius-md);
+    background: var(--weiss-fix);
+  }
+  .logos img {
+    max-width: 100%;
+    max-height: 4.5rem;
+    object-fit: contain;
+  }
+</style>

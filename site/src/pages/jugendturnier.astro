@@ -1,6 +1,6 @@
 ---
 import EventDetail from '../components/EventDetail.astro';
-import Base from '../layouts/Base.astro';
+import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
 import { active, currentEvent } from '../lib/views.ts';
 
@@ -11,15 +11,18 @@ const documents = event ? active(store.documents).filter((d) => event.documents.
 const sponsors = event ? active(store.sponsors).filter((s) => event.sponsors.includes(s.id)) : [];
 ---
 
-<Base title={event?.title ?? 'Jugendturnier'}>
-  {
-    event ? (
-      <EventDetail event={event} venue={venue} documents={documents} sponsors={sponsors} />
-    ) : (
-      <>
-        <h1>Jugendturnier</h1>
-        <p>Derzeit ist kein Turnier geplant.</p>
-      </>
-    )
-  }
-</Base>
+{
+  event ? (
+    <EventDetail
+      event={event}
+      venue={venue}
+      documents={documents}
+      sponsors={sponsors}
+      crumbs={[{ label: 'Jugendturnier' }]}
+    />
+  ) : (
+    <TextPage title="Jugendturnier" crumbs={[{ label: 'Jugendturnier' }]} eyebrow="Termin">
+      <p class="dp-empty">Derzeit ist kein Turnier geplant.</p>
+    </TextPage>
+  )
+}

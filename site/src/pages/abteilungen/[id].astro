@@ -3,7 +3,7 @@ import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import Markdown from '../../components/Markdown.astro';
 import PeopleList from '../../components/PeopleList.astro';
 import TrainingTable from '../../components/TrainingTable.astro';
-import Base from '../../layouts/Base.astro';
+import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
 import { mailAddress } from '../../lib/site.ts';
 import { active, resolveRole } from '../../lib/views.ts';
@@ -25,22 +25,65 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 const { department, leader, rows } = Astro.props;
 ---
 
-<Base title={department.name}>
-  <h1>{department.name}</h1>
-  <Markdown text={department.description} />
-  {department.intake === 'full' && <p><strong>Die Gruppe ist voll. Bitte vorher Kontakt aufnehmen.</strong></p>}
+<TextPage
+  title={department.name}
+  crumbs={[{ label: 'Abteilungen', href: '/abteilungen/' }, { label: department.name }]}
+  eyebrow="Abteilung"
+  outline={[
+    { id: 'ueber-uns', text: 'Über die Abteilung' },
+    { id: 'training', text: 'Trainingszeiten' },
+    ...(leader ? [{ id: 'kontakt', text: 'Kontakt' }] : []),
+  ]}
+>
   {
-    leader && (
-      <p>
-        {leader.role.title}: <PeopleList roles={[leader]} />
-        {leader.role.mailAlias && (
-          <>
-            {' '}– <a href={`mailto:${mailAddress(leader.role.mailAlias)}`}>{mailAddress(leader.role.mailAlias)}</a>
-          </>
-        )}
-      </p>
+    department.intake === 'full' && (
+      <div class="dp-alert dp-alert--warning" role="status">
+        <p>Die Gruppe ist voll. Bitte vorher Kontakt aufnehmen.</p>
+      </div>
     )
   }
-  <h2>Trainingszeiten</h2>
-  <TrainingTable rows={rows} label={`Trainingszeiten ${department.name}`} />
-</Base>
+  <section aria-labelledby="ueber-uns">
+    <h2 id="ueber-uns">Über die Abteilung</h2>
+    <Markdown text={department.description} />
+  </section>
+  <section aria-labelledby="training">
+    <h2 id="training">Trainingszeiten</h2>
+    <TrainingTable rows={rows} variant="slots" label={`Trainingszeiten ${department.name}`} />
+  </section>
+  {
+    leader && (
+      <section aria-labelledby="kontakt">
+        <h2 id="kontakt">Kontakt</h2>
+        <article class="dp-card leader">
+          <div class="dp-card__body">
+            <h3>{leader.role.title}</h3>
+            <p>
+              <PeopleList roles={[leader]} />
+            </p>
+            {leader.role.mailAlias && (
+              <p>
+                <span class="cap">Rollenadresse </span>
+                <a class="dp-link" href={`mailto:${mailAddress(leader.role.mailAlias)}`}>
+                  {mailAddress(leader.role.mailAlias)}
+                </a>
+              </p>
+            )}
+          </div>
+        </article>
+      </section>
+    )
+  }
+</TextPage>
+
+<style>
+  .dp-alert {
+    margin-top: var(--dp-space-4);
+    max-width: 44rem;
+  }
+  .leader {
+    max-width: 28rem;
+  }
+  .leader h3 {
+    margin: 0;
+  }
+</style>

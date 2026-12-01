@@ -1,14 +1,42 @@
 ---
-import Base from '../../layouts/Base.astro';
+import ContentItem from '../../components/ContentItem.astro';
+import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
-import { active } from '../../lib/views.ts';
+import { active, newsExcerpt, trainingDays } from '../../lib/views.ts';
 
-const departments = active((await getStore()).departments).toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'de'));
+const store = await getStore();
+const departments = active(store.departments).toSorted(
+  (a, b) => a.order - b.order || a.name.localeCompare(b.name, 'de'),
+);
 ---
 
-<Base title="Abteilungen">
-  <h1>Abteilungen</h1>
-  <ul>
-    {departments.map((department) => <li><a href={`/abteilungen/${department.id}/`}>{department.name}</a></li>)}
-  </ul>
-</Base>
+<TextPage
+  title="Abteilungen"
+  crumbs={[{ label: 'Abteilungen' }]}
+  lead="Neben dem Handball bietet der TV Biefang 1912 weitere Sportarten an."
+>
+  {
+    departments.length === 0 ? (
+      <p class="dp-empty">Noch keine Abteilungen eingetragen.</p>
+    ) : (
+      <ul class="ci-grid ci-grid--auto">
+        {departments.map((department) => (
+          <li class="slot">
+            <ContentItem
+              type="team"
+              layout="tile"
+              title={department.name}
+              titleLevel={2}
+              meta={[
+                ...(department.trainingSlots.length > 0 ? [`Training: ${trainingDays(department.trainingSlots)}`] : []),
+                ...(department.intake === 'full' ? ['Gruppe voll'] : []),
+              ]}
+              text={newsExcerpt(department.description, 120)}
+              action={{ href: `/abteilungen/${department.id}/`, label: 'Ansehen' }}
+            />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</TextPage>

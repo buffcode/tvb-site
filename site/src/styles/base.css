@@ -678,6 +678,10 @@
   .article ol {
     max-width: 70ch;
   }
+  .article .ci-grid,
+  .article .ci-list {
+    max-width: none;
+  }
   .article p + p,
   .article p + ul,
   .article ul + p {

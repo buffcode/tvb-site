@@ -1,26 +1,45 @@
 ---
-import Base from '../../layouts/Base.astro';
+import ContentItem from '../../components/ContentItem.astro';
+import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
-import { teamGroups } from '../../lib/views.ts';
+import { relatedLinks } from '../../lib/navigation.ts';
+import { contentPicture } from '../../lib/picture.ts';
+import { ageLabel, teamGroups, trainingDays } from '../../lib/views.ts';
 
-const groups = teamGroups(await getStore());
+const store = await getStore();
+const groups = teamGroups(store);
 ---
 
-<Base title="Mannschaften">
-  <h1>Mannschaften</h1>
+<TextPage
+  title="Mannschaften"
+  crumbs={[{ label: 'Mannschaften' }]}
+  eyebrow="Handball"
+  lead="Vom Kindergarten bis zu den Erwachsenen: alle Mannschaften des TV Biefang 1912 mit Altersklasse und Trainingstagen."
+  outline={groups.map((group) => ({ id: `gruppe-${group.key}`, text: group.label }))}
+  related={relatedLinks(store, '/mannschaften/')}
+>
+  {groups.length === 0 && <p class="dp-empty">Noch keine Mannschaften eingetragen.</p>}
   {
     groups.map((group) => (
-      <section>
-        <h2>{group.label}</h2>
-        <ul>
+      <section aria-labelledby={`gruppe-${group.key}`}>
+        <h2 id={`gruppe-${group.key}`}>{group.label}</h2>
+        <ul class="ci-grid ci-grid--auto">
           {group.teams.map((team) => (
-            <li>
-              <a href={`/mannschaften/${team.id}/`}>{team.name}</a>
-              {team.league && <span> – {team.league}</span>}
+            <li class="slot">
+              <ContentItem
+                type="team"
+                layout="tile"
+                title={team.name}
+                meta={[ageLabel(team), ...(team.league ? [team.league] : [])]}
+                text={team.trainingSlots.length > 0 ? `Training: ${trainingDays(team.trainingSlots)}` : undefined}
+                picture={team.photo && contentPicture(team.photo)}
+                sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw"
+                action={{ href: `/mannschaften/${team.id}/`, label: 'Ansehen' }}
+              />
             </li>
           ))}
         </ul>
       </section>
     ))
   }
-</Base>
+</TextPage>

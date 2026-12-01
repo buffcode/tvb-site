@@ -1,7 +1,6 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import EventDetail from '../../components/EventDetail.astro';
-import Base from '../../layouts/Base.astro';
 import { getStore } from '../../lib/content.ts';
 import { active } from '../../lib/views.ts';
 
@@ -22,6 +21,10 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 const { event, venue, documents, sponsors } = Astro.props;
 ---
 
-<Base title={event.title}>
-  <EventDetail event={event} venue={venue} documents={documents} sponsors={sponsors} />
-</Base>
+<EventDetail
+  event={event}
+  venue={venue}
+  documents={documents}
+  sponsors={sponsors}
+  crumbs={[{ label: 'Termine', href: '/termine/' }, { label: event.title }]}
+/>
