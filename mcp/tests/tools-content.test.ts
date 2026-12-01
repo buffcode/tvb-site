@@ -192,11 +192,26 @@ describe('save_team', () => {
     expect(entry?.data.name).toBe('1. Damen');
   });
 
-  it('refuses an unknown team and names the existing ones', async () => {
+  it('refuses a new team without the required fields and lists the issues in German', async () => {
     const { ctx } = await createTestPoc();
     const result = await saveTeam(ctx, { id: 'herren-9', name: 'Herren 9' });
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain('damen-1');
+    expect(text(result)).toContain('Nicht gespeichert');
+    expect(text(result)).toContain('teams/herren-9.yaml');
+  });
+
+  it('creates a team with an unknown id when all required fields are given', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const result = await saveTeam(ctx, {
+      id: 'herren-9',
+      name: 'Herren 9',
+      gender: 'male',
+      ageClass: 'senior',
+      season: '2025/26',
+      matchMode: 'none',
+    });
+    expect(result.isError).toBeUndefined();
+    expect((await readEntry(repo.draftDir, 'teams', 'herren-9'))?.data.name).toBe('Herren 9');
   });
 });
 

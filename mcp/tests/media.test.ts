@@ -1,0 +1,90 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { resolveMedia } from '../src/media.ts';
+import { createUpload } from '../src/uploads.ts';
+import { createTestPoc, editor } from './helpers.ts';
+
+async function receive(pocDir: string, ext: string): Promise<string> {
+  const { id } = await createUpload(pocDir, editor);
+  const path = join(pocDir, 'uploads', `${id}.json`);
+  const record = JSON.parse(await readFile(path, 'utf8'));
+  await writeFile(join(pocDir, 'uploads', `${id}.${ext}`), 'datei');
+  await writeFile(path, JSON.stringify({ ...record, file: `${id}.${ext}` }));
+  return id;
+}
+
+const base = { entryId: 'damen-1', field: 'photo', main: true, kinds: ['image' as const] };
+
+describe('resolveMedia', () => {
+  it('requires exactly one of uploadId and file', async () => {
+    const { ctx } = await createTestPoc();
+    const dir = await ctx.repo.ensureDraft();
+    for (const input of [{}, { uploadId: 'a'.repeat(32), file: 'media/x.webp' }]) {
+      const result = await resolveMedia(ctx, dir, { ...base, input });
+      expect(result).toMatchObject({ ok: false, message: expect.stringContaining('genau eines') });
+    }
+  });
+
+  it('passes an existing file through unchanged', async () => {
+    const { ctx } = await createTestPoc();
+    const dir = await ctx.repo.ensureDraft();
+    const result = await resolveMedia(ctx, dir, {
+      ...base,
+      input: { file: 'media/zweikampf.webp' },
+    });
+    expect(result).toEqual({
+      ok: true,
+      ref: 'media/zweikampf.webp',
+      extraFiles: [],
+      removeFiles: [],
+    });
+  });
+
+  it('copies an upload to media/<id>.<ext> and lists other extensions for removal', async () => {
+    const { ctx, pocDir } = await createTestPoc();
+    const dir = await ctx.repo.ensureDraft();
+    await writeFile(join(dir, 'media', 'damen-1.png'), 'alt');
+    const uploadId = await receive(pocDir, 'webp');
+    const result = await resolveMedia(ctx, dir, { ...base, input: { uploadId } });
+    expect(result).toEqual({
+      ok: true,
+      ref: 'media/damen-1.webp',
+      extraFiles: [
+        { path: 'media/damen-1.webp', source: join(pocDir, 'uploads', `${uploadId}.webp`) },
+      ],
+      removeFiles: ['media/damen-1.png'],
+      uploadId,
+    });
+  });
+
+  it('names a non-main field media/<id>-<field>.<ext>', async () => {
+    const { ctx, pocDir } = await createTestPoc();
+    const dir = await ctx.repo.ensureDraft();
+    const uploadId = await receive(pocDir, 'png');
+    const result = await resolveMedia(ctx, dir, {
+      entryId: 'beispiel',
+      field: 'logo',
+      kinds: ['image'],
+      input: { uploadId },
+    });
+    expect(result).toMatchObject({ ok: true, ref: 'media/beispiel-logo.png' });
+  });
+
+  it('refuses a PDF where only images are allowed, in German', async () => {
+    const { ctx, pocDir } = await createTestPoc();
+    const dir = await ctx.repo.ensureDraft();
+    const uploadId = await receive(pocDir, 'pdf');
+    const result = await resolveMedia(ctx, dir, { ...base, input: { uploadId } });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('Bild') });
+    const accepted = await resolveMedia(ctx, dir, { ...base, kinds: ['pdf'], input: { uploadId } });
+    expect(accepted).toMatchObject({ ok: true, ref: 'media/damen-1.pdf' });
+  });
+
+  it('passes the upload message through for unknown or used uploads', async () => {
+    const { ctx } = await createTestPoc();
+    const dir = await ctx.repo.ensureDraft();
+    const result = await resolveMedia(ctx, dir, { ...base, input: { uploadId: 'b'.repeat(32) } });
+    expect(result).toEqual({ ok: false, message: 'Unbekannte Upload-ID.' });
+  });
+});

@@ -1,34 +1,29 @@
-import { ID_PATTERN, idSchema, teamSchema } from '@tvb/schema';
-import { listIds, readEntry } from '../content-files.ts';
+import { idSchema, teamSchema } from '@tvb/schema';
 import type { ToolContext } from '../context.ts';
+import { photoInputSchema } from '../media.ts';
 import { patchShape } from '../patch-shape.ts';
-import { fail, type ToolResult } from '../result.ts';
-import { saveEntry } from '../save-entry.ts';
+import type { ToolResult } from '../result.ts';
+import { saveMerged } from '../save-merged.ts';
 
 export const saveTeamShape = {
-  id: idSchema.describe('ID der Mannschaft, siehe list_content teams'),
+  id: idSchema
+    .optional()
+    .describe(
+      'Zum Ändern einer bestehenden Mannschaft (siehe list_content teams); ohne ID wird eine neue angelegt',
+    ),
   ...patchShape(teamSchema),
+  photo: photoInputSchema.optional(),
 };
 
-export type SaveTeamInput = { id: string } & Record<string, unknown>;
+export type SaveTeamInput = { id?: string; photo?: unknown } & Record<string, unknown>;
 
-export async function saveTeam(ctx: ToolContext, input: SaveTeamInput): Promise<ToolResult> {
-  const { id, ...fields } = input;
-  if (!ID_PATTERN.test(id)) return fail('Ungültige ID.');
-  const dir = await ctx.repo.ensureDraft();
-  const existing = await readEntry(dir, 'teams', id);
-  if (!existing) {
-    const known = (await listIds(dir, 'teams')).join(', ');
-    return fail(`Mannschaft "${id}" gibt es nicht. Vorhanden: ${known}`);
-  }
-  const changes = Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined),
-  );
-  const data = { ...existing.data, ...changes };
-  return saveEntry(ctx, {
+export function saveTeam(ctx: ToolContext, input: SaveTeamInput): Promise<ToolResult> {
+  const { id, photo, ...fields } = input;
+  return saveMerged(ctx, {
     collection: 'teams',
     id,
-    entry: { data, body: '' },
-    label: String(data.name ?? id),
+    fields,
+    nameField: 'name',
+    media: [{ field: 'photo', input: photo, kinds: ['image'], main: true, photo: true }],
   });
 }

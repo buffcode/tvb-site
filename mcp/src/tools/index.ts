@@ -75,7 +75,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Mannschaft ändern',
       description:
-        'Ändert eine bestehende Mannschaft, z. B. Trainingszeiten (trainingSlots), Trainer oder Liga. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+        'Legt eine Mannschaft an (ohne id) oder ändert eine bestehende (mit id), z. B. Trainingszeiten (trainingSlots), Trainer oder Liga. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
       inputSchema: saveTeamShape,
       annotations: write,
     },

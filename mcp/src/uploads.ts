@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Editor } from './config.ts';
 
 export const UPLOAD_ID = /^[0-9a-f]{32}$/;
-const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp)$/;
+const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
 const LIFETIME_MS = 30 * 60_000;
 
 /** `.poc/uploads/<id>.json`; `file` is set by the upload page, `usedAt` by save_news. */
