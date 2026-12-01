@@ -1,0 +1,173 @@
+# Design: local MCP proof of concept
+
+Date: 2026-12-01 · Status: design approved in brainstorming
+
+## 1. Goal
+
+Demonstrate the editing process of the reboot end to end on one machine, before the go/no-go decision
+on MCP, Cloudflare and GitHub (sub-projects 3 and 4 of `2026-11-30-website-reboot-design.md`):
+
+1. A person asks Claude to change the website (post, event, training time, photo).
+2. A local MCP server validates the change and commits it to the person's draft branch.
+3. A local preview shows the draft within seconds.
+4. The person publishes the draft; the local "live" site shows it.
+
+Clients: Claude Code for prototyping, Claude Desktop for the demo. Both start the server over stdio.
+
+Success criteria:
+
+- All four demo scenarios work from Claude Desktop: create a post, create or change an event,
+  change a team's training slots, add an uploaded photo to a post.
+- Invalid input never reaches a commit; Claude gets a German list of field errors.
+- Live changes only through `publish_draft`, and only after a green preview build of the current draft.
+- The whole setup runs offline except for the Claude client itself.
+
+## 2. Decisions
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Shape | Two processes: MCP server (`mcp/`) and local preview service (`poc/`) | Mirrors the target split: Worker writes Git, Actions build, Pages serves |
+| Transport | stdio only | Works in Claude Code and Claude Desktop without a public URL or login |
+| Content store | Local Git repo in `.poc/content`, seeded from `content-template/` | Same layout as the future `tvb-content`; Git history shows every change |
+| Draft model | Branch `draft/<editor>` in a worktree `.poc/drafts/<editor>`; `main` is live | Same model as spec 6.1; the editor sees own changes, live stays untouched |
+| Publish | Fast-forward only, and only if the preview build of the draft head passed | Spec 7: merge only branches whose last preview build passed; no automatic merges |
+| Photo upload | Local upload page; the browser scales and re-encodes; the server checks magic bytes and size | Same flow as spec 6.3; Claude cannot pass a pasted chat image to an MCP server |
+| Git access | `git` command line through `child_process.execFile` | No extra dependency; arguments are passed as an array, never through a shell |
+| New dependency | `@modelcontextprotocol/sdk`, vetted per `meeva-core:dependency-vetting` | Official SDK; the server stays standards-compliant |
+| Scope of `poc/` | Throwaway: replaced by GitHub Actions, Cloudflare Pages and the upload Worker in sub-projects 3 and 4 | Keeps the go/no-go cheap; `mcp/` tool logic is meant to survive |
+
+## 3. Architecture
+
+```
+Claude Code / Claude Desktop ──stdio──► mcp/  (MCP server)
+                                          │ validates with @tvb/schema, commits as the editor
+                                          ▼
+.poc/content           Git repo, branch main        = live
+.poc/drafts/<editor>   worktree, branch draft/<editor> = draft
+.poc/uploads/          pending and received uploads
+.poc/status/           build status per branch
+                                          │ polls branch heads every second
+                                          ▼
+poc/  (npm run poc)    astro build --outDir .poc/dist/<target>
+   127.0.0.1:4410  Live      (from main)
+   127.0.0.1:4411  Preview   (from draft/<editor>)
+   127.0.0.1:4412  Upload page
+```
+
+`mcp/` and `poc/` never import each other. Their only contract is the `.poc/` directory:
+
+| Path | Written by | Read by | Content |
+|---|---|---|---|
+| `.poc/content/` | `poc:init`, `mcp` (publish) | `poc` (live build) | Git repo, `main` checked out |
+| `.poc/drafts/<editor>/` | `mcp` | `poc` (preview build) | worktree of `draft/<editor>` |
+| `.poc/uploads/<id>.json` | `mcp` (`request_upload`), `poc` (upload received) | both | `{ id, editor, expiresAt, file? }` |
+| `.poc/uploads/<id>.<ext>` | `poc` | `mcp` (`save_news`) | the processed image |
+| `.poc/status/<branch>.json` | `poc` | `mcp` (`get_preview`, `publish_draft`) | `{ commit, state: building\|ok\|failed, log? }` |
+
+`.poc/` is gitignored. `<editor>` is a slug derived from the editor's name.
+
+### 3.1 Units
+
+**`mcp/`** (workspace `@tvb/mcp`)
+
+| File | Job |
+|---|---|
+| `src/server.ts` | stdio entry: reads config from the environment, registers tools and `instructions` |
+| `src/config.ts` | `TVB_EDITOR` (`Name <email>`), `TVB_POC_DIR` (default `<repo>/.poc`), preview URL |
+| `src/content-repo.ts` | Git operations: ensure draft worktree, write file, commit, restore, diff against `main`, fast-forward `main` |
+| `src/content-files.ts` | Serialize entries to YAML or Markdown with frontmatter, by collection format |
+| `src/save-entry.ts` | Shared save flow: write, validate with `loadContent`, commit or restore |
+| `src/uploads.ts` | Create pending uploads, resolve a received upload into `media/` |
+| `src/tools/*.ts` | One file per tool with its input schema, German description and handler |
+| `src/instructions.ts` | Server `instructions`, built from `content-template/AGENTS.md` |
+
+**`poc/`** (workspace `@tvb/poc`)
+
+| File | Job |
+|---|---|
+| `src/init.ts` | `npm run poc:init`: create `.poc/content` from `content-template/`, commit as "Vorlage" |
+| `src/watcher.ts` | Poll branch heads; on change, queue one build per target; never two builds of one target at once |
+| `src/build.ts` | Run `astro build` with `CONTENT_DIR` and `--outDir`; write the status file |
+| `src/static-server.ts` | Serve a built site directory on 127.0.0.1 |
+| `src/upload-server.ts` | Upload page and endpoint |
+| `src/main.ts` | `npm run poc`: start watcher and the three servers |
+
+## 4. Tools
+
+Descriptions, responses and error messages are German. Every tool reads and writes the caller's draft worktree.
+
+| Tool | Hint | Input | Behavior |
+|---|---|---|---|
+| `list_content` | `readOnlyHint` | `collection` | IDs and titles or names of the entries |
+| `get_content` | `readOnlyHint` | `collection`, `id` | The entry as data (Markdown body as text) |
+| `save_news` | write | `id?`, `title`, `date`, `text`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }` | Create or replace a post. New ID: `<date>-<slug of title>` |
+| `save_event` | write | `id?` plus event fields | Create, or merge the given fields into an existing event |
+| `save_team` | write | `id` plus team fields | Merge the given fields into an existing team (for example `trainingSlots`) |
+| `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes |
+| `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, list of changes against `main` |
+| `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
+| `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
+
+Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
+what the build accepts. Merges in `save_event` and `save_team` replace whole top-level fields
+(for example the full `trainingSlots` list); they do not merge inside lists.
+
+### 4.1 Save flow
+
+1. Build the entry (merge with the existing entry where the tool says so).
+2. Write the file into the draft worktree. For an image, copy the upload to `media/<entry-id>.<ext>` first.
+3. Run `loadContent` on the worktree: schema, security rules, references and required pages.
+4. Issues: restore the touched files with `git restore` and `git clean` on those paths, return the German issue list.
+5. No issues: commit with the editor as author and message `<Collection>: <title> (<id>)`, return the preview URL and the hint that the preview builds now.
+
+### 4.2 Publish flow
+
+1. Read `.poc/status/draft-<editor>.json`.
+2. Refuse unless `commit` equals the draft head and `state` is `ok`; say why (still building, failed, or stale).
+3. Refuse if `main` is not an ancestor of the draft head ("Live hat sich geändert").
+4. Fast-forward `main` in `.poc/content` to the draft head. The watcher then rebuilds live.
+
+### 4.3 Upload flow
+
+1. `request_upload` writes `.poc/uploads/<id>.json` with editor and expiry. The ID is 128 bits of randomness.
+2. The upload page at `/u/<id>` lets the person pick an image. The browser scales it to at most 2000 px
+   on the long side and re-encodes it as WebP on a canvas, which drops EXIF and GPS data.
+3. The endpoint accepts the upload only if the ID exists and has not expired or been used, the body is at most 2 MB,
+   and the magic bytes say JPEG, PNG or WebP. It stores the file and records it in the JSON.
+4. `save_news` with `image.uploadId` copies the file into the draft and commits it with the post.
+
+## 5. Error handling
+
+| Situation | Behavior |
+|---|---|
+| Schema or rule violation | Files restored; German list `field: rule`, same format as `formatIssues` |
+| Unknown entry in `save_team`, `get_content` | German message naming collection and ID |
+| Upload unknown, expired or not yet received | German message; nothing committed |
+| Git command fails | Touched files restored; message without internal paths |
+| Preview build fails | Old preview stays online; status `failed` with the log tail; `get_preview` reports it |
+| Publish refused | German reason: build running, build failed, draft newer than build, or live changed |
+| `TVB_EDITOR` missing or malformed | Server exits at start with a message on stderr; stdout stays reserved for MCP |
+
+## 6. Testing
+
+TDD, vitest, in the existing root test run.
+
+| Area | Tests |
+|---|---|
+| `content-repo` | Against a temporary Git repo: worktree created once, commit author, restore, diff against `main`, fast-forward refused when diverged |
+| `save-entry` and tools | Invalid input leaves no commit and returns the issue list; valid input commits; event merge keeps untouched fields; new post ID from date and title |
+| `publish_draft` | Refused for missing, building, failed and stale status; succeeds for `ok` on the head |
+| `uploads` | Unknown, expired and reused IDs; image copied into `media/` and referenced |
+| Upload endpoint | Wrong magic bytes, over 2 MB, unknown ID rejected; valid WebP accepted |
+| `watcher` and `build` | With a fake build command: one build per changed head, no parallel builds per target, status written |
+| `instructions` | Contain the editorial rules from `content-template/AGENTS.md` |
+| Smoke | In-process MCP client (SDK in-memory transport): list tools, `save_news`, commit exists |
+
+`docs/runbooks/poc-demo.md` describes setup, the Claude Desktop configuration and the demo script.
+
+## 7. Out of scope
+
+- Login, OAuth, Cloudflare Access, any network listener other than 127.0.0.1.
+- Remote MCP (Streamable HTTP), GitHub App, CI, Cloudflare Pages.
+- PDF uploads and tools for people, roles, venues, pages, sponsors, documents and fees.
+- `archive_content`, four-eyes publishing, several editors at the same time.
