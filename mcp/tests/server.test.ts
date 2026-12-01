@@ -9,15 +9,23 @@ import { createServer } from '../src/server.ts';
 import { createTestPoc, TEMPLATE_DIR } from './helpers.ts';
 
 const TOOLS = [
+  'assign_role',
   'discard_draft',
   'get_content',
   'get_preview',
   'list_content',
   'publish_draft',
   'request_upload',
+  'save_department',
+  'save_document',
   'save_event',
+  'save_fees',
   'save_news',
+  'save_page',
+  'save_person',
+  'save_sponsor',
   'save_team',
+  'save_venue',
 ];
 
 describe('instructions', () => {

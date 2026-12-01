@@ -1,0 +1,37 @@
+import { idSchema, personSchema } from '@tvb/schema';
+import type { ToolContext } from '../context.ts';
+import { photoInputSchema } from '../media.ts';
+import { patchShape } from '../patch-shape.ts';
+import type { ToolResult } from '../result.ts';
+import { saveMerged } from '../save-merged.ts';
+
+export const savePersonShape = {
+  id: idSchema
+    .optional()
+    .describe(
+      'Zum Ändern einer bestehenden Person (siehe list_content people); ohne ID wird eine neue angelegt',
+    ),
+  ...patchShape(personSchema),
+  photo: photoInputSchema.optional(),
+};
+
+export type SavePersonInput = { id?: string; photo?: unknown } & Record<string, unknown>;
+
+export function savePerson(ctx: ToolContext, input: SavePersonInput): Promise<ToolResult> {
+  const { id, photo, ...fields } = input;
+  return saveMerged(ctx, {
+    collection: 'people',
+    id,
+    fields,
+    nameField: 'name',
+    media: [
+      {
+        field: 'photo',
+        input: photo,
+        kinds: ['image'],
+        main: true,
+        photo: true,
+      },
+    ],
+  });
+}

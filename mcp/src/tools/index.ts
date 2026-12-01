@@ -2,6 +2,18 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolContext } from '../context.ts';
 import { createSerial } from '../serial.ts';
 import { fail, type ToolResult } from '../result.ts';
+import { assignRole, assignRoleShape, type AssignRoleInput } from './assign-role.ts';
+import {
+  saveDepartment,
+  saveDepartmentShape,
+  type SaveDepartmentInput,
+} from './save-department.ts';
+import { saveDocument, saveDocumentShape, type SaveDocumentInput } from './save-document.ts';
+import { saveFees, saveFeesShape, type SaveFeesInput } from './save-fees.ts';
+import { savePage, savePageShape, type SavePageInput } from './save-page.ts';
+import { savePerson, savePersonShape, type SavePersonInput } from './save-person.ts';
+import { saveSponsor, saveSponsorShape, type SaveSponsorInput } from './save-sponsor.ts';
+import { saveVenue, saveVenueShape, type SaveVenueInput } from './save-venue.ts';
 import { discardDraft, getPreview, publishDraft } from './draft.ts';
 import { getContent, getContentShape, listContent, listContentShape } from './read.ts';
 import { saveEvent, saveEventShape, type SaveEventInput } from './save-event.ts';
@@ -25,8 +37,16 @@ function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
 
 export function registerTools(server: McpServer, ctx: ToolContext): void {
   const read = { readOnlyHint: true, openWorldHint: false };
-  const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-  const destructive = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+  const write = {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  };
+  const destructive = {
+    readOnlyHint: false,
+    destructiveHint: true,
+    openWorldHint: false,
+  };
 
   server.registerTool(
     'list_content',
@@ -80,6 +100,94 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: write,
     },
     (input) => guarded(() => saveTeam(ctx, input as SaveTeamInput)),
+  );
+  server.registerTool(
+    'save_department',
+    {
+      title: 'Abteilung speichern',
+      description:
+        'Legt eine Abteilung an (ohne id) oder ändert eine bestehende (mit id), z. B. Beschreibung, Leitung oder Trainingszeiten. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: saveDepartmentShape,
+      annotations: write,
+    },
+    (input) => guarded(() => saveDepartment(ctx, input as SaveDepartmentInput)),
+  );
+  server.registerTool(
+    'save_person',
+    {
+      title: 'Person speichern',
+      description:
+        'Legt eine Person an (ohne id) oder ändert eine bestehende (mit id), z. B. Name, Telefon oder Foto. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: savePersonShape,
+      annotations: write,
+    },
+    (input) => guarded(() => savePerson(ctx, input as SavePersonInput)),
+  );
+  server.registerTool(
+    'assign_role',
+    {
+      title: 'Rolle zuweisen',
+      description:
+        'Setzt die Personen (people, IDs aus list_content people) einer Rolle, z. B. nach einer Wahl. Kann auch eine neue Rolle mit title und kind anlegen (ohne id) oder eine bestehende ändern (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: assignRoleShape,
+      annotations: write,
+    },
+    (input) => guarded(() => assignRole(ctx, input as AssignRoleInput)),
+  );
+  server.registerTool(
+    'save_venue',
+    {
+      title: 'Ort speichern',
+      description:
+        'Legt einen Ort (Halle, Platz, Vereinsheim) an (ohne id) oder ändert einen bestehenden (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: saveVenueShape,
+      annotations: write,
+    },
+    (input) => guarded(() => saveVenue(ctx, input as SaveVenueInput)),
+  );
+  server.registerTool(
+    'save_document',
+    {
+      title: 'Dokument speichern',
+      description:
+        'Legt ein Dokument zum Herunterladen an (ohne id) oder ändert ein bestehendes (mit id). Die Datei (PDF oder Bild) kommt per request_upload. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: saveDocumentShape,
+      annotations: write,
+    },
+    (input) => guarded(() => saveDocument(ctx, input as SaveDocumentInput)),
+  );
+  server.registerTool(
+    'save_sponsor',
+    {
+      title: 'Sponsor speichern',
+      description:
+        'Legt einen Sponsor an (ohne id) oder ändert einen bestehenden (mit id). Das Logo kommt per request_upload. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: saveSponsorShape,
+      annotations: write,
+    },
+    (input) => guarded(() => saveSponsor(ctx, input as SaveSponsorInput)),
+  );
+  server.registerTool(
+    'save_fees',
+    {
+      title: 'Beitragstabelle speichern',
+      description:
+        'Legt eine Beitragstabelle an (ohne id) oder ändert eine bestehende (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: saveFeesShape,
+      annotations: write,
+    },
+    (input) => guarded(() => saveFees(ctx, input as SaveFeesInput)),
+  );
+  server.registerTool(
+    'save_page',
+    {
+      title: 'Seite speichern',
+      description:
+        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+      inputSchema: savePageShape,
+      annotations: write,
+    },
+    (input) => guarded(() => savePage(ctx, input as SavePageInput)),
   );
   server.registerTool(
     'request_upload',
