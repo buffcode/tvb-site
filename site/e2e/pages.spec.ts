@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 /** [path, expected level-1 heading]. Later tasks append rows. */
 export const routes: [string, string][] = [
-  ['/', 'TV Biefang 1912 e.V.'],
+  ['/', 'Handball in Biefang seit 1912'],
   ['/impressum/', 'Impressum'],
   ['/datenschutz/', 'Datenschutz'],
   ['/praevention/', 'Prävention'],
@@ -24,6 +24,7 @@ export const routes: [string, string][] = [
   ['/sponsoren/', 'Sponsoren'],
   ['/aktuelles/', 'Aktuelles'],
   ['/aktuelles/2026-11-01-saisonstart/', 'Saisonstart der 1. Damen'],
+  ['/termine/', 'Termine'],
   ['/termine/jugendturnier-2026/', 'Jugendturnier 2026'],
   ['/jugendturnier/', 'Jugendturnier 2026'],
 ];
@@ -176,4 +177,29 @@ test('Turnierseite zeigt Termine, Startgeld, Zeitplan, Teilnehmer und Helferlist
     'href',
     '/media/turnierregeln.pdf',
   );
+});
+
+test('Trainingszeiten lassen sich nach Wochentag filtern', async ({ page }) => {
+  await page.goto('/trainingszeiten/');
+  const table = page.locator('#training-table tbody tr');
+  const total = await table.count();
+  await page
+    .getByRole('radiogroup', { name: 'Wochentag' })
+    .getByText('Di', { exact: true })
+    .click();
+  const visible = page.locator('#training-table tbody tr:not([hidden])');
+  await expect(visible.first()).toContainText('Dienstag');
+  for (const row of await visible.all()) await expect(row).toContainText('Dienstag');
+  await expect(page.locator('#training-status')).toContainText(`von ${total} Trainingszeiten`);
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(visible).toHaveCount(total);
+});
+
+test('Kontaktformular zählt Zeichen und übernimmt die Rolle der Karte', async ({ page }) => {
+  await page.goto('/kontakt/');
+  await page.getByLabel('Nachricht').fill('Hallo');
+  await expect(page.locator('#form-count')).toHaveText('5 / 1000');
+  const card = page.locator('a[data-role="jugend"]').first();
+  await card.click();
+  await expect(page.getByLabel('Anliegen an')).toHaveValue('jugend');
 });

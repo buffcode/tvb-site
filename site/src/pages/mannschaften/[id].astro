@@ -1,11 +1,14 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import ContentItem from '../../components/ContentItem.astro';
 import PeopleList from '../../components/PeopleList.astro';
+import SectionHeading from '../../components/SectionHeading.astro';
 import TrainingTable from '../../components/TrainingTable.astro';
 import Base from '../../layouts/Base.astro';
 import { getStore } from '../../lib/content.ts';
-import { mailAddress, mediaUrl } from '../../lib/site.ts';
-import { active, birthYears, resolveRole } from '../../lib/views.ts';
+import { contentPicture } from '../../lib/picture.ts';
+import { formatDate, mailAddress } from '../../lib/site.ts';
+import { active, ageLabel, latestNews, newsExcerpt, resolveRole } from '../../lib/views.ts';
 
 export const getStaticPaths = (async () => {
   const store = await getStore();
@@ -14,56 +17,172 @@ export const getStaticPaths = (async () => {
       const role = store.roles.find((candidate) => candidate.id === id);
       return role && !role.archived ? [resolveRole(store, role)] : [];
     });
-    const rows = team.trainingSlots.map((slot) => ({
-      ...slot,
-      venueName: store.venues.find((venue) => venue.id === slot.venue)?.name ?? slot.venue,
-    }));
-    return { params: { id: team.id }, props: { team, coaches, rows } };
+    const rows = team.trainingSlots.map((slot) => {
+      const venue = store.venues.find((candidate) => candidate.id === slot.venue);
+      return { ...slot, venueName: venue?.name ?? slot.venue, venueId: venue?.id };
+    });
+    const news = latestNews(store)
+      .filter((item) => item.teams.includes(team.id))
+      .slice(0, 4);
+    return { params: { id: team.id }, props: { team, coaches, rows, news } };
   });
 }) satisfies GetStaticPaths;
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
-const { team, coaches, rows } = Astro.props;
-const years = birthYears(team.season, team.ageClass);
+const { team, coaches, rows, news } = Astro.props;
 const contact = coaches.find((coach) => coach.role.mailAlias !== undefined)?.role.mailAlias;
 const matchModeText = { league: team.league, tournaments: 'Nur Turniere', none: 'Kein Spielbetrieb' }[team.matchMode];
+const firstVenue = rows.find((row) => row.venueId);
+const TIMES: Record<number, string> = { 1: 'Einmal', 2: 'Zweimal', 3: 'Dreimal' };
+const sessions = team.trainingSlots.length;
+const intro =
+  sessions > 0 ? `${TIMES[sessions] ?? `${sessions}-mal`} pro Woche Training, Saison ${team.season}.` : `Saison ${team.season}.`;
 ---
 
-<Base title={team.name}>
-  <h1>{team.name}</h1>
-  {
-    team.photo && (
-      <figure>
-        <img src={mediaUrl(team.photo.file)} alt={team.photo.alt} />
-        {team.photo.caption && <figcaption>{team.photo.caption}</figcaption>}
-      </figure>
-    )
-  }
-  <dl>
-    <dt>Saison</dt>
-    <dd>{team.season}</dd>
-    <dt>Spielbetrieb</dt>
-    <dd>{matchModeText}{team.group && `, ${team.group}`}</dd>
-    {
-      years && (
-        <>
-          <dt>Jahrgänge</dt>
-          <dd>Jahrgänge {years[0]} und {years[1]}</dd>
-        </>
-      )
-    }
-    <dt>Training geleitet von</dt>
-    <dd><PeopleList roles={coaches} /></dd>
-    {
-      contact && (
-        <>
-          <dt>Kontakt</dt>
-          <dd><a href={`mailto:${mailAddress(contact)}`}>{mailAddress(contact)}</a></dd>
-        </>
-      )
-    }
-  </dl>
-  <h2>Trainingszeiten</h2>
-  <TrainingTable rows={rows} />
-  {team.nuligaUrl && <p><a href={team.nuligaUrl}>Tabelle und Spielplan auf nuLiga</a></p>}
+<Base title={team.name} crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: team.name }]}>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <section class="sec head" aria-labelledby="team-title">
+          <div class="slot">
+            <ContentItem
+              type="team"
+              layout="feature"
+              title={team.name}
+              titleLevel={1}
+              titleId="team-title"
+              meta={[ageLabel(team), [matchModeText, team.group].filter(Boolean).join(', ')]}
+              text={intro}
+              picture={team.photo && contentPicture(team.photo)}
+              eager
+              action={rows.length > 0 ? { href: '#training', label: 'Trainingszeiten' } : undefined}
+            />
+          </div>
+        </section>
+
+        <section class="sec" id="training" aria-labelledby="training-title">
+          <SectionHeading id="training-title">Training</SectionHeading>
+          <TrainingTable rows={rows} variant="slots" label={`Trainingszeiten ${team.name}`} />
+          {
+            firstVenue && (
+              <p class="more">
+                <a class="dp-link" href={`/hallen/#${firstVenue.venueId}`}>
+                  Zur {firstVenue.venueName}: Anfahrt und Hinweise
+                </a>
+              </p>
+            )
+          }
+        </section>
+
+        {
+          news.length > 0 && (
+            <section class="sec" aria-labelledby="news-title">
+              <SectionHeading id="news-title">Beiträge zur Mannschaft</SectionHeading>
+              <ul class="ci-grid ci-grid--auto">
+                {news.map((item) => (
+                  <li class="slot">
+                    <ContentItem
+                      type="post"
+                      layout="tile"
+                      title={item.title}
+                      meta={['Beitrag', { date: item.date, label: formatDate(item.date) }]}
+                      text={newsExcerpt(item.body)}
+                      picture={item.image && contentPicture(item.image)}
+                      action={{ href: `/aktuelles/${item.id}/`, label: 'Weiterlesen' }}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <p class="more">
+                <a class="dp-link" href="/aktuelles/">
+                  Mehr Beiträge
+                </a>
+              </p>
+            </section>
+          )
+        }
+      </div>
+
+      <aside aria-label="Spielbetrieb und Kontakt">
+        <section class="sec" aria-labelledby="games-title">
+          <SectionHeading id="games-title">Spielbetrieb</SectionHeading>
+          <article class="dp-card">
+            <div class="dp-card__body">
+              <h3>Saison {team.season}</h3>
+              {
+                team.nuligaUrl && (
+                  <a class="dp-link" href={team.nuligaUrl}>
+                    Tabelle und Spielplan auf nuLiga
+                  </a>
+                )
+              }
+              {
+                team.icsUrl && (
+                  <a class="dp-link" href={team.icsUrl}>
+                    Spielplan als Kalender abonnieren
+                  </a>
+                )
+              }
+            </div>
+          </article>
+          <p class="more"><a class="dp-link" href="/termine/">Alle Termine</a></p>
+        </section>
+
+        <section class="sec" aria-labelledby="contact-title">
+          <SectionHeading id="contact-title">Ansprechpartner</SectionHeading>
+          <article class="dp-card">
+            <div class="dp-card__body">
+              <h3>Trainerteam {team.name}</h3>
+              <p>Training geleitet von <PeopleList roles={coaches} /></p>
+              {
+                contact && (
+                  <p>
+                    <span class="cap">Rollenadresse</span>
+                    <br />
+                    <a class="dp-link" href={`mailto:${mailAddress(contact)}`}>
+                      {mailAddress(contact)}
+                    </a>
+                  </p>
+                )
+              }
+              <a class="dp-button dp-button--secondary dp-button--sm" href="/kontakt/">
+                Alle Ansprechpartner
+              </a>
+            </div>
+          </article>
+        </section>
+      </aside>
+    </div>
+  </div>
 </Base>
+
+<style>
+  .head :global(.dp-content-item__title) {
+    font-size: min(var(--dp-text-2xl), 3.75rem);
+    line-height: 0.96;
+  }
+  .head :global(.dp-content-item__text) {
+    max-width: 44ch;
+  }
+  .head :global(.dp-content-item__media) {
+    aspect-ratio: 16 / 9;
+  }
+  @container (min-width: 40rem) {
+    .head :global(.dp-content-item__media) {
+      aspect-ratio: auto;
+    }
+  }
+  .dp-card h3 {
+    font-size: 1.6rem;
+  }
+  .dp-card .dp-link {
+    align-self: flex-start;
+  }
+  .dp-card .dp-button {
+    align-self: flex-start;
+  }
+  .dp-card .cap {
+    font-size: 0.95rem;
+    color: var(--dp-color-muted);
+  }
+</style>

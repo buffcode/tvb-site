@@ -1,0 +1,145 @@
+---
+import ContentItem from '../../components/ContentItem.astro';
+import SectionHeading from '../../components/SectionHeading.astro';
+import Base from '../../layouts/Base.astro';
+import { getStore } from '../../lib/content.ts';
+import { SITE_PICTURES } from '../../lib/picture.ts';
+import { formatDateRange, today } from '../../lib/site.ts';
+import { currentEvent, eventMonths, eventTime, newsExcerpt, upcomingEvents } from '../../lib/views.ts';
+import type { ClubEvent } from '@tvb/schema';
+
+const store = await getStore();
+const now = today();
+const events = upcomingEvents(store, now);
+const months = eventMonths(events);
+const tournament = currentEvent(store, 'jugendturnier');
+const highlight = tournament && tournament.end >= now ? tournament : undefined;
+const venueName = (id: string) => store.venues.find((venue) => venue.id === id)?.name;
+const meta = (event: ClubEvent, timePrefix = '') => {
+  const time = eventTime(event);
+  const venue = venueName(event.venue);
+  return [
+    { date: event.start, label: formatDateRange(event.start, event.end) },
+    ...(time ? [`${timePrefix}${time} Uhr`] : []),
+    ...(venue ? [venue] : []),
+    ...event.ageClasses.slice(0, 1),
+  ];
+};
+---
+
+<Base
+  title="Termine"
+  description="Spiele, Turniere und Vereinstermine des TV Biefang 1912."
+  crumbs={[{ label: 'Termine' }]}
+>
+  <div class="wrap">
+  <div class="page-grid">
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title" class="hh">
+        <svg class="sp" viewBox="0 0 34 20" aria-hidden="true">
+          <line x1="10" y1="3" x2="32" y2="3"></line>
+          <line x1="4" y1="10" x2="32" y2="10"></line>
+          <line x1="16" y1="17" x2="32" y2="17"></line>
+        </svg>
+        Termine
+      </h1>
+      <p class="lead">Spiele, Turniere und Vereinstermine des TV Biefang 1912 auf einen Blick.</p>
+      {
+        highlight && (
+          <div class="slot">
+            <ContentItem
+              type="event"
+              layout="feature"
+              title={highlight.title}
+              titleLevel={2}
+              meta={meta(highlight, 'ab ')}
+              text={highlight.description && newsExcerpt(highlight.description)}
+              picture={SITE_PICTURES.tournament}
+              action={{ href: '/jugendturnier/', label: 'Zum Turnier' }}
+            />
+          </div>
+        )
+      }
+    </section>
+
+    <section class="months" aria-label="Terminliste">
+      {
+        months.length === 0 ? (
+          <div class="dp-empty">
+            <p class="empty-title">Gerade keine Termine geplant</p>
+            <p class="empty-text">Neue Termine erscheinen hier, sobald sie feststehen.</p>
+          </div>
+        ) : (
+          months.map((month) => (
+            <section class:list={['month', { 'month--empty': month.events.length === 0 }]} aria-labelledby={`month-${month.key}`}>
+              <SectionHeading id={`month-${month.key}`}>{month.label}</SectionHeading>
+              {month.events.length > 0 ? (
+                <ul class="ci-list">
+                  {month.events.map((event) => (
+                    <li class="slot">
+                      <ContentItem
+                        type="event"
+                        layout="row"
+                        title={event.title}
+                        meta={meta(event)}
+                        action={{ href: `/termine/${event.id}/`, label: 'Zum Termin' }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div class="dp-empty">
+                  <p class="empty-title">Gerade keine Termine geplant</p>
+                  <p class="empty-text">In diesem Monat stehen keine Termine an.</p>
+                </div>
+              )}
+            </section>
+          ))
+        )
+      }
+    </section>
+  </div>
+  </div>
+</Base>
+
+<style>
+  .page-grid {
+    display: grid;
+    gap: var(--dp-space-6);
+    max-width: 50rem;
+    padding-top: var(--dp-space-4);
+  }
+  .intro {
+    display: grid;
+    gap: var(--dp-space-4);
+  }
+  .intro h1 {
+    font-size: var(--dp-text-2xl);
+    line-height: 0.96;
+  }
+  .intro h1 .sp {
+    width: 48px;
+    height: 28px;
+  }
+  .lead {
+    margin-top: 0;
+  }
+  .months {
+    display: grid;
+    gap: var(--dp-space-6);
+  }
+  .month :global(.sec-title) {
+    margin-bottom: var(--dp-space-4);
+  }
+  .empty-title {
+    font: italic 800 var(--dp-text-lg) / 1.2 var(--dp-font-heading);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--dp-color-text);
+  }
+  .empty-text {
+    max-width: 46ch;
+    margin: var(--dp-space-2) auto 0;
+    font-weight: 400;
+  }
+</style>
