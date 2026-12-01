@@ -35,7 +35,8 @@ export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {
   if (!(await ctx.repo.hasDraft())) return fail('Keine offenen Änderungen zum Veröffentlichen.');
   const changes = await ctx.repo.changes();
   if (changes.length === 0) return fail('Keine offenen Änderungen zum Veröffentlichen.');
-  const build = await buildState(ctx, await ctx.repo.head());
+  const head = await ctx.repo.head();
+  const build = await buildState(ctx, head);
   if (build.state === 'building') {
     return fail(
       'Die Vorschau für den neuesten Stand ist noch nicht fertig. Bitte kurz warten und get_preview aufrufen.',
@@ -44,7 +45,7 @@ export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {
   if (build.state === 'failed')
     return fail('Der Vorschau-Build ist fehlgeschlagen. So kann nicht veröffentlicht werden.');
   try {
-    await ctx.repo.publish();
+    await ctx.repo.publish(head);
   } catch (error) {
     if (error instanceof PublishError) return fail(error.message);
     throw error;

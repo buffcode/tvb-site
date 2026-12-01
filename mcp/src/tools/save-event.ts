@@ -1,4 +1,4 @@
-import { eventSchema, idSchema } from '@tvb/schema';
+import { eventSchema, ID_PATTERN, idSchema } from '@tvb/schema';
 import { readEntry } from '../content-files.ts';
 import type { ToolContext } from '../context.ts';
 import { patchShape } from '../patch-shape.ts';
@@ -28,6 +28,7 @@ async function freeId(dir: string, base: string): Promise<string> {
 
 export async function saveEvent(ctx: ToolContext, input: SaveEventInput): Promise<ToolResult> {
   const { id: givenId, ...fields } = input;
+  if (givenId !== undefined && !ID_PATTERN.test(givenId)) return fail('Ungültige ID.');
   const dir = await ctx.repo.ensureDraft();
   let id = givenId;
   let existing;

@@ -17,7 +17,10 @@ export async function buildInstructions(contentDir: string): Promise<string> {
   try {
     const rules = await readFile(join(contentDir, 'AGENTS.md'), 'utf8');
     return `${WORKFLOW}\n\n${rules.trim()}`;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      process.stderr.write(`AGENTS.md konnte nicht gelesen werden: ${String(error)}\n`);
+    }
     return WORKFLOW;
   }
 }

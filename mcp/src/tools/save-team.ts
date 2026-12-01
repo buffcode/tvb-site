@@ -1,4 +1,4 @@
-import { idSchema, teamSchema } from '@tvb/schema';
+import { ID_PATTERN, idSchema, teamSchema } from '@tvb/schema';
 import { listIds, readEntry } from '../content-files.ts';
 import type { ToolContext } from '../context.ts';
 import { patchShape } from '../patch-shape.ts';
@@ -14,6 +14,7 @@ export type SaveTeamInput = { id: string } & Record<string, unknown>;
 
 export async function saveTeam(ctx: ToolContext, input: SaveTeamInput): Promise<ToolResult> {
   const { id, ...fields } = input;
+  if (!ID_PATTERN.test(id)) return fail('Ungültige ID.');
   const dir = await ctx.repo.ensureDraft();
   const existing = await readEntry(dir, 'teams', id);
   if (!existing) {

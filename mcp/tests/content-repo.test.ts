@@ -51,14 +51,17 @@ describe('ContentRepo', () => {
     const dir = await repo.ensureDraft();
     await writeFile(join(dir, 'README.md'), '# Test\n');
     await repo.commit(['README.md'], 'Seite: Test');
-    await repo.publish();
+    await repo.publish(await repo.head());
     expect(await git(contentDir, ['rev-parse', 'main'])).toBe(await repo.head());
     expect(await readFile(join(contentDir, 'README.md'), 'utf8')).toBe('# Test\n');
     expect(await repo.changes()).toEqual([]);
 
     await writeFile(join(dir, 'README.md'), '# Anders\n');
     await repo.commit(['README.md'], 'Seite: Anders');
+    await writeFile(join(dir, 'unversioniert.txt'), 'neu');
     await repo.discard();
+    await expect(readFile(join(dir, 'unversioniert.txt'))).rejects.toThrow();
+    expect(await git(dir, ['status', '--porcelain'])).toBe('');
     expect(await repo.head()).toBe(await git(contentDir, ['rev-parse', 'main']));
   });
 
@@ -69,6 +72,18 @@ describe('ContentRepo', () => {
     await repo.commit(['README.md'], 'Entwurf');
     await writeFile(join(contentDir, 'AGENTS.md'), 'Live geändert\n');
     await git(contentDir, ['commit', '-q', '-am', 'live', '--author', 'X <x@example.org>']);
-    await expect(repo.publish()).rejects.toBeInstanceOf(PublishError);
+    await expect(repo.publish(await repo.head())).rejects.toBeInstanceOf(PublishError);
+  });
+
+  it('refuses to publish a head that is no longer the draft head', async () => {
+    const { repo, contentDir } = await createTestPoc();
+    const dir = await repo.ensureDraft();
+    await writeFile(join(dir, 'README.md'), 'Eins\n');
+    const checked = await repo.commit(['README.md'], 'Eins');
+    await writeFile(join(dir, 'README.md'), 'Zwei\n');
+    await repo.commit(['README.md'], 'Zwei');
+    const mainBefore = await git(contentDir, ['rev-parse', 'main']);
+    await expect(repo.publish(checked ?? '')).rejects.toThrow(/während der Prüfung geändert/);
+    expect(await git(contentDir, ['rev-parse', 'main'])).toBe(mainBefore);
   });
 });

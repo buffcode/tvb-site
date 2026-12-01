@@ -77,8 +77,13 @@ export class ContentRepo {
     return out ? out.split('\n') : [];
   }
 
-  async publish(): Promise<void> {
-    const head = await this.head();
+  /** Fast-forwards main to `head`, the draft head that was checked; refuses if the draft moved since. */
+  async publish(head: string): Promise<void> {
+    if ((await this.head()) !== head) {
+      throw new PublishError(
+        'Der Entwurf hat sich während der Prüfung geändert. Bitte erneut veröffentlichen.',
+      );
+    }
     try {
       await git(this.contentDir, ['merge-base', '--is-ancestor', 'main', head]);
     } catch {
@@ -91,5 +96,6 @@ export class ContentRepo {
 
   async discard(): Promise<void> {
     await git(this.draftDir, ['reset', '--hard', '-q', 'main']);
+    await git(this.draftDir, ['clean', '-fdq']);
   }
 }

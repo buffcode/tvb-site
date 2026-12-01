@@ -35,6 +35,22 @@ describe('saveEntry', () => {
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
   });
 
+  it('removes extra files again when the entry is invalid', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const source = join(pocDir, 'bild.webp');
+    await writeFile(source, 'RIFF0000WEBP');
+    const result = await saveEntry(ctx, {
+      collection: 'news',
+      id: 'kaputt-mit-bild',
+      entry: { data: { title: 'X', date: '1.12.2026' }, body: 'Text' },
+      extraFiles: [{ path: 'media/kaputt-mit-bild.webp', source }],
+      label: 'X',
+    });
+    expect(result.isError).toBe(true);
+    await expect(readFile(join(repo.draftDir, 'media/kaputt-mit-bild.webp'))).rejects.toThrow();
+    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+  });
+
   it('copies extra files into the draft and commits them with the entry', async () => {
     const { ctx, repo, pocDir } = await createTestPoc();
     const source = join(pocDir, 'bild.webp');

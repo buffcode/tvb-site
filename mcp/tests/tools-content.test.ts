@@ -99,14 +99,25 @@ describe('save_event', () => {
 
   it('merges given fields into an existing event and keeps the rest', async () => {
     const { ctx, repo } = await createTestPoc();
+    const before = await readEntry(await repo.ensureDraft(), 'events', 'jugendturnier-2026');
     await saveEvent(ctx, { id: 'jugendturnier-2026', start: '2026-07-18', end: '2026-07-19' });
     const entry = await readEntry(repo.draftDir, 'events', 'jugendturnier-2026');
+    for (const key of ['ageClasses', 'fees', 'schedule']) {
+      expect(entry?.data[key]).toEqual(before?.data[key]);
+    }
     expect(entry?.data).toMatchObject({
       title: 'Jugendturnier 2026',
       start: '2026-07-18',
       end: '2026-07-19',
       venue: 'sporthalle-beispiel',
     });
+  });
+
+  it('rejects ids that are not plain slugs', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await saveEvent(ctx, { id: '../x', start: '2026-12-19', end: '2026-12-19' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Ungültige ID');
   });
 
   it('returns validation issues for an unknown venue', async () => {
@@ -139,5 +150,14 @@ describe('save_team', () => {
     const result = await saveTeam(ctx, { id: 'herren-9', name: 'Herren 9' });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('damen-1');
+  });
+});
+
+describe('save_team id guard', () => {
+  it('rejects ids that are not plain slugs', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await saveTeam(ctx, { id: '../x' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Ungültige ID');
   });
 });
