@@ -1,0 +1,74 @@
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { collections, splitFrontmatter, type CollectionName } from '@tvb/schema';
+import { parse, stringify } from 'yaml';
+
+/** An entry as stored in the file: frontmatter or YAML data, plus the Markdown body. */
+export interface RawEntry {
+  data: Record<string, unknown>;
+  body: string;
+}
+
+function extension(collection: CollectionName): string {
+  return collections[collection].format === 'yaml' ? '.yaml' : '.md';
+}
+
+export function entryPath(collection: CollectionName, id: string): string {
+  return `${collection}/${id}${extension(collection)}`;
+}
+
+function parseData(text: string): Record<string, unknown> {
+  const value: unknown = parse(text);
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+export function serializeEntry(collection: CollectionName, entry: RawEntry): string {
+  const yaml = stringify(entry.data, { lineWidth: 0 });
+  if (collections[collection].format === 'yaml') return yaml;
+  return `---\n${yaml}---\n\n${entry.body.trim()}\n`;
+}
+
+export async function readEntry(
+  dir: string,
+  collection: CollectionName,
+  id: string,
+): Promise<RawEntry | undefined> {
+  let text: string;
+  try {
+    text = await readFile(join(dir, entryPath(collection, id)), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  if (collections[collection].format === 'yaml') return { data: parseData(text), body: '' };
+  const parts = splitFrontmatter(text);
+  if (!parts) return { data: {}, body: text };
+  return { data: parseData(parts.frontmatter), body: parts.body.replace(/^(\r?\n)+/, '') };
+}
+
+/** Writes the entry and returns its path relative to `dir`. */
+export async function writeEntry(
+  dir: string,
+  collection: CollectionName,
+  id: string,
+  entry: RawEntry,
+): Promise<string> {
+  const path = entryPath(collection, id);
+  await mkdir(dirname(join(dir, path)), { recursive: true });
+  await writeFile(join(dir, path), serializeEntry(collection, entry));
+  return path;
+}
+
+export async function listIds(dir: string, collection: CollectionName): Promise<string[]> {
+  const ext = extension(collection);
+  try {
+    const names = await readdir(join(dir, collection));
+    return names
+      .filter((name) => name.endsWith(ext))
+      .map((name) => name.slice(0, -ext.length))
+      .toSorted();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
