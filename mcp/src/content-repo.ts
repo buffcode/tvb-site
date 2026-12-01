@@ -6,6 +6,12 @@ import { git } from './git.ts';
 /** Publishing is not possible; the message is German and safe to show. */
 export class PublishError extends Error {}
 
+export interface ChangedFile {
+  status: 'A' | 'M' | 'D' | 'R';
+  path: string;
+  oldPath?: string;
+}
+
 export class ContentRepo {
   readonly contentDir: string;
   readonly draftDir: string;
@@ -75,6 +81,19 @@ export class ContentRepo {
   async changes(): Promise<string[]> {
     const out = await git(this.draftDir, ['log', '--format=%s', 'main..HEAD']);
     return out ? out.split('\n') : [];
+  }
+
+  /** Files that differ from live (`main`), with git's one-letter state; renames carry `oldPath`. */
+  async changedFiles(): Promise<ChangedFile[]> {
+    const out = await git(this.draftDir, ['diff', '--name-status', '-M', 'main...HEAD']);
+    if (!out) return [];
+    return out.split('\n').flatMap((line): ChangedFile[] => {
+      const [code, first, second] = line.split('\t');
+      if (!code || !first) return [];
+      return code.startsWith('R') && second
+        ? [{ status: 'R', path: second, oldPath: first }]
+        : [{ status: code.startsWith('A') ? 'A' : code.startsWith('D') ? 'D' : 'M', path: first }];
+    });
   }
 
   /** Every `draft/*` branch with the number of commits that main does not have yet. */

@@ -12,6 +12,7 @@ const TOOLS = [
   'archive_content',
   'assign_role',
   'discard_draft',
+  'discard_entry',
   'get_content',
   'get_preview',
   'list_content',
@@ -36,6 +37,9 @@ describe('instructions', () => {
     const instructions = await buildInstructions(TEMPLATE_DIR);
     expect(instructions).toContain('publish_draft');
     for (const name of TOOLS) expect(instructions).toContain(name);
+    expect(instructions).toContain('ABGESAGT');
+    expect(instructions).toContain('nur nach einer dauerhaften Namensänderung');
+    expect(instructions).not.toContain('rufe danach rename_content auf');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));
@@ -72,7 +76,8 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(20);
+    expect(tools).toHaveLength(21);
+    expect(byName('discard_entry')?.destructiveHint).toBe(true);
 
     const result = await client.callTool({
       name: 'save_news',
@@ -108,12 +113,34 @@ describe('MCP server', () => {
     const { client } = await connect();
     const result = await client.callTool({
       name: 'save_news',
-      arguments: { title: 'Ohne Text', date: '2026-12-01' },
+      arguments: { title: 5, date: '2026-12-01', text: 'Text' },
     });
     expect(result.isError).toBe(true);
     const message = (result.content as { text: string }[])[0]?.text ?? '';
     expect(message).not.toMatch(/Invalid input|expected|received/);
     expect(message).toMatch(/Ungültige Eingabe|erwartet/);
+    await client.close();
+  });
+
+  it('rejects unknown input fields in German and commits nothing', async () => {
+    const { client, repo } = await connect();
+    const result = await client.callTool({
+      name: 'save_news',
+      arguments: { title: 'Mit Extra', date: '2026-12-01', text: 'Text', pinned: true },
+    });
+    expect(result.isError).toBe(true);
+    const message = (result.content as { text: string }[])[0]?.text ?? '';
+    expect(message).toContain('Unbekanntes Feld „pinned“. Erlaubte Felder: ');
+    expect(message).toContain('title');
+    expect(await repo.hasDraft()).toBe(false);
+
+    for (const name of ['save_team', 'list_content', 'rename_content', 'list_drafts']) {
+      const other = await client.callTool({ name, arguments: { zusatz: 1, extra: 2 } });
+      expect(other.isError, name).toBe(true);
+      expect((other.content as { text: string }[])[0]?.text, name).toContain(
+        'Unbekannte Felder „zusatz“, „extra“',
+      );
+    }
     await client.close();
   });
 });

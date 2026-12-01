@@ -25,6 +25,12 @@ export interface MergeRequest {
   /** Markdown body; kept as stored when omitted. */
   body?: string;
   media?: MediaRequest[];
+  /** Id for a new entry without `id`; undefined when the fields to build it from are missing. */
+  deriveId?: (fields: Record<string, unknown>) => string | undefined;
+  /** Fields (`body` for the Markdown body) a new entry needs; checked only when creating. */
+  requiredOnCreate?: { field: string; label: string }[];
+  /** Kind of entry for messages, e.g. "Beitrag"; defaults to "Eintrag". */
+  noun?: string;
 }
 
 const MISSING_NAME = {
@@ -32,15 +38,27 @@ const MISSING_NAME = {
   title: 'Ein neuer Eintrag braucht einen Titel.',
 };
 
-async function freeId(dir: string, collection: CollectionName, base: string): Promise<string> {
-  for (let n = 1; ; n += 1) {
-    const id = n === 1 ? base : `${base}-${n}`;
-    if (!(await readEntry(dir, collection, id))) return id;
-  }
-}
-
 function defined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+
+const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+/** Appends a note for every list the merge emptied, so an empty list is never a silent delete. */
+function withEmptiedNotes(
+  result: ToolResult,
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown>,
+): ToolResult {
+  const notes = Object.entries(after)
+    .filter(([key, value]) => {
+      const old = before?.[key];
+      return isList(value) && value.length === 0 && isList(old) && old.length > 0;
+    })
+    .map(([key]) => `Hinweis: ${key} ist jetzt leer.`);
+  const first = result.content[0];
+  if (notes.length === 0 || !first) return result;
+  return { ...result, content: [{ type: 'text', text: `${first.text}\n${notes.join('\n')}` }] };
 }
 
 /** Creates an entry, or merges the given fields into the stored one, then saves the draft. */
@@ -49,19 +67,43 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   if (request.id !== undefined && !ID_PATTERN.test(request.id)) return fail('Ungültige ID.');
   const dir = await ctx.repo.ensureDraft();
 
+  const noun = request.noun ?? 'Eintrag';
+  const missingFor = (): string[] =>
+    (request.requiredOnCreate ?? [])
+      .filter(({ field }) =>
+        field === 'body' ? request.body === undefined : request.fields[field] === undefined,
+      )
+      .map(({ label }) => label);
+  const needs = (labels: string[]) => `Ein neuer ${noun} braucht ${labels.join(', ')}.`;
+
   let id = request.id;
+  const derived = !id;
   if (!id) {
-    const name = request.fields[nameField];
-    const base = typeof name === 'string' ? slugify(name) : '';
-    if (!base) return fail(MISSING_NAME[nameField]);
-    id = await freeId(dir, collection, base);
+    if (request.deriveId) {
+      id = request.deriveId(request.fields);
+      if (!id) return fail(needs(missingFor()));
+    } else {
+      const name = request.fields[nameField];
+      id = typeof name === 'string' ? slugify(name) : '';
+      if (!id) return fail(MISSING_NAME[nameField]);
+    }
   }
   const existing = await readEntry(dir, collection, id);
+  if (derived && existing) {
+    const name = String(request.fields[nameField] ?? id);
+    return fail(
+      `„${name}“ gibt es schon (ID ${id}). Zum Ändern die id angeben; für einen zweiten Eintrag eine eigene id wählen.`,
+    );
+  }
+  if (!existing) {
+    const missing = missingFor();
+    if (missing.length > 0) return fail(needs(missing));
+  }
   const data: Record<string, unknown> = { ...existing?.data, ...defined(request.fields) };
 
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];
-  const uploadIds: string[] = [];
+  const uploads: { id: string; ref: string }[] = [];
   for (const media of request.media ?? []) {
     if (media.input === undefined) continue;
     const { alt, caption, ...rest } = (media.input ?? {}) as Record<string, unknown>;
@@ -76,7 +118,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     if (!resolved.ok) return fail(resolved.message);
     extraFiles.push(...resolved.extraFiles);
     removeFiles.push(...resolved.removeFiles);
-    if (resolved.uploadId) uploadIds.push(resolved.uploadId);
+    if (resolved.uploadId) uploads.push({ id: resolved.uploadId, ref: resolved.ref });
     if (media.photo) {
       data[media.field] = { file: resolved.ref, alt, ...(caption ? { caption } : {}) };
     } else {
@@ -92,8 +134,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     removeFiles,
     label: String(data[nameField] ?? id),
   });
-  if (!result.isError) {
-    for (const uploadId of uploadIds) await markUploadUsed(ctx.config.pocDir, uploadId);
-  }
-  return result;
+  if (result.isError) return result;
+  for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
+  return withEmptiedNotes(result, existing?.data, data);
 }

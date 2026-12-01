@@ -7,18 +7,19 @@ export const UPLOAD_ID = /^[0-9a-f]{32}$/;
 const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
 const LIFETIME_MS = 30 * 60_000;
 
-/** `.poc/uploads/<id>.json`; `file` is set by the upload page, `usedAt` by save_news. */
+/** `.poc/uploads/<id>.json`; `file` is set by the upload page, `usedAt` and `usedAs` (the media file it became) by the save tools. */
 export interface UploadRecord {
   id: string;
   editor: string;
   expiresAt: string;
   file?: string;
   usedAt?: string;
+  usedAs?: string;
 }
 
 export type ResolvedUpload =
   | { ok: true; path: string; ext: string }
-  | { ok: false; message: string };
+  | { ok: false; message: string; usedAs?: string };
 
 function recordPath(pocDir: string, id: string): string {
   return join(pocDir, 'uploads', `${id}.json`);
@@ -61,6 +62,7 @@ export async function resolveUpload(
     return {
       ok: false,
       message: 'Diese Datei wurde schon verwendet. Bitte request_upload erneut aufrufen.',
+      usedAs: record.usedAs,
     };
   }
   if (!record.file && new Date(record.expiresAt) < now) {
@@ -79,11 +81,17 @@ export async function resolveUpload(
   return { ok: true, path: join(pocDir, 'uploads', record.file), ext: match[1] };
 }
 
-export async function markUploadUsed(pocDir: string, id: string, now = new Date()): Promise<void> {
+/** Marks the upload as used; `usedAs` is the media file it became in the draft. */
+export async function markUploadUsed(
+  pocDir: string,
+  id: string,
+  usedAs?: string,
+  now = new Date(),
+): Promise<void> {
   const record = await readRecord(pocDir, id);
   if (!record) return;
   await writeFile(
     recordPath(pocDir, id),
-    JSON.stringify({ ...record, usedAt: now.toISOString() }, null, 2),
+    JSON.stringify({ ...record, usedAt: now.toISOString(), usedAs }, null, 2),
   );
 }

@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { entryPath, listIds, readEntry, type RawEntry } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
 import { rewriteLinks, rewriteLinksDeep, rewriteReferences } from '../references.ts';
-import { fail, type ToolResult } from '../result.ts';
+import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
 import { slugify } from '../slug.ts';
 import { collectionSchema } from './read.ts';
@@ -58,7 +58,7 @@ export async function renameContent(
   if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
   const newId = input.newId ?? defaultId(collection, existing);
   if (!newId) return fail('Aus dem Namen lässt sich keine ID bilden. Bitte newId angeben.');
-  if (newId === id) return fail('Die ID passt schon.');
+  if (newId === id) return ok('Die Adresse passt bereits zum Namen.');
   if (await readEntry(dir, collection, newId)) {
     return fail(`Die ID "${newId}" ist schon vergeben.`);
   }

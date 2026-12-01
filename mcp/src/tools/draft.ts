@@ -1,3 +1,4 @@
+import { describeChanges } from '../changes.ts';
 import { PublishError } from '../content-repo.ts';
 import type { ToolContext } from '../context.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
@@ -17,9 +18,9 @@ async function buildState(ctx: ToolContext, head: string) {
 
 export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
   if (!(await ctx.repo.hasDraft())) return ok(NO_DRAFT);
-  const changes = await ctx.repo.changes();
+  const changes = await describeChanges(ctx);
   const list = changes.length
-    ? `Offene Änderungen gegenüber Live:\n${changes.map((change) => `- ${change}`).join('\n')}`
+    ? `Offene Änderungen gegenüber Live:\n${changes.join('\n')}`
     : 'Keine offenen Änderungen gegenüber Live.';
   const build = await buildState(ctx, await ctx.repo.head());
   const state =

@@ -17,12 +17,14 @@ import { savePerson, savePersonShape, type SavePersonInput } from './save-person
 import { saveSponsor, saveSponsorShape, type SaveSponsorInput } from './save-sponsor.ts';
 import { saveVenue, saveVenueShape, type SaveVenueInput } from './save-venue.ts';
 import { discardDraft, getPreview, publishDraft } from './draft.ts';
+import { discardEntry, discardEntryShape, type DiscardEntryInput } from './discard-entry.ts';
 import { getContent, getContentShape, listContent, listContentShape } from './read.ts';
 import { saveEvent, saveEventShape, type SaveEventInput } from './save-event.ts';
 import { saveNews, saveNewsShape } from './save-news.ts';
 import { saveTeam, saveTeamShape, type SaveTeamInput } from './save-team.ts';
 import { renameContent, renameContentShape, type RenameContentInput } from './rename.ts';
 import { requestUpload } from './upload.ts';
+import { strictInput } from '../strict-input.ts';
 
 /** All tool calls share one queue so two calls never touch git or the worktree at once. */
 const serial = createSerial();
@@ -56,7 +58,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Inhalte auflisten',
       description: 'Listet die Einträge einer Inhaltsart mit ID und Titel.',
-      inputSchema: listContentShape,
+      inputSchema: strictInput(listContentShape),
       annotations: read,
     },
     (input) => guarded(() => listContent(ctx, input)),
@@ -66,7 +68,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Inhalt lesen',
       description: 'Zeigt einen Eintrag vollständig, so wie er gespeichert ist.',
-      inputSchema: getContentShape,
+      inputSchema: strictInput(getContentShape),
       annotations: read,
     },
     (input) => guarded(() => getContent(ctx, input)),
@@ -77,6 +79,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Entwürfe auflisten',
       description:
         'Listet alle Entwürfe (Änderungen, die noch nicht live sind) mit der Zahl ihrer Änderungen und kennzeichnet den eigenen.',
+      inputSchema: strictInput(),
       annotations: read,
     },
     () => guarded(() => listDrafts(ctx)),
@@ -86,8 +89,8 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Beitrag speichern',
       description:
-        'Legt einen Beitrag für "Aktuelles" an oder ersetzt ihn vollständig (mit id). Vor dem Ersetzen get_content lesen.',
-      inputSchema: saveNewsShape,
+        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Mannschaften) erhalten; Listen werden ganz ersetzt.',
+      inputSchema: strictInput(saveNewsShape),
       annotations: write,
     },
     (input) => guarded(() => saveNews(ctx, input)),
@@ -98,7 +101,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Termin speichern',
       description:
         'Legt einen Termin an (ohne id) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveEventShape,
+      inputSchema: strictInput(saveEventShape),
       annotations: write,
     },
     (input) => guarded(() => saveEvent(ctx, input as SaveEventInput)),
@@ -109,7 +112,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Mannschaft ändern',
       description:
         'Legt eine Mannschaft an (ohne id) oder ändert eine bestehende (mit id), z. B. Trainingszeiten (trainingSlots), Trainer oder Liga. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveTeamShape,
+      inputSchema: strictInput(saveTeamShape),
       annotations: write,
     },
     (input) => guarded(() => saveTeam(ctx, input as SaveTeamInput)),
@@ -120,7 +123,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Abteilung speichern',
       description:
         'Legt eine Abteilung an (ohne id) oder ändert eine bestehende (mit id), z. B. Beschreibung, Leitung oder Trainingszeiten. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveDepartmentShape,
+      inputSchema: strictInput(saveDepartmentShape),
       annotations: write,
     },
     (input) => guarded(() => saveDepartment(ctx, input as SaveDepartmentInput)),
@@ -131,7 +134,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Person speichern',
       description:
         'Legt eine Person an (ohne id) oder ändert eine bestehende (mit id), z. B. Name, Telefon oder Foto. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: savePersonShape,
+      inputSchema: strictInput(savePersonShape),
       annotations: write,
     },
     (input) => guarded(() => savePerson(ctx, input as SavePersonInput)),
@@ -142,7 +145,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Rolle zuweisen',
       description:
         'Setzt die Personen (people, IDs aus list_content people) einer Rolle, z. B. nach einer Wahl. Kann auch eine neue Rolle mit title und kind anlegen (ohne id) oder eine bestehende ändern (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: assignRoleShape,
+      inputSchema: strictInput(assignRoleShape),
       annotations: write,
     },
     (input) => guarded(() => assignRole(ctx, input as AssignRoleInput)),
@@ -153,7 +156,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Ort speichern',
       description:
         'Legt einen Ort (Halle, Platz, Vereinsheim) an (ohne id) oder ändert einen bestehenden (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveVenueShape,
+      inputSchema: strictInput(saveVenueShape),
       annotations: write,
     },
     (input) => guarded(() => saveVenue(ctx, input as SaveVenueInput)),
@@ -164,7 +167,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Dokument speichern',
       description:
         'Legt ein Dokument zum Herunterladen an (ohne id) oder ändert ein bestehendes (mit id). Die Datei (PDF oder Bild) kommt per request_upload. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveDocumentShape,
+      inputSchema: strictInput(saveDocumentShape),
       annotations: write,
     },
     (input) => guarded(() => saveDocument(ctx, input as SaveDocumentInput)),
@@ -175,7 +178,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Sponsor speichern',
       description:
         'Legt einen Sponsor an (ohne id) oder ändert einen bestehenden (mit id). Das Logo kommt per request_upload. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveSponsorShape,
+      inputSchema: strictInput(saveSponsorShape),
       annotations: write,
     },
     (input) => guarded(() => saveSponsor(ctx, input as SaveSponsorInput)),
@@ -186,7 +189,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Beitragstabelle speichern',
       description:
         'Legt eine Beitragstabelle an (ohne id) oder ändert eine bestehende (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: saveFeesShape,
+      inputSchema: strictInput(saveFeesShape),
       annotations: write,
     },
     (input) => guarded(() => saveFees(ctx, input as SaveFeesInput)),
@@ -197,7 +200,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Seite speichern',
       description:
         'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
-      inputSchema: savePageShape,
+      inputSchema: strictInput(savePageShape),
       annotations: write,
     },
     (input) => guarded(() => savePage(ctx, input as SavePageInput)),
@@ -208,6 +211,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Datei-Upload anfordern',
       description:
         'Erzeugt einen Link zur Upload-Seite für ein Foto (bis 2 MB) oder ein PDF (bis 5 MB). Gilt 30 Minuten.',
+      inputSchema: strictInput(),
       annotations: write,
     },
     () => guarded(() => requestUpload(ctx)),
@@ -217,6 +221,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Vorschau anzeigen',
       description: 'Zeigt den Link zur Vorschau, ob sie aktuell ist, und die offenen Änderungen.',
+      inputSchema: strictInput(),
       annotations: read,
     },
     () => guarded(() => getPreview(ctx)),
@@ -227,6 +232,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Entwurf veröffentlichen',
       description:
         'Übernimmt alle Änderungen des Entwurfs auf die Live-Seite. Nur nach ausdrücklicher Zustimmung der Person.',
+      inputSchema: strictInput(),
       annotations: destructive,
     },
     () => guarded(() => publishDraft(ctx)),
@@ -236,9 +242,21 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Entwurf verwerfen',
       description: 'Verwirft alle noch nicht veröffentlichten Änderungen.',
+      inputSchema: strictInput(),
       annotations: destructive,
     },
     () => guarded(() => discardDraft(ctx)),
+  );
+  server.registerTool(
+    'discard_entry',
+    {
+      title: 'Änderung an einem Eintrag zurücknehmen',
+      description:
+        'Nimmt alle Änderungen an einem einzelnen Eintrag im Entwurf zurück (Eintrag und zugehörige Fotos oder PDFs), sodass er wieder der Live-Seite entspricht. Ein im Entwurf neuer Eintrag wird entfernt. Die anderen Änderungen im Entwurf bleiben. Die offenen Änderungen zeigt get_preview.',
+      inputSchema: strictInput(discardEntryShape),
+      annotations: destructive,
+    },
+    (input) => guarded(() => discardEntry(ctx, input as DiscardEntryInput)),
   );
   server.registerTool(
     'archive_content',
@@ -246,7 +264,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'Inhalt archivieren',
       description:
         'Blendet einen Eintrag von der Website aus (archived true) oder holt ihn zurück (archived false). Löscht nichts. Nutze das statt Löschen.',
-      inputSchema: archiveContentShape,
+      inputSchema: strictInput(archiveContentShape),
       annotations: destructive,
     },
     (input) => guarded(() => archiveContent(ctx, input as ArchiveContentInput)),
@@ -257,7 +275,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       title: 'ID und Adresse ändern',
       description:
         'Ändert die ID eines Eintrags und damit seine Adresse auf der Website, und passt alle Verweise und internen Links darauf an. Die alten Adressen funktionieren danach nicht mehr. Nutze das nach dem Umbenennen eines Namens oder Titels, damit die Adresse zum neuen Namen passt. Nicht für die Pflichtseiten (impressum, datenschutz, praevention).',
-      inputSchema: renameContentShape,
+      inputSchema: strictInput(renameContentShape),
       annotations: write,
     },
     (input) => guarded(() => renameContent(ctx, input as RenameContentInput)),

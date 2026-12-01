@@ -26,13 +26,40 @@ async function receive(pocDir: string, ext: string): Promise<string> {
 }
 
 describe('saveMerged', () => {
-  it('derives the id from the name and suffixes -2 on collision', async () => {
+  it('derives the id from the name and refuses a duplicate instead of suffixing', async () => {
     const { ctx, repo } = await createTestPoc();
     const request = { collection: 'venues' as const, nameField: 'name' as const, fields: venue };
     expect((await saveMerged(ctx, request)).isError).toBeUndefined();
-    expect((await saveMerged(ctx, request)).isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'venues', 'sporthalle-nord')).toBeDefined();
-    expect(await readEntry(repo.draftDir, 'venues', 'sporthalle-nord-2')).toBeDefined();
+    const again = await saveMerged(ctx, request);
+    expect(again.isError).toBe(true);
+    expect(text(again)).toBe(
+      '„Sporthalle Nord“ gibt es schon (ID sporthalle-nord). Zum Ändern die id angeben; für einen zweiten Eintrag eine eigene id wählen.',
+    );
+    expect(await readEntry(repo.draftDir, 'venues', 'sporthalle-nord-2')).toBeUndefined();
+    expect(await repo.changes()).toHaveLength(1);
+    const chosen = await saveMerged(ctx, { ...request, id: 'sporthalle-nord-zwei' });
+    expect(chosen.isError).toBeUndefined();
+  });
+
+  it('says so when a merge empties a list', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const result = await saveMerged(ctx, {
+      collection: 'teams',
+      id: 'damen-1',
+      nameField: 'name',
+      fields: { trainingSlots: [], coaches: ['trainer-damen-1'] },
+    });
+    expect(result.isError).toBeUndefined();
+    expect(text(result)).toContain('Hinweis: trainingSlots ist jetzt leer.');
+    expect(text(result)).not.toContain('coaches ist jetzt leer');
+    const again = await saveMerged(ctx, {
+      collection: 'teams',
+      id: 'damen-1',
+      nameField: 'name',
+      fields: { trainingSlots: [] },
+    });
+    expect(text(again)).not.toContain('Hinweis');
+    expect((await readEntry(repo.draftDir, 'teams', 'damen-1'))?.data.trainingSlots).toEqual([]);
   });
 
   it('refuses a new entry without a name', async () => {
@@ -152,5 +179,29 @@ describe('saveMerged', () => {
     expect(result.isError).toBe(true);
     const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${uploadId}.json`), 'utf8'));
     expect(record.usedAt).toBeUndefined();
+  });
+
+  it('points to the file already in the draft when an upload id is used twice', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const { pocDir } = { pocDir: ctx.config.pocDir };
+    const uploadId = await receive(pocDir, 'webp');
+    const media = [
+      {
+        field: 'photo',
+        kinds: ['image' as const],
+        main: true,
+        photo: true,
+        input: { uploadId, alt: 'Team' },
+      },
+    ];
+    const request = { collection: 'teams' as const, id: 'damen-1', nameField: 'name' as const };
+    expect((await saveMerged(ctx, { ...request, fields: {}, media })).isError).toBeUndefined();
+    const again = await saveMerged(ctx, { ...request, fields: { league: 'Liga' }, media });
+    expect(again.isError).toBe(true);
+    expect(text(again)).toContain('schon verwendet');
+    expect(text(again)).toContain(
+      'Die Datei liegt schon im Entwurf als media/damen-1.webp; verwende file: "media/damen-1.webp".',
+    );
+    expect(await repo.changes()).toHaveLength(1);
   });
 });

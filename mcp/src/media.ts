@@ -79,7 +79,13 @@ export async function resolveMedia(
   if (file) return { ok: true, ref: file, extraFiles: [], removeFiles: [] };
 
   const upload = await resolveUpload(ctx.config.pocDir, uploadId ?? '', ctx.config.editor);
-  if (!upload.ok) return { ok: false, message: upload.message };
+  if (!upload.ok) {
+    if (upload.usedAs && (await exists(join(dir, upload.usedAs)))) {
+      const note = `Die Datei liegt schon im Entwurf als ${upload.usedAs}; verwende file: "${upload.usedAs}".`;
+      return { ok: false, message: `${upload.message} ${note}` };
+    }
+    return { ok: false, message: upload.message };
+  }
   if (!allowed(options.kinds, upload.ext)) {
     return { ok: false, message: `${options.field}: ${kindMessage(options.kinds)}` };
   }

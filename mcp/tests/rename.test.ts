@@ -164,14 +164,6 @@ describe('rename_content', () => {
         },
         'schon vergeben',
       ],
-      [
-        {
-          collection: 'venues',
-          id: 'sporthalle-beispiel',
-          newId: 'sporthalle-beispiel',
-        },
-        'Die ID passt schon.',
-      ],
       [{ collection: 'pages', id: 'impressum', newId: 'imprint' }, 'Pflichtseite'],
       [{ collection: 'venues', id: '../x', newId: 'neu' }, 'Ungültige ID'],
       [{ collection: 'venues', id: 'sporthalle-beispiel', newId: '../x' }, 'Ungültige ID'],
@@ -225,5 +217,17 @@ describe('rename_content', () => {
     });
     expect(result.isError).toBeUndefined();
     expect(await readEntry(repo.draftDir, 'news', '2026-11-01-saisonauftakt')).toBeDefined();
+  });
+
+  it('answers normally when the id already matches the name', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const result = await renameContent(ctx, {
+      collection: 'venues',
+      id: 'sporthalle-beispiel',
+      newId: 'sporthalle-beispiel',
+    });
+    expect(result.isError).toBeUndefined();
+    expect(text(result)).toBe('Die Adresse passt bereits zum Namen.');
+    expect(await repo.hasDraft()).toBe(false);
   });
 });

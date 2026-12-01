@@ -122,10 +122,55 @@ describe('save_news', () => {
     await saveNews(ctx, post);
     const result = await saveNews(ctx, { ...post, text: 'Neu' });
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain('Ein Beitrag mit der ID "2026-12-01-doppelt" gibt es schon.');
+    expect(text(result)).toContain(
+      '„Doppelt“ gibt es schon (ID 2026-12-01-doppelt). Zum Ändern die id angeben',
+    );
     expect((await readEntry(repo.draftDir, 'news', '2026-12-01-doppelt'))?.body).toBe('Original\n');
     const replaced = await saveNews(ctx, { ...post, id: '2026-12-01-doppelt', text: 'Ersetzt' });
     expect(replaced.isError).toBeUndefined();
+  });
+
+  it('keeps image, teams and text when only one field is changed', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const id = '2026-11-01-saisonstart';
+    const before = await readEntry(await repo.ensureDraft(), 'news', id);
+    const result = await saveNews(ctx, { id, title: 'Saisonstart der Damen' });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'news', id);
+    expect(entry?.data.title).toBe('Saisonstart der Damen');
+    expect(entry?.data.image).toEqual(before?.data.image);
+    expect(entry?.data.teams).toEqual(['damen-1']);
+    expect(entry?.data.date).toBe(before?.data.date);
+    expect(entry?.body).toBe(before?.body);
+
+    const text2 = await saveNews(ctx, { id, text: 'Neuer Text' });
+    expect(text2.isError).toBeUndefined();
+    const changed = await readEntry(repo.draftDir, 'news', id);
+    expect(changed?.body).toBe('Neuer Text\n');
+    expect(changed?.data.image).toEqual(before?.data.image);
+    expect(changed?.data.teams).toEqual(['damen-1']);
+  });
+
+  it('asks for the missing fields when creating a post', async () => {
+    const { ctx, repo } = await createTestPoc();
+    for (const input of [
+      { title: 'Ohne Text', date: '2026-12-01' },
+      { title: 'Ohne Datum', text: 'T' },
+      { date: '2026-12-01', text: 'T' },
+      { id: '2026-12-01-neu-mit-id', title: 'X', date: '2026-12-01' },
+    ]) {
+      const result = await saveNews(ctx, input);
+      expect(result.isError, JSON.stringify(input)).toBe(true);
+      expect(text(result)).toContain('Ein neuer Beitrag braucht');
+    }
+    expect(await repo.changes()).toEqual([]);
+    const created = await saveNews(ctx, {
+      id: '2026-12-01-neu-mit-id',
+      title: 'X',
+      date: '2026-12-01',
+      text: 'T',
+    });
+    expect(created.isError).toBeUndefined();
   });
 
   it('requires exactly one image source', async () => {
