@@ -54,6 +54,32 @@ describe('static server', () => {
     expect(await get(port, '/fehlt/')).toMatchObject({ status: 404, body: 'nicht da' });
   });
 
+  it('answers 301 for paths listed in _redirects, with and without trailing slash', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await writeFile(join(root, 'index.html'), 'Start');
+    await writeFile(
+      join(root, '_redirects'),
+      '/alt/ /neu/ 301\n/index.php/verein https://example.org/v 301\n\n# Kommentar\n',
+    );
+    const port = await serve(root);
+    expect(await get(port, '/alt/')).toMatchObject({ status: 301, location: '/neu/' });
+    expect(await get(port, '/alt')).toMatchObject({ status: 301, location: '/neu/' });
+    expect(await get(port, '/index.php/verein/')).toMatchObject({
+      status: 301,
+      location: 'https://example.org/v',
+    });
+    expect(await get(port, '/alt/?x=1')).toMatchObject({ status: 301, location: '/neu/' });
+    expect(await get(port, '/')).toMatchObject({ status: 200, body: 'Start' });
+    expect(await get(port, '/anders/')).toMatchObject({ status: 404 });
+  });
+
+  it('serves normally when there is no _redirects file', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await writeFile(join(root, 'index.html'), 'Start');
+    const port = await serve(root);
+    expect(await get(port, '/')).toMatchObject({ status: 200 });
+  });
+
   it('answers 500 when the root lookup rejects and keeps serving', async () => {
     let fail = true;
     const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));

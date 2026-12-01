@@ -1,3 +1,4 @@
+import type { Redirect } from './redirects.ts';
 import {
   departmentSchema,
   documentSchema,
@@ -43,6 +44,7 @@ export const COLLECTION_NAMES = Object.keys(collections) as CollectionName[];
 export const ALLOWED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   ...COLLECTION_NAMES,
   'media',
+  'redirects.yaml',
   'AGENTS.md',
   'README.md',
   '.git',
@@ -87,6 +89,8 @@ export interface ContentStore {
   pages: MarkdownEntry<Page>[];
   /** Media references in the form `media/<file>`. */
   media: string[];
+  /** From `redirects.yaml`; empty when the file is absent. */
+  redirects: Redirect[];
 }
 
 export interface ContentIssue {
@@ -109,5 +113,6 @@ export function emptyStore(): ContentStore {
     fees: [],
     pages: [],
     media: [],
+    redirects: [],
   };
 }

@@ -72,6 +72,26 @@ function send(
   res.end(body);
 }
 
+/** Redirect targets of a Cloudflare-style `_redirects` file, keyed by the path without trailing slash. */
+export function parseRedirects(text: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const line of text.split('\n')) {
+    const [from, to] = line.trim().split(/\s+/);
+    if (!from?.startsWith('/') || !to || from.startsWith('//')) continue;
+    map.set(from.length > 1 ? from.replace(/\/$/, '') : from, to);
+  }
+  return map;
+}
+
+async function readRedirects(base: string): Promise<Map<string, string>> {
+  try {
+    return parseRedirects(await readFile(join(base, '_redirects'), 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Map();
+    throw error;
+  }
+}
+
 /** Serves the directory `root()` returns; `undefined` means nothing is built yet. */
 export function createStaticHandler(
   root: () => Promise<string | undefined>,
@@ -100,6 +120,18 @@ export function createStaticHandler(
       path = decodeURIComponent(rawPath);
     } catch {
       return send(res, 400, messagePage('Ungültige Adresse'));
+    }
+    let target: string | undefined;
+    try {
+      target = (await readRedirects(base)).get(
+        rawPath.length > 1 ? rawPath.replace(/\/$/, '') : rawPath,
+      );
+    } catch {
+      return send(res, 500, messagePage('Fehler beim Laden'));
+    }
+    if (target) {
+      res.writeHead(301, { location: target, 'cache-control': 'no-store' });
+      return void res.end();
     }
     const file = resolve(base, `.${path}`);
     if (file !== base && !file.startsWith(base + sep))
