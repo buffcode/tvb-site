@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { createUpload, markUploadUsed, resolveUpload, UPLOAD_ID } from '../src/uploads.ts';
 import { createTestPoc, editor } from './helpers.ts';
 
-async function receive(pocDir: string, id: string) {
+async function receive(pocDir: string, id: string, ext = 'webp') {
   const path = join(pocDir, 'uploads', `${id}.json`);
   const record = JSON.parse(await readFile(path, 'utf8'));
-  await writeFile(join(pocDir, 'uploads', `${id}.webp`), 'RIFF0000WEBP');
-  await writeFile(path, JSON.stringify({ ...record, file: `${id}.webp` }));
+  await writeFile(join(pocDir, 'uploads', `${id}.${ext}`), 'RIFF0000WEBP');
+  await writeFile(path, JSON.stringify({ ...record, file: `${id}.${ext}` }));
 }
 
 describe('uploads', () => {
@@ -38,6 +38,17 @@ describe('uploads', () => {
     expect(await resolveUpload(pocDir, id, editor)).toMatchObject({
       ok: false,
       message: expect.stringContaining('schon verwendet'),
+    });
+  });
+
+  it('accepts a received PDF', async () => {
+    const { pocDir } = await createTestPoc();
+    const { id } = await createUpload(pocDir, editor);
+    await receive(pocDir, id, 'pdf');
+    expect(await resolveUpload(pocDir, id, editor)).toEqual({
+      ok: true,
+      path: join(pocDir, 'uploads', `${id}.pdf`),
+      ext: 'pdf',
     });
   });
 

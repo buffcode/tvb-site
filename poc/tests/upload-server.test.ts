@@ -5,7 +5,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createUploadHandler, detectImageType, MAX_UPLOAD_BYTES } from '../src/upload-server.ts';
+import {
+  createUploadHandler,
+  detectUploadType,
+  MAX_IMAGE_BYTES,
+  MAX_PDF_BYTES,
+} from '../src/upload-server.ts';
 
 const ID = 'a'.repeat(32);
 const WEBP = Buffer.concat([
@@ -47,12 +52,16 @@ function call(port: number, method: string, path: string, body?: Buffer) {
   });
 }
 
-describe('detectImageType', () => {
-  it('recognises JPEG, PNG and WebP by magic bytes only', () => {
-    expect(detectImageType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpg');
-    expect(detectImageType(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe('png');
-    expect(detectImageType(WEBP)).toBe('webp');
-    expect(detectImageType(Buffer.from('%PDF-1.7'))).toBeUndefined();
+const PDF = Buffer.from('%PDF-1.7\n');
+const pdf = (size: number) => Buffer.concat([PDF, Buffer.alloc(size - PDF.length)]);
+
+describe('detectUploadType', () => {
+  it('recognises JPEG, PNG, WebP and PDF by magic bytes only', () => {
+    expect(detectUploadType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpg');
+    expect(detectUploadType(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe('png');
+    expect(detectUploadType(WEBP)).toBe('webp');
+    expect(detectUploadType(Buffer.from('%PDF-1.7'))).toBe('pdf');
+    expect(detectUploadType(Buffer.from('hello'))).toBeUndefined();
   });
 });
 
@@ -63,6 +72,29 @@ describe('upload server', () => {
     expect(page.status).toBe(200);
     expect(page.body).toContain('type="file"');
     expect(page.body).toContain('2000');
+    expect(page.body).toContain('application/pdf');
+    expect(page.body).toContain('PDF wird hochgeladen');
+  });
+
+  it('stores a PDF unchanged as <id>.pdf', async () => {
+    const { port, pocDir } = await setup();
+    expect((await call(port, 'POST', `/u/${ID}`, PDF)).status).toBe(200);
+    expect(await readFile(join(pocDir, 'uploads', `${ID}.pdf`))).toEqual(PDF);
+    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
+    expect(record.file).toBe(`${ID}.pdf`);
+  });
+
+  it('accepts a PDF of exactly 5 MB and rejects 5 MB + 1 byte', async () => {
+    expect(MAX_PDF_BYTES).toBe(5_242_880);
+    const { port } = await setup();
+    expect((await call(port, 'POST', `/u/${ID}`, pdf(MAX_PDF_BYTES + 1))).status).toBe(413);
+    expect((await call(port, 'POST', `/u/${ID}`, pdf(MAX_PDF_BYTES))).status).toBe(200);
+  });
+
+  it('rejects an image over 2 MB with 413 after type detection', async () => {
+    const { port } = await setup();
+    const big = Buffer.concat([WEBP, Buffer.alloc(MAX_IMAGE_BYTES)]);
+    expect((await call(port, 'POST', `/u/${ID}`, big)).status).toBe(413);
   });
 
   it('stores a valid image once and records it', async () => {
@@ -76,8 +108,8 @@ describe('upload server', () => {
 
   it('rejects wrong types, oversize bodies, unknown and expired ids', async () => {
     const { port } = await setup();
-    expect((await call(port, 'POST', `/u/${ID}`, Buffer.from('%PDF-1.7 x'))).status).toBe(415);
-    expect((await call(port, 'POST', `/u/${ID}`, Buffer.alloc(MAX_UPLOAD_BYTES + 1))).status).toBe(
+    expect((await call(port, 'POST', `/u/${ID}`, Buffer.from('plain text'))).status).toBe(415);
+    expect((await call(port, 'POST', `/u/${ID}`, Buffer.alloc(MAX_PDF_BYTES + 1))).status).toBe(
       413,
     );
     expect((await call(port, 'POST', `/u/${'b'.repeat(32)}`, WEBP)).status).toBe(404);

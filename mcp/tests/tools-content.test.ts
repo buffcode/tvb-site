@@ -62,6 +62,15 @@ describe('save_news', () => {
     });
   });
 
+  it('explains in request_upload that photos and PDFs can be sent and which tools take the id', async () => {
+    const { ctx } = await createTestPoc();
+    const message = text(await requestUpload(ctx));
+    expect(message).toContain('Foto');
+    expect(message).toContain('PDF');
+    for (const tool of ['save_news', 'save_person', 'save_team', 'save_sponsor', 'save_document'])
+      expect(message).toContain(tool);
+  });
+
   it('adds an uploaded photo as media/<id>.<ext> and marks the upload used', async () => {
     const { ctx, repo, pocDir } = await createTestPoc();
     const id = /u\/([0-9a-f]{32})/.exec(text(await requestUpload(ctx)))?.[1] ?? '';
