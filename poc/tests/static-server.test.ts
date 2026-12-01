@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createStaticHandler } from '../src/static-server.ts';
+import { createStaticHandler, RELOAD_PATH } from '../src/static-server.ts';
 
 let server: Server | undefined;
 afterEach(() => server?.close());
@@ -96,5 +96,54 @@ describe('static server', () => {
       status: 503,
       body: expect.stringContaining('Noch kein Entwurf'),
     });
+  });
+});
+
+describe('static server with live reload', () => {
+  let version = 'v1';
+  async function serveWithReload(root: string | undefined) {
+    server = createServer(
+      createStaticHandler(async () => root, 'Noch kein Entwurf', { version: async () => version }),
+    );
+    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
+    return (server.address() as AddressInfo).port;
+  }
+
+  it('injects the reload script with the current version into HTML pages only', async () => {
+    version = 'v1';
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await writeFile(join(root, 'index.html'), '<html><body><h1>Start</h1></body></html>');
+    await writeFile(join(root, 'style.css'), 'body{}');
+    const port = await serveWithReload(root);
+    const page = await get(port, '/');
+    expect(page.body).toContain(RELOAD_PATH);
+    expect(page.body).toContain('"v1"');
+    expect(page.body.indexOf(RELOAD_PATH)).toBeLessThan(page.body.indexOf('</body>'));
+    expect((await get(port, '/style.css')).body).toBe('body{}');
+  });
+
+  it('answers the version endpoint with the current version', async () => {
+    version = 'v1';
+    const port = await serveWithReload(await mkdtemp(join(tmpdir(), 'tvb-static-')));
+    expect(JSON.parse((await get(port, RELOAD_PATH)).body)).toEqual({ version: 'v1' });
+    version = 'v2';
+    const next = await get(port, RELOAD_PATH);
+    expect(next.type).toContain('application/json');
+    expect(JSON.parse(next.body)).toEqual({ version: 'v2' });
+  });
+
+  it('also reloads the waiting page once the first build exists', async () => {
+    version = 'none';
+    const port = await serveWithReload(undefined);
+    const page = await get(port, '/');
+    expect(page.status).toBe(503);
+    expect(page.body).toContain(RELOAD_PATH);
+  });
+
+  it('injects nothing without the version option', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await writeFile(join(root, 'index.html'), '<html><body>x</body></html>');
+    const port = await serve(root);
+    expect((await get(port, '/')).body).not.toContain(RELOAD_PATH);
   });
 });

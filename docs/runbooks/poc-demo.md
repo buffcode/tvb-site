@@ -15,7 +15,7 @@ npm run poc                 # baut und zeigt Live, Vorschau und Upload-Seite
 | Adresse | Inhalt |
 |---|---|
 | http://127.0.0.1:4410/ | Live (Branch `main`) |
-| http://127.0.0.1:4411/ | Vorschau (Entwurf `draft/<name>`) |
+| http://127.0.0.1:4411/ | Vorschau (Entwurf `draft/<name>`); lädt sich nach jedem fertigen Build von selbst neu |
 | http://127.0.0.1:4412/u/<id> | Upload-Seite (Link kommt von Claude) |
 
 `npm run poc` muss während der Demo laufen. Die Seiten sind nur auf diesem Rechner erreichbar.

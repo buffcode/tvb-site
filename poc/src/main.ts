@@ -51,6 +51,14 @@ async function latestPreview(): Promise<string | undefined> {
     .toSorted((a, b) => b.time - a.time)[0]?.path;
 }
 
+/** Changes whenever a new preview build is swapped in, which makes open preview pages reload. */
+async function previewVersion(): Promise<string> {
+  const path = await latestPreview();
+  if (!path) return 'none';
+  const info = await stat(path).catch(() => undefined);
+  return info ? `${path}:${info.mtimeMs}` : 'none';
+}
+
 async function liveRoot(): Promise<string | undefined> {
   const dir = join(paths.dist, 'live');
   return access(dir).then(
@@ -80,7 +88,9 @@ listen(
   'Live',
 );
 listen(
-  createStaticHandler(latestPreview, 'Noch kein Entwurf. Änderungen über Claude anlegen.'),
+  createStaticHandler(latestPreview, 'Noch kein Entwurf. Änderungen über Claude anlegen.', {
+    version: previewVersion,
+  }),
   PORTS.preview,
   'Vorschau',
 );

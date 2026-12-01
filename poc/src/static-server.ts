@@ -23,6 +23,39 @@ export function messagePage(message: string): string {
   return `<!doctype html><html lang="de"><meta charset="utf-8"><title>TV Biefang</title><body style="font-family:system-ui;padding:2rem"><p>${message}</p></body></html>`;
 }
 
+/** Polled by the reload script; answers `{ version }` of the site currently served. */
+export const RELOAD_PATH = '/__poc/version';
+
+/**
+ * Reloads the page as soon as the served build changes. Polls every 1.5 s and keeps polling
+ * while the service is unreachable, so a restart of `npm run poc` does not break it.
+ */
+function reloadScript(version: string): string {
+  return `<script>(() => {
+  const current = ${JSON.stringify(version)};
+  const check = async () => {
+    try {
+      const response = await fetch(${JSON.stringify(RELOAD_PATH)}, { cache: 'no-store' });
+      const { version } = await response.json();
+      if (version !== current) return location.reload();
+    } catch {}
+    setTimeout(check, 1500);
+  };
+  setTimeout(check, 1500);
+})();</script>`;
+}
+
+function withReload(html: string, version: string): string {
+  const script = reloadScript(version);
+  const end = html.lastIndexOf('</body>');
+  return end === -1 ? `${html}${script}` : `${html.slice(0, end)}${script}${html.slice(end)}`;
+}
+
+export interface StaticOptions {
+  /** Identifies the build being served; when set, HTML pages reload once it changes. */
+  version?: () => Promise<string>;
+}
+
 function send(
   res: ServerResponse,
   status: number,
@@ -34,15 +67,26 @@ function send(
 }
 
 /** Serves the directory `root()` returns; `undefined` means nothing is built yet. */
-export function createStaticHandler(root: () => Promise<string | undefined>, emptyMessage: string) {
+export function createStaticHandler(
+  root: () => Promise<string | undefined>,
+  emptyMessage: string,
+  options: StaticOptions = {},
+) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     let base: string | undefined;
+    let version: string | undefined;
     try {
+      version = await options.version?.();
       base = await root();
     } catch {
       return send(res, 500, messagePage('Fehler beim Laden'));
     }
-    if (!base) return send(res, 503, messagePage(emptyMessage));
+    const html = (status: number, body: string | Buffer): void =>
+      send(res, status, version === undefined ? body : withReload(String(body), version));
+    if (version !== undefined && req.url?.split('?')[0] === RELOAD_PATH) {
+      return send(res, 200, JSON.stringify({ version }), 'application/json');
+    }
+    if (!base) return html(503, messagePage(emptyMessage));
     let path: string;
     let rawPath: string;
     try {
@@ -61,19 +105,16 @@ export function createStaticHandler(root: () => Promise<string | undefined>, emp
           res.writeHead(301, { location: `${rawPath}/` });
           return void res.end();
         }
-        return send(res, 200, await readFile(join(file, 'index.html')));
+        return html(200, await readFile(join(file, 'index.html')));
       }
-      return send(
-        res,
-        200,
-        await readFile(file),
-        TYPES[extname(file)] ?? 'application/octet-stream',
-      );
+      const type = TYPES[extname(file)] ?? 'application/octet-stream';
+      if (type.startsWith('text/html')) return html(200, await readFile(file));
+      return send(res, 200, await readFile(file), type);
     } catch {
       try {
-        return send(res, 404, await readFile(join(base, '404.html')));
+        return html(404, await readFile(join(base, '404.html')));
       } catch {
-        return send(res, 404, messagePage('Seite nicht gefunden'));
+        return html(404, messagePage('Seite nicht gefunden'));
       }
     }
   };
