@@ -135,10 +135,10 @@ describe('MCP server', () => {
     expect(await repo.hasDraft()).toBe(false);
 
     for (const name of ['save_team', 'list_content', 'rename_content', 'list_drafts']) {
-      const other = await client.callTool({ name, arguments: { zusatz: 1, extra: 2 } });
+      const other = await client.callTool({ name, arguments: { bonus: 1, extra: 2 } });
       expect(other.isError, name).toBe(true);
       expect((other.content as { text: string }[])[0]?.text, name).toContain(
-        'Unbekannte Felder „zusatz“, „extra“',
+        'Unbekannte Felder „bonus“, „extra“',
       );
     }
     await client.close();
