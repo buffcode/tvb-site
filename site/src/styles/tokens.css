@@ -5,7 +5,7 @@
  * Club colours: white, black and green #49ab22. Green is a surface with black text, never body
  * text on white; links use the darker --dp-color-primary.
  */
-@layer dp-tokens, dp-components, page;
+@layer dp-tokens, dp-base, dp-components, page;
 
 @layer dp-tokens {
   :root {

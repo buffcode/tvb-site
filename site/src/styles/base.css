@@ -1,5 +1,9 @@
 /* Page skeleton shared by every view: reset, type, header, menu, breadcrumbs, sections, footer. */
-@layer page {
+/* Element defaults sit below the component layer so .dp-* classes win over them. */
+@layer dp-base {
+  [hidden] {
+    display: none !important;
+  }
   *,
   *::before,
   *::after {
@@ -68,7 +72,9 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
+}
 
+@layer page {
   /* Skip link */
   .skip {
     position: absolute;
@@ -400,7 +406,7 @@
 
   /* Breadcrumbs */
   .crumbs {
-    padding: var(--dp-space-3) 0 0;
+    padding-top: var(--dp-space-3);
   }
   .crumbs .dp-breadcrumb ol {
     gap: 0 var(--dp-space-2);
@@ -508,7 +514,7 @@
     }
   }
   .ci-grid--auto {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   }
   .ci-grid > li,
   .ci-grid .slot {

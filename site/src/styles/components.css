@@ -107,43 +107,30 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .dp-menu__item {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: 2.75rem;
-    min-width: 1.5rem;
-    padding: 0 var(--dp-space-4);
-    border: 0;
-    border-radius: var(--dp-radius-md);
-    background-color: var(--dp-color-surface);
-    color: var(--dp-color-text);
-    font-family: var(--dp-font-body);
-    font-size: var(--dp-text-md);
-    font-weight: 700;
-    text-align: left;
-    cursor: pointer;
-  }
-  .dp-menu__item:hover {
-    background-color: var(--dp-color-accent);
-    color: var(--on-gruen);
-  }
-  .dp-menu__item:focus-visible {
-    outline: 3px solid var(--dp-color-focus);
-    outline-offset: -3px;
-  }
-  .dp-menu__item:active {
-    background-color: var(--dp-color-primary);
-    color: var(--dp-color-on-primary);
-  }
-  .dp-menu__item:disabled,
-  .dp-menu__item[aria-disabled='true'] {
-    background-color: var(--dp-color-disabled);
-    color: var(--dp-color-on-disabled);
-    cursor: not-allowed;
-  }
 
   /* Formulare */
+  .dp-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dp-space-2);
+  }
+  .dp-label {
+    font-weight: 700;
+    font-size: var(--dp-text-sm);
+    color: var(--dp-color-text);
+  }
+  .dp-help {
+    margin: 0;
+    font-size: var(--dp-text-sm);
+    color: var(--dp-color-muted);
+  }
+  .dp-counter {
+    margin: 0;
+    font-size: var(--dp-text-sm);
+    color: var(--dp-color-muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
   .dp-input,
   .dp-textarea,
   .dp-select {
@@ -203,14 +190,6 @@
     border-color: var(--dp-color-danger);
     background-color: var(--dp-color-danger-subtle);
   }
-  .dp-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--dp-space-2);
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .dp-segmented {
     display: inline-flex;
     max-width: 100%;
@@ -255,73 +234,6 @@
   .dp-segmented label:focus-within {
     outline: 3px solid var(--dp-color-focus);
     outline-offset: 1px;
-  }
-  .dp-combobox__status {
-    margin: var(--dp-space-1) 0 0;
-    font-size: var(--dp-text-sm);
-    color: var(--dp-color-muted);
-    min-height: 1.25rem;
-  }
-  .dp-datepicker__calendar {
-    width: 19rem;
-    max-width: 100%;
-    padding: var(--dp-space-3);
-    border: 2px solid var(--dp-color-border-strong);
-    border-radius: var(--dp-radius-lg);
-    background-color: var(--dp-color-surface);
-    color: var(--dp-color-text);
-    box-shadow: var(--dp-shadow-md);
-  }
-  .dp-datepicker__calendar[hidden] {
-    display: none;
-  }
-  .dp-datepicker__calendar > div {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: var(--dp-space-2);
-  }
-  .dp-datepicker__calendar table {
-    width: 100%;
-    border-collapse: collapse;
-    text-align: center;
-  }
-  .dp-datepicker__calendar td,
-  .dp-datepicker__calendar th {
-    padding: 1px;
-    font-size: var(--dp-text-sm);
-  }
-  .dp-datepicker__calendar button {
-    min-width: 2.25rem;
-    min-height: 2.25rem;
-    padding: 0;
-    border: 2px solid transparent;
-    border-radius: var(--radius-pill);
-    background-color: var(--dp-color-surface);
-    color: var(--dp-color-text);
-    font-family: var(--dp-font-body);
-    font-size: var(--dp-text-sm);
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .dp-datepicker__calendar button:hover {
-    background-color: var(--dp-color-zebra);
-    border-color: var(--dp-color-border-strong);
-  }
-  .dp-datepicker__calendar button:focus-visible {
-    outline: 3px solid var(--dp-color-focus);
-    outline-offset: 1px;
-  }
-  .dp-datepicker__calendar button[aria-selected='true'],
-  .dp-datepicker__calendar button[aria-pressed='true'] {
-    background-color: var(--dp-color-accent);
-    color: var(--on-gruen);
-    border-color: var(--on-gruen);
-  }
-  .dp-datepicker__calendar button:disabled {
-    background-color: var(--dp-color-surface);
-    color: var(--dp-color-on-disabled);
-    text-decoration: line-through;
-    cursor: not-allowed;
   }
 
   /* Karten: erhaben, weicher Schatten, 4 px grüne Oberkante */
@@ -503,13 +415,6 @@
   }
 
   /* Overlays */
-  .dp-dialog__actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--dp-space-3);
-    margin-top: var(--dp-space-5);
-  }
   .dp-accordion {
     border: 2px solid var(--dp-color-border-strong);
     border-radius: var(--dp-radius-lg);

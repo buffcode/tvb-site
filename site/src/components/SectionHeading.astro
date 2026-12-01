@@ -9,7 +9,7 @@ const { id, level = 2, class: className } = Astro.props;
 const Tag = `h${level}` as const;
 ---
 
-<Tag id={id} class:list={['hh', className]}>
+<Tag id={id} class:list={['hh', 'sec-title', className]}>
   <svg class="sp" viewBox="0 0 34 20" aria-hidden="true">
     <line x1="10" y1="3" x2="32" y2="3"></line>
     <line x1="4" y1="10" x2="32" y2="10"></line>
