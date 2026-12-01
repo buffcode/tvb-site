@@ -52,7 +52,10 @@ input.addEventListener('change', async () => {
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85));
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85));
+    if (!blob || blob.type !== 'image/webp') {
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    }
     status.textContent = 'Foto wird hochgeladen …';
     const response = await fetch(location.pathname, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
     status.textContent = response.ok ? 'Fertig. Du kannst zu Claude zurückkehren.' : 'Fehler: ' + (await response.text());
@@ -90,6 +93,19 @@ function readBody(req: IncomingMessage, limit: number): Promise<Buffer | 'too-la
 
 /** Upload page and endpoint for records created by the MCP tool request_upload. */
 export function createUploadHandler(pocDir: string, now: () => Date = () => new Date()) {
+  const handle = createUploadRoutes(pocDir, now);
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    try {
+      await handle(req, res);
+    } catch (error) {
+      process.stderr.write(`Upload: ${String(error)}\n`);
+      if (!res.headersSent) text(res, 500, 'Upload fehlgeschlagen.');
+      else res.end();
+    }
+  };
+}
+
+function createUploadRoutes(pocDir: string, now: () => Date) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const id = PATH.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1];
     const recordPath = id ? join(pocDir, 'uploads', `${id}.json`) : '';

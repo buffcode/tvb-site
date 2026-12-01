@@ -41,12 +41,14 @@ async function latestPreview(): Promise<string | undefined> {
     (name) => !name.endsWith('.tmp'),
   );
   const dated = await Promise.all(
-    slugs.map(async (slug) => ({
-      path: join(dir, slug),
-      time: (await stat(join(dir, slug))).mtimeMs,
-    })),
+    slugs.map(async (slug) => {
+      const path = join(dir, slug);
+      return { path, time: (await stat(path).catch(() => undefined))?.mtimeMs };
+    }),
   );
-  return dated.toSorted((a, b) => b.time - a.time)[0]?.path;
+  return dated
+    .filter((entry): entry is { path: string; time: number } => entry.time !== undefined)
+    .toSorted((a, b) => b.time - a.time)[0]?.path;
 }
 
 async function liveRoot(): Promise<string | undefined> {

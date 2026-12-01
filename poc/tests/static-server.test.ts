@@ -54,6 +54,31 @@ describe('static server', () => {
     expect(await get(port, '/fehlt/')).toMatchObject({ status: 404, body: 'nicht da' });
   });
 
+  it('answers 500 when the root lookup rejects and keeps serving', async () => {
+    let fail = true;
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await writeFile(join(root, 'index.html'), 'ok');
+    server = createServer(
+      createStaticHandler(async () => {
+        if (fail) throw new Error('kaputt');
+        return root;
+      }, 'leer'),
+    );
+    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    expect(await get(port, '/')).toMatchObject({ status: 500 });
+    fail = false;
+    expect(await get(port, '/')).toMatchObject({ status: 200, body: 'ok' });
+  });
+
+  it('keeps the encoded pathname in directory redirects', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tvb-static-'));
+    await mkdir(join(root, 'a b'));
+    await writeFile(join(root, 'a b', 'index.html'), 'leer');
+    const port = await serve(root);
+    expect(await get(port, '/a%20b')).toMatchObject({ status: 301, location: '/a%20b/' });
+  });
+
   it('never serves files outside the root', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'tvb-static-'));
     await writeFile(join(parent, 'geheim.txt'), 'geheim');

@@ -1,5 +1,6 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type Server } from 'node:http';
+import { connect } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -84,5 +85,35 @@ describe('upload server', () => {
     server?.close();
     const expired = await setup({}, new Date('2026-12-01T10:31:00Z'));
     expect((await call(expired.port, 'POST', `/u/${ID}`, WEBP)).status).toBe(410);
+  });
+});
+
+describe('upload handler robustness', () => {
+  it('keeps serving after a client aborts mid-body', async () => {
+    const { port } = await setup();
+    await new Promise<void>((resolve) => {
+      const socket = connect(port, '127.0.0.1', () => {
+        socket.write(
+          `POST /u/${ID} HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\nContent-Type: image/webp\r\n\r\npartial`,
+        );
+        setTimeout(() => {
+          socket.destroy();
+          setTimeout(resolve, 50);
+        }, 20);
+      });
+      socket.on('error', () => undefined);
+    });
+    expect((await call(port, 'GET', `/u/${ID}`)).status).toBe(200);
+  });
+
+  it('answers 500 when the file cannot be written', async () => {
+    const { port, pocDir } = await setup();
+    await rm(join(pocDir, 'uploads', `${ID}.webp`), { force: true });
+    await mkdir(join(pocDir, 'uploads', `${ID}.webp`));
+    expect(await call(port, 'POST', `/u/${ID}`, WEBP)).toMatchObject({
+      status: 500,
+      body: 'Upload fehlgeschlagen.',
+    });
+    expect((await call(port, 'GET', `/u/${ID}`)).status).toBe(200);
   });
 });

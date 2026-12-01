@@ -36,11 +36,18 @@ function send(
 /** Serves the directory `root()` returns; `undefined` means nothing is built yet. */
 export function createStaticHandler(root: () => Promise<string | undefined>, emptyMessage: string) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const base = await root();
+    let base: string | undefined;
+    try {
+      base = await root();
+    } catch {
+      return send(res, 500, messagePage('Fehler beim Laden'));
+    }
     if (!base) return send(res, 503, messagePage(emptyMessage));
     let path: string;
+    let rawPath: string;
     try {
-      path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
+      rawPath = new URL(req.url ?? '/', 'http://localhost').pathname;
+      path = decodeURIComponent(rawPath);
     } catch {
       return send(res, 400, messagePage('Ungültige Adresse'));
     }
@@ -51,7 +58,7 @@ export function createStaticHandler(root: () => Promise<string | undefined>, emp
       const info = await stat(file);
       if (info.isDirectory()) {
         if (!path.endsWith('/')) {
-          res.writeHead(301, { location: `${path}/` });
+          res.writeHead(301, { location: `${rawPath}/` });
           return void res.end();
         }
         return send(res, 200, await readFile(join(file, 'index.html')));

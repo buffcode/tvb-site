@@ -35,8 +35,13 @@ export async function buildTarget(
   await rm(temporary, { recursive: true, force: true });
   const result = await run(target.contentDir, temporary);
   if (result.ok) {
-    await rm(target.outDir, { recursive: true, force: true });
+    const previous = `${target.outDir}.old`;
+    await rm(previous, { recursive: true, force: true });
+    await rename(target.outDir, previous).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
     await rename(temporary, target.outDir);
+    await rm(previous, { recursive: true, force: true });
   } else {
     await rm(temporary, { recursive: true, force: true });
   }

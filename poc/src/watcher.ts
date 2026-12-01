@@ -25,7 +25,14 @@ export function createWatcher(deps: WatcherDeps) {
     if (running) return;
     running = true;
     try {
-      for (const target of await deps.listTargets()) {
+      let targets: Target[];
+      try {
+        targets = await deps.listTargets();
+      } catch (error) {
+        deps.log?.(`Ziele konnten nicht ermittelt werden: ${String(error)}`);
+        return;
+      }
+      for (const target of targets) {
         try {
           const commit = await deps.head(target);
           if (!commit || seen.get(target.name) === commit) continue;
@@ -36,7 +43,12 @@ export function createWatcher(deps: WatcherDeps) {
             updatedAt: new Date().toISOString(),
           });
           deps.log?.(`Baue ${target.name} (${commit.slice(0, 7)}) …`);
-          const result = await deps.build(target);
+          let result: BuildResult;
+          try {
+            result = await deps.build(target);
+          } catch (error) {
+            result = { ok: false, log: error instanceof Error ? error.message : String(error) };
+          }
           await deps.writeStatus(target, {
             commit,
             state: result.ok ? 'ok' : 'failed',

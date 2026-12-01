@@ -55,4 +55,46 @@ describe('watcher', () => {
     expect(forPreview.map((status) => status.state)).toEqual(['building', 'failed']);
     expect(forPreview[1]).toMatchObject({ commit: 'b1', log: 'Fehler' });
   });
+
+  it('survives a failing listTargets and builds on the next tick', async () => {
+    const builds: string[] = [];
+    const logs: string[] = [];
+    let calls = 0;
+    const watcher = createWatcher({
+      listTargets: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('Liste kaputt');
+        return [live];
+      },
+      head: async () => 'a1',
+      build: async (target) => {
+        builds.push(target.name);
+        return { ok: true, log: '' };
+      },
+      writeStatus: async () => {},
+      log: (message) => logs.push(message),
+    });
+    await expect(watcher.tick()).resolves.toBeUndefined();
+    expect(logs.join('\n')).toContain('Liste kaputt');
+    await watcher.tick();
+    expect(builds).toEqual(['live']);
+  });
+
+  it('writes a failed status when the build throws', async () => {
+    const statuses: [string, BuildStatus][] = [];
+    const watcher = createWatcher({
+      listTargets: async () => [preview],
+      head: async () => 'b1',
+      build: async () => {
+        throw new Error('Platte voll');
+      },
+      writeStatus: async (target, status) => {
+        statuses.push([target.branch, status]);
+      },
+    });
+    await watcher.tick();
+    const states = statuses.map(([, status]) => status);
+    expect(states.map((status) => status.state)).toEqual(['building', 'failed']);
+    expect(states[1]).toMatchObject({ commit: 'b1', log: 'Platte voll' });
+  });
 });
