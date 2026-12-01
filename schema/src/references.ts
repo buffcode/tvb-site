@@ -99,6 +99,20 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
   for (const s of store.sponsors) {
     check(`sponsors/${s.id}.yaml`, one('logo', 'media', s.logo));
   }
+  const aliasOwner = new Map<string, string>();
+  for (const r of store.roles) {
+    if (!r.mailAlias) continue;
+    const owner = aliasOwner.get(r.mailAlias);
+    if (owner === undefined) {
+      aliasOwner.set(r.mailAlias, r.title);
+    } else {
+      issues.push({
+        file: `roles/${r.id}.yaml`,
+        path: 'mailAlias',
+        message: `Mailadresse „${r.mailAlias}“ ist schon der Rolle „${owner}“ zugeordnet`,
+      });
+    }
+  }
   for (const p of store.pages) {
     if (RESERVED_PAGE_IDS.includes(p.id)) {
       issues.push({

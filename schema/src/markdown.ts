@@ -22,8 +22,15 @@ export function isAllowedHref(href: string): boolean {
   }
 }
 
+// A tag name directly after "<" (or "</"), then attributes or the end of the tag; or a comment.
+// A lone "<" ("3 < 5") and autolinks ("<https://...>") do not match.
+const RAW_HTML = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/;
+
 export function checkMarkdown(text: string): string[] {
   const issues: string[] = [];
+  if (RAW_HTML.test(text)) {
+    issues.push('HTML ist nicht erlaubt. Nutze **fett**, *kursiv*, Listen und ## Überschriften.');
+  }
   const visit = (tokens: Tokens): void => {
     for (const token of tokens) {
       if (token.type === 'heading_open' && !['h2', 'h3', 'h4'].includes(token.tag)) {

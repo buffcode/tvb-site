@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { astroBuild, buildTarget } from './build.ts';
 import { git } from './git.ts';
 import { defaultPocDir, pocPaths, PORTS, REPO_ROOT } from './paths.ts';
-import { createStaticHandler } from './static-server.ts';
+import { buildVersion, createStaticHandler } from './static-server.ts';
 import { writeStatus } from './status.ts';
 import { createUploadHandler } from './upload-server.ts';
 import { createWatcher, type Target } from './watcher.ts';
@@ -56,7 +56,7 @@ async function previewVersion(): Promise<string> {
   const path = await latestPreview();
   if (!path) return 'none';
   const info = await stat(path).catch(() => undefined);
-  return info ? `${path}:${info.mtimeMs}` : 'none';
+  return info ? buildVersion(path, info.mtimeMs) : 'none';
 }
 
 async function liveRoot(): Promise<string | undefined> {

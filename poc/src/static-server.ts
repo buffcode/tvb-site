@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
@@ -21,6 +22,11 @@ const TYPES: Record<string, string> = {
 
 export function messagePage(message: string): string {
   return `<!doctype html><html lang="de"><meta charset="utf-8"><title>TV Biefang</title><body style="font-family:system-ui;padding:2rem"><p>${message}</p></body></html>`;
+}
+
+/** Version string of a build: a short hash of path and mtime, so the local path never reaches the page. */
+export function buildVersion(path: string, mtimeMs: number): string {
+  return createHash('sha256').update(`${path}:${mtimeMs}`).digest('hex').slice(0, 12);
 }
 
 /** Polled by the reload script; answers `{ version }` of the site currently served. */

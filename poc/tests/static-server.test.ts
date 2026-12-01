@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createStaticHandler, RELOAD_PATH } from '../src/static-server.ts';
+import { buildVersion, createStaticHandler, RELOAD_PATH } from '../src/static-server.ts';
 
 let server: Server | undefined;
 afterEach(() => server?.close());
@@ -145,5 +145,17 @@ describe('static server with live reload', () => {
     await writeFile(join(root, 'index.html'), '<html><body>x</body></html>');
     const port = await serve(root);
     expect((await get(port, '/')).body).not.toContain(RELOAD_PATH);
+  });
+});
+
+describe('buildVersion', () => {
+  it('is a short hash that changes with the mtime and never contains the path', () => {
+    const path = '/home/erika/.poc/dist/preview/erika-muster';
+    const first = buildVersion(path, 1000);
+    expect(first).toMatch(/^[0-9a-f]{12}$/);
+    expect(first).not.toContain('erika');
+    expect(buildVersion(path, 1000)).toBe(first);
+    expect(buildVersion(path, 2000)).not.toBe(first);
+    expect(buildVersion(`${path}-2`, 1000)).not.toBe(first);
   });
 });

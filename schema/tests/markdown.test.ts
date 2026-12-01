@@ -58,4 +58,26 @@ describe('markdown subset', () => {
   it('accepts a valid body through the zod schema', () => {
     expect(markdownSchema.safeParse('## Titel\n\n- [a](/kontakt/)').success).toBe(true);
   });
+
+  it('rejects raw HTML tags and comments with a hint to the allowed syntax', () => {
+    const message =
+      'HTML ist nicht erlaubt. Nutze **fett**, *kursiv*, Listen und ## Überschriften.';
+    for (const text of [
+      '<b>fett</b>',
+      'Text <br> Text',
+      '<br/>',
+      '<a href="https://example.org">x</a>',
+      '</div>',
+      '<!-- Kommentar -->',
+      '## Titel\n\n<script>alert(1)</script>',
+    ]) {
+      expect(checkMarkdown(text), text).toEqual([message]);
+    }
+  });
+
+  it('allows a lone < and angle brackets that are no tags', () => {
+    for (const text of ['3 < 5', 'a <3 b', 'x <https://example.org> y', '5 < 6 und 7 > 2']) {
+      expect(checkMarkdown(text), text).toEqual([]);
+    }
+  });
 });
