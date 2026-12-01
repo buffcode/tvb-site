@@ -118,8 +118,13 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
 | `discard_entry` | `destructiveHint` | `collection`, `id` | Restore one entry and its `media/<id>.*` and `media/<id>-*.*` files from `main` (delete them if not on `main`) in one commit; refuses when nothing differs from live; a rename is not undone |
-| `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted |
-| `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. Refuses unknown or taken IDs and the required pages; an unchanged ID gets the normal answer "Die Adresse passt bereits zum Namen."; validation failure restores everything |
+| `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted. Entries with a page of their own get the redirect `address → overview` (teams `/mannschaften/`, departments `/abteilungen/`, news `/aktuelles/`, events `/termine/`, pages `/`); restoring removes it again |
+| `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. For teams, departments, news, events and pages it also adds the redirect `old address → new address` (venues have no page of their own, so none) and rewrites redirects that led to the old address. Refuses unknown or taken IDs and the required pages; an unchanged ID gets the normal answer "Die Adresse passt bereits zum Namen."; validation failure restores everything |
+| `get_history` | `readOnlyHint` | `collection?`, `id?`, `limit? = 20` | Newest commits of `main`: short id, date (`TT.MM.JJJJ HH:MM`), author, subject and the changed entries from `git log --name-status`; with `collection` and `id` only that entry (`--follow`, renames included); `id` needs `collection` |
+| `revert_change` | `destructiveHint` | `commit` | `git revert --no-commit` of a commit that is on `main` into the draft (hex id, 4 to 40 digits), validates the whole content, commits with the editor as author; a conflict or an invalid result resets the draft to its head and explains in German. Goes live only with `publish_draft` |
+| `list_redirects` | `readOnlyHint` | – | All redirects of `redirects.yaml` (draft if present, else live) |
+| `save_redirect` | write | `from`, `to` | Add `from → to` (e.g. old Joomla paths) or replace the redirect of `from`; redirects that led to `from` are pointed at `to` (no chains) |
+| `remove_redirect` | `destructiveHint` | `from` | Remove the redirect of `from`; unknown `from` is an error |
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
 what the build accepts. Every `save_*` creates or merges: without `id` a new entry gets the
@@ -128,6 +133,15 @@ with an unknown `id` that exact ID is created. Merges replace whole top-level fi
 (for example the full `trainingSlots` list); they do not merge inside lists, and the answer notes a list that became empty.
 Input objects are strict: an unknown field is an error naming the field and the allowed fields. Markdown fields
 refuse raw HTML.
+
+### 4.0 Redirects
+
+Redirects are content: the optional root file `redirects.yaml` is a list of `{ from, to }`. `from` is a site path starting with `/`
+(no `//`, query, fragment, whitespace, `*` or `:`) and unique (a trailing slash is ignored); `to` is a site path or an `https:` link.
+`to` must not be the `from` of another redirect (collapse instead), and `from` must not be the address of an existing, not archived entry
+or of a fixed page. A missing file means no redirects; `loadContent` returns them as `store.redirects` and reports problems as
+ordinary issues for `redirects.yaml`. The site build writes `dist/_redirects` (`<from> <to> 301`, Cloudflare Pages format) when there are
+redirects; the preview server answers 301 for the entries of the `_redirects` it serves (with and without trailing slash).
 
 ### 4.1 Save flow
 

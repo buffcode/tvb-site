@@ -80,8 +80,13 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
 | `discard_draft` | Entwurf verwerfen |
 | `discard_entry` | Änderungen an einem einzelnen Eintrag (samt Fotos und PDFs) zurücknehmen; der Rest des Entwurfs bleibt |
-| `rename_content` | ID und damit Adresse eines Eintrags ändern; alle Verweise und internen Links werden angepasst |
-| `archive_content` | Eintrag ausblenden oder zurückholen (`archived: false`); löscht nichts |
+| `rename_content` | ID und damit Adresse eines Eintrags ändern; alle Verweise und internen Links werden angepasst, die alte Adresse leitet auf die neue weiter (außer bei Orten) |
+| `archive_content` | Eintrag ausblenden oder zurückholen (`archived: false`); löscht nichts. Die Adresse leitet auf die Übersicht weiter |
+| `get_history` | Verlauf der Live-Seite: Datum, Person, Beschreibung, geänderte Einträge, mit Kennung je Änderung |
+| `revert_change` | Eine veröffentlichte Änderung (Kennung aus `get_history`) im Entwurf zurücknehmen; live erst nach `publish_draft` |
+| `list_redirects` | Alle Weiterleitungen auflisten |
+| `save_redirect` | Alte Adresse (z. B. von der früheren Webseite) auf eine neue weiterleiten |
+| `remove_redirect` | Eine Weiterleitung entfernen |
 
 ## Demo-Ablauf
 
@@ -98,7 +103,11 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
    `/hallen/#sporthalle-beispiel` nach `/hallen/#biefanghalle`, Mannschaften und Termine verweisen auf die neue ID.
 8. „Lade die Beitragsordnung als PDF hoch und stell sie unter Downloads.“ → `request_upload`, PDF (bis 5 MB)
    auf der Upload-Seite wählen, dann `save_document` mit `uploadId`; die Vorschau zeigt den Download.
-9. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
+9. „Was wurde zuletzt geändert?“ → `get_history`; „Nimm die letzte Änderung zurück.“ → `revert_change` mit der
+   Kennung, danach `publish_draft`.
+10. „Der alte Link /index.php/verein soll auf die Vereinsseite führen.“ → `save_redirect`; die Vorschau antwortet
+    mit 301 auf das Ziel.
+11. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
 
 Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder starten.
 
