@@ -4,6 +4,7 @@ import { addHeadingAnchors } from '../src/lib/headings.ts';
 import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from '../src/lib/images.ts';
 import { formatDateRange, formatWeekdayDate } from '../src/lib/site.ts';
 import {
+  ageGroup,
   ageLabel,
   eventMonths,
   eventTime,
@@ -103,6 +104,10 @@ describe('newsExcerpt', () => {
     );
   });
 
+  it('drops list markers', () => {
+    expect(newsExcerpt('Neu:\n\n- eins\n- zwei\n1. drei')).toBe('Neu: eins zwei drei');
+  });
+
   it('drops headings and shortens long text at a word boundary', () => {
     const text = `## Titel\n\n${'Wort '.repeat(60)}`;
     const excerpt = newsExcerpt(text, 40);
@@ -158,5 +163,15 @@ describe('images', () => {
     expect(imageSrcset('media/sprungwurf.webp')).toBe(
       '/media/w800/sprungwurf.webp 800w, /media/w1200/sprungwurf.webp 1200w',
     );
+  });
+});
+
+describe('ageGroup', () => {
+  it('sorts age classes into the training filter groups', () => {
+    expect(ageGroup('kiga')).toBe('kinder');
+    expect(ageGroup('E')).toBe('kinder');
+    expect(ageGroup('D')).toBe('jugend');
+    expect(ageGroup('A')).toBe('jugend');
+    expect(ageGroup('senior')).toBe('erwachsene');
   });
 });

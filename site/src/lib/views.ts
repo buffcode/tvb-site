@@ -264,10 +264,10 @@ export function newsExcerpt(body: string, max = 160): string {
   const text = body
     .split('\n')
     .filter((line) => !/^#{1,6}\s/.test(line))
+    .map((line) => line.replace(/^\s*(?:[-+*]|\d+\.)\s+/, ''))
     .join(' ')
     .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replaceAll(/[*_]+/g, '')
-    .replaceAll(/^\s*(?:[-+]|\d+\.)\s+/gm, '')
     .replaceAll(/\s+/g, ' ')
     .trim();
   if (text.length <= max) return text;
@@ -287,4 +287,17 @@ export function trainingDays(slots: readonly TrainingSlot[]): string {
 export function ageLabel(team: Team): string {
   const years = birthYears(team.season, team.ageClass);
   return years ? `Jahrgänge ${years[0]} und ${years[1]}` : 'Erwachsene';
+}
+
+export type AgeGroup = 'kinder' | 'jugend' | 'erwachsene';
+export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
+  kinder: 'Kinder, bis 10 Jahre',
+  jugend: 'Jugend, 11 bis 18 Jahre',
+  erwachsene: 'Erwachsene',
+};
+
+/** Filter group of an age class on the training times page. */
+export function ageGroup(ageClass: AgeClass): AgeGroup {
+  if (ageClass === 'senior') return 'erwachsene';
+  return ['A', 'B', 'C', 'D'].includes(ageClass) ? 'jugend' : 'kinder';
 }

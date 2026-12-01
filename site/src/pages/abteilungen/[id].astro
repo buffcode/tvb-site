@@ -42,5 +42,5 @@ const { department, leader, rows } = Astro.props;
     )
   }
   <h2>Trainingszeiten</h2>
-  <TrainingTable rows={rows} />
+  <TrainingTable rows={rows} label={`Trainingszeiten ${department.name}`} />
 </Base>

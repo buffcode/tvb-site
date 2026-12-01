@@ -1,17 +1,296 @@
 ---
+import ContentItem from '../components/ContentItem.astro';
+import SectionHeading from '../components/SectionHeading.astro';
 import TrainingTable from '../components/TrainingTable.astro';
 import Base from '../layouts/Base.astro';
 import { getStore } from '../lib/content.ts';
-import { trainingTimes } from '../lib/views.ts';
+import { SITE_PICTURES } from '../lib/picture.ts';
+import { WEEKDAY_SHORT } from '../lib/site.ts';
+import { AGE_GROUP_LABELS, active, ageGroup, ageLabel, trainingTimes, type AgeGroup } from '../lib/views.ts';
+import { WEEKDAYS, type Venue } from '@tvb/schema';
 
-const rows = trainingTimes(await getStore()).map((row) => ({
-  ...row.slot,
-  venueName: row.venue?.name ?? row.slot.venue,
-  owner: { name: row.ownerName, href: `/${row.ownerKind === 'team' ? 'mannschaften' : 'abteilungen'}/${row.ownerId}/` },
-}));
+const store = await getStore();
+const KIND_LABELS = { hall: 'Halle', field: 'Sportplatz', clubhouse: 'Vereinsheim' } as const;
+const rows = trainingTimes(store).map((row) => {
+  const team = row.ownerKind === 'team' ? store.teams.find((t) => t.id === row.ownerId) : undefined;
+  return {
+    ...row.slot,
+    venueName: row.venue?.name ?? row.slot.venue,
+    owner: {
+      name: row.ownerName,
+      href: `/${row.ownerKind === 'team' ? 'mannschaften' : 'abteilungen'}/${row.ownerId}/`,
+      detail: team ? ageLabel(team) : undefined,
+    },
+    filter: {
+      department: row.ownerKind === 'team' ? 'handball' : row.ownerId,
+      age: team ? ageGroup(team.ageClass) : '',
+      day: row.slot.weekday,
+    },
+  };
+});
+const departments = [
+  ...(rows.some((row) => row.filter.department === 'handball') ? [{ value: 'handball', label: 'Handball' }] : []),
+  ...active(store.departments)
+    .filter((department) => department.trainingSlots.length > 0)
+    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'de'))
+    .map((department) => ({ value: department.id, label: department.name })),
+];
+const ageGroups = (Object.keys(AGE_GROUP_LABELS) as AgeGroup[]).filter((group) =>
+  rows.some((row) => row.filter.age === group),
+);
+const days = WEEKDAYS.filter((day) => rows.some((row) => row.weekday === day));
+const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[row.venue.id, row.venue]] : []))).values()]
+  .filter((venue): venue is Venue & { id: string } => !venue.archived)
+  .toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
 ---
 
-<Base title="Trainingszeiten">
-  <h1>Trainingszeiten</h1>
-  <TrainingTable rows={rows} />
+<Base title="Trainingszeiten" crumbs={[{ label: 'Training' }]}>
+  <section class="band" aria-labelledby="page-title">
+    <div class="wrap">
+      <h1 id="page-title">Trainingszeiten</h1>
+      <p class="hint"><span class="cap">Probetraining</span>Probetraining ist jederzeit möglich. Bitte nehmt vorher Kontakt mit uns auf.</p>
+    </div>
+  </section>
+
+  <div class="wrap cols">
+    <section class="sec" aria-labelledby="plan-title">
+      <SectionHeading id="plan-title">Trainingsplan</SectionHeading>
+      {
+        rows.length > 0 && (
+          <form class="filter" id="training-filter" aria-label="Trainingszeiten filtern">
+            {departments.length > 1 && (
+              <div class="field">
+                <span class="field-label" id="label-department">
+                  Abteilung
+                </span>
+                <div class="dp-segmented" role="radiogroup" aria-labelledby="label-department">
+                  <label>
+                    <input type="radio" name="department" value="" checked />
+                    Alle
+                  </label>
+                  {departments.map((department) => (
+                    <label>
+                      <input type="radio" name="department" value={department.value} />
+                      {department.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            {ageGroups.length > 1 && (
+              <div class="field">
+                <label class="field-label" for="filter-age">
+                  Altersklasse
+                </label>
+                <select class="dp-select" id="filter-age" name="age">
+                  <option value="">Alle Altersklassen</option>
+                  {ageGroups.map((group) => (
+                    <option value={group}>{AGE_GROUP_LABELS[group]}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {days.length > 1 && (
+              <div class="field field--wide">
+                <span class="field-label" id="label-day">
+                  Wochentag
+                </span>
+                <div class="dp-segmented" role="radiogroup" aria-labelledby="label-day">
+                  <label>
+                    <input type="radio" name="day" value="" checked />
+                    Alle
+                  </label>
+                  {days.map((day) => (
+                    <label>
+                      <input type="radio" name="day" value={day} />
+                      {WEEKDAY_SHORT[day]}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div class="actions">
+              <button class="dp-button dp-button--secondary dp-button--sm" type="reset">
+                Filter zurücksetzen
+              </button>
+              <p class="status" id="training-status" role="status" aria-live="polite" />
+            </div>
+          </form>
+        )
+      }
+      <div id="training-table">
+        <TrainingTable rows={rows} label="Trainingszeiten nach Gruppe, Tag, Uhrzeit und Ort" />
+      </div>
+      <p class="dp-empty empty" id="training-empty" hidden>
+        Für diese Auswahl gibt es keine Trainingszeiten. Bitte ändere den Filter.
+      </p>
+      <script
+        type="application/json"
+        id="training-rows"
+        set:html={JSON.stringify(rows.map((row) => row.filter))}
+      />
+    </section>
+
+    <aside class="side" aria-label="Hallen und Probetraining">
+      {
+        venues.length > 0 && (
+          <section aria-labelledby="venues-title">
+            <SectionHeading id="venues-title">Hallen</SectionHeading>
+            <ul class="venues">
+              {venues.map((venue) => (
+                <li>
+                  <article class="dp-card">
+                    <div class="dp-card__body">
+                      <h3>{venue.name}</h3>
+                      <address>
+                        {venue.street}
+                        <br />
+                        {venue.postalCode} {venue.city}
+                      </address>
+                      <p class="kind">{KIND_LABELS[venue.kind]}</p>
+                      <a class="dp-link" href={`/hallen/#${venue.id}`}>
+                        Zur Hallenseite<span class="dp-visually-hidden">: {venue.name}</span>
+                      </a>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+      <section id="probetraining" class="slot" aria-label="Probetraining">
+        <ContentItem
+          type="post"
+          layout="feature"
+          title="Einfach mal mitspielen"
+          titleLevel={2}
+          meta={['Probetraining', 'kostenlos']}
+          text="Turnschuhe und Trinkflasche genügen. Schreibt dem Trainerteam kurz, in welcher Gruppe ihr vorbeikommen möchtet."
+          picture={SITE_PICTURES.trial}
+          action={{ href: '/kontakt/', label: 'Kontakt aufnehmen' }}
+        />
+      </section>
+    </aside>
+  </div>
 </Base>
+
+<script>
+  import { initTrainingFilter } from '../scripts/training-filter.ts';
+
+  initTrainingFilter();
+</script>
+
+<style>
+  .band {
+    padding: var(--dp-space-6) 0 calc(var(--dp-space-6) + 1.5rem);
+    background: var(--dp-color-accent);
+    color: var(--on-gruen);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1.5rem), 0 100%);
+  }
+  .band h1 {
+    font-size: min(var(--dp-text-2xl), 8.2vw);
+    line-height: 0.96;
+  }
+  .hint {
+    max-width: 46rem;
+    margin-top: var(--dp-space-4);
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .hint .cap {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 1.05rem;
+  }
+  .cols {
+    gap: var(--dp-space-6);
+    padding-top: var(--dp-space-6);
+  }
+  @media (min-width: 1024px) {
+    .cols {
+      gap: var(--dp-space-7);
+    }
+  }
+  .cols > .sec {
+    padding-top: 0;
+  }
+  .filter {
+    display: none;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--dp-space-4);
+    margin-bottom: var(--dp-space-4);
+    padding: var(--dp-space-4);
+    border: 1px solid var(--dp-color-border);
+    border-left: 10px solid var(--dp-color-accent);
+    border-radius: var(--dp-radius-md);
+    background: var(--dp-color-surface);
+  }
+  :global(.js) .filter {
+    display: grid;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--dp-space-2);
+    min-width: 0;
+  }
+  .field--wide {
+    grid-column: 1 / -1;
+  }
+  .filter .dp-segmented {
+    display: flex;
+    flex-wrap: wrap;
+    border-radius: var(--dp-radius-lg);
+  }
+  .filter .dp-segmented label {
+    padding: 0 var(--dp-space-2);
+    white-space: nowrap;
+  }
+  .field-label {
+    font-family: var(--dp-font-heading);
+    font-style: italic;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--dp-space-3) var(--dp-space-4);
+  }
+  .status {
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+  .empty {
+    margin-top: var(--dp-space-3);
+  }
+  .side {
+    display: grid;
+    gap: var(--dp-space-6);
+  }
+  .venues {
+    display: grid;
+    gap: var(--dp-space-3);
+    list-style: none;
+    padding: 0;
+  }
+  .venues h3 {
+    font-size: 1.6rem;
+  }
+  .venues address {
+    font-style: normal;
+  }
+  .kind {
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+  .venues .dp-link {
+    align-self: flex-start;
+  }
+</style>

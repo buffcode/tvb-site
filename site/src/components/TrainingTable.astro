@@ -2,39 +2,195 @@
 import type { Weekday } from '@tvb/schema';
 import { WEEKDAY_LABELS } from '../lib/site.ts';
 
-interface Props {
-  rows: { weekday: Weekday; start: string; end: string; venueName: string; owner?: { name: string; href: string } }[];
+interface Row {
+  weekday: Weekday;
+  start: string;
+  end: string;
+  venueName: string;
+  owner?: { name: string; href: string; detail?: string };
 }
 
-const { rows } = Astro.props;
-const showOwner = rows.some((row) => row.owner !== undefined);
+interface Props {
+  rows: Row[];
+  /** "table": full table with group column; "slots": compact card list for one team. */
+  variant?: 'table' | 'slots';
+  label: string;
+}
+
+const { rows, variant = 'table', label } = Astro.props;
+const showOwner = variant === 'table' && rows.some((row) => row.owner !== undefined);
 ---
 
 {
   rows.length === 0 ? (
-    <p>Keine Trainingszeiten eingetragen.</p>
-  ) : (
-    <table>
-      <thead>
+    <p class="dp-empty">Keine Trainingszeiten eingetragen.</p>
+  ) : variant === 'slots' ? (
+    <table class="slots" aria-label={label}>
+      <thead class="dp-visually-hidden">
         <tr>
           <th scope="col">Tag</th>
           <th scope="col">Zeit</th>
-          {showOwner && <th scope="col">Gruppe</th>}
           <th scope="col">Ort</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
           <tr>
-            <td>{WEEKDAY_LABELS[row.weekday]}</td>
-            <td>
-              {row.start}–{row.end} Uhr
+            <td class="day">{WEEKDAY_LABELS[row.weekday]}</td>
+            <td class="time">
+              {row.start}&nbsp;–&nbsp;{row.end}&nbsp;Uhr
             </td>
-            {showOwner && <td>{row.owner && <a href={row.owner.href}>{row.owner.name}</a>}</td>}
-            <td>{row.venueName}</td>
+            <td class="venue">{row.venueName}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <table class="dp-table dp-table--stack times" aria-label={label}>
+      <thead>
+        <tr>
+          {showOwner && <th scope="col">Gruppe</th>}
+          <th scope="col">Tag</th>
+          <th scope="col">Uhrzeit</th>
+          <th scope="col">Ort</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr>
+            {showOwner && (
+              <td class="group" data-label="Gruppe">
+                <span>
+                  {row.owner && (
+                    <a class="group-link" href={row.owner.href}>
+                      {row.owner.name}
+                    </a>
+                  )}
+                  {row.owner?.detail && <span class="detail">{row.owner.detail}</span>}
+                </span>
+              </td>
+            )}
+            <td data-label="Tag">{WEEKDAY_LABELS[row.weekday]}</td>
+            <td class="time" data-label="Uhrzeit">
+              <span class="nw">
+                {row.start}–{row.end}&nbsp;Uhr
+              </span>
+            </td>
+            <td data-label="Ort">{row.venueName}</td>
           </tr>
         ))}
       </tbody>
     </table>
   )
 }
+
+<style>
+  .slots {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--dp-color-border);
+    border-top: 4px solid var(--dp-color-accent);
+    border-radius: var(--dp-radius-lg);
+    background: var(--dp-color-surface);
+    box-shadow: var(--dp-shadow-sm);
+  }
+  .slots tbody {
+    display: block;
+  }
+  .slots tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--dp-space-1) var(--dp-space-5);
+    padding: var(--dp-space-4);
+  }
+  .slots tr + tr {
+    border-top: 1px solid var(--dp-color-border);
+  }
+  .slots td {
+    padding: 0;
+  }
+  .day {
+    font: italic 800 1.7rem/1.1 var(--dp-font-heading);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .slots .time {
+    font: italic 800 1.5rem/1.1 var(--dp-font-heading);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .venue {
+    flex: 1 1 100%;
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+  @media (min-width: 640px) {
+    .slots tr {
+      display: grid;
+      grid-template-columns: 12rem auto minmax(0, 1fr);
+      column-gap: var(--dp-space-5);
+    }
+    .venue {
+      text-align: right;
+    }
+  }
+  .times td {
+    white-space: nowrap;
+  }
+  .times td.group {
+    white-space: normal;
+  }
+  .times td:first-child {
+    font-weight: 400;
+  }
+  .times .time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .group-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: inherit;
+    font: italic 800 1.4rem/1.05 var(--dp-font-heading);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .group-link:hover {
+    text-decoration: underline;
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+  .detail {
+    display: block;
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+  .times tbody tr:hover .detail {
+    color: inherit;
+  }
+  @media (max-width: 40rem) {
+    .times td {
+      white-space: normal;
+      align-items: baseline;
+    }
+    .times td.group {
+      justify-content: flex-start;
+      text-align: left;
+      padding-bottom: var(--dp-space-2);
+    }
+    .times td.group::before {
+      display: none;
+    }
+    .detail {
+      display: inline;
+      margin-left: var(--dp-space-2);
+    }
+  }
+</style>
