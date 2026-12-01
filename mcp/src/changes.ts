@@ -14,7 +14,7 @@ interface EntryChange {
   media: string[];
 }
 
-function parseEntry(path: string): { collection: CollectionName; id: string } | undefined {
+export function parseEntry(path: string): { collection: CollectionName; id: string } | undefined {
   const match = ENTRY_PATH.exec(path);
   const collection = match?.[1];
   const id = match?.[2];
@@ -71,6 +71,9 @@ export async function describeChanges(ctx: ToolContext): Promise<string[]> {
     const media = change.media.length > 0 ? `; Datei: ${change.media.join(', ')}` : '';
     lines.push(`- ${STATE[change.file.status]}: ${label} „${title}“ (${id})${media}`);
   }
-  for (const file of unattached) lines.push(`- ${STATE[file.status]}: Datei ${file.path}`);
+  for (const file of unattached) {
+    const what = file.path === 'redirects.yaml' ? 'Weiterleitungen' : `Datei ${file.path}`;
+    lines.push(`- ${STATE[file.status]}: ${what}`);
+  }
   return lines;
 }

@@ -1,4 +1,4 @@
-import { ID_PATTERN, type CollectionName } from '@tvb/schema';
+import { ID_PATTERN, type CollectionName, type Redirect } from '@tvb/schema';
 import { readEntry } from './content-files.ts';
 import type { ToolContext } from './context.ts';
 import { resolveMedia, type MediaKind } from './media.ts';
@@ -29,6 +29,8 @@ export interface MergeRequest {
   deriveId?: (fields: Record<string, unknown>) => string | undefined;
   /** Fields (`body` for the Markdown body) a new entry needs; checked only when creating. */
   requiredOnCreate?: { field: string; label: string }[];
+  /** Changes `redirects.yaml` in the same commit. */
+  updateRedirects?: (list: Redirect[]) => Redirect[];
   /** Kind of entry for messages, e.g. "Beitrag"; defaults to "Eintrag". */
   noun?: string;
 }
@@ -132,6 +134,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     entry: { data, body: request.body ?? existing?.body ?? '' },
     extraFiles,
     removeFiles,
+    updateRedirects: request.updateRedirects,
     label: String(data[nameField] ?? id),
   });
   if (result.isError) return result;

@@ -4,6 +4,14 @@ import { createSerial } from '../serial.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { archiveContent, archiveContentShape, type ArchiveContentInput } from './archive.ts';
 import { listDrafts } from './drafts.ts';
+import {
+  getHistory,
+  getHistoryShape,
+  revertChange,
+  revertChangeShape,
+  type GetHistoryInput,
+  type RevertChangeInput,
+} from './history.ts';
 import { assignRole, assignRoleShape, type AssignRoleInput } from './assign-role.ts';
 import {
   saveDepartment,
@@ -23,6 +31,15 @@ import { saveEvent, saveEventShape, type SaveEventInput } from './save-event.ts'
 import { saveNews, saveNewsShape } from './save-news.ts';
 import { saveTeam, saveTeamShape, type SaveTeamInput } from './save-team.ts';
 import { renameContent, renameContentShape, type RenameContentInput } from './rename.ts';
+import {
+  listRedirects,
+  removeRedirect,
+  removeRedirectShape,
+  saveRedirect,
+  saveRedirectShape,
+  type RemoveRedirectInput,
+  type SaveRedirectInput,
+} from './redirects.ts';
 import { requestUpload } from './upload.ts';
 import { strictInput } from '../strict-input.ts';
 
@@ -274,10 +291,65 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'ID und Adresse ändern',
       description:
-        'Ändert die ID eines Eintrags und damit seine Adresse auf der Website, und passt alle Verweise und internen Links darauf an. Die alten Adressen funktionieren danach nicht mehr. Nutze das nach dem Umbenennen eines Namens oder Titels, damit die Adresse zum neuen Namen passt. Nicht für die Pflichtseiten (impressum, datenschutz, praevention).',
+        'Ändert die ID eines Eintrags und damit seine Adresse auf der Website, und passt alle Verweise und internen Links darauf an. Die alte Adresse leitet danach auf die neue weiter. Nur nach einer dauerhaften Änderung des Namens oder Titels nutzen, damit die Adresse zum neuen Namen passt; nie für vorübergehende Zusätze wie „ABGESAGT:“ oder „VERSCHOBEN:“, nie für Beiträge (nur auf Wunsch) und nie für die Pflichtseiten (impressum, datenschutz, praevention). Im Zweifel die Person fragen, ob der Name dauerhaft ist.',
       inputSchema: strictInput(renameContentShape),
       annotations: write,
     },
     (input) => guarded(() => renameContent(ctx, input as RenameContentInput)),
+  );
+  server.registerTool(
+    'get_history',
+    {
+      title: 'Verlauf der Live-Seite',
+      description:
+        'Zeigt die letzten Änderungen auf der Live-Seite: Datum, Person, Beschreibung und geänderte Einträge, jeweils mit einer Kennung für revert_change. Mit collection und id nur für einen Eintrag (Umbenennungen werden verfolgt). Ändert nichts.',
+      inputSchema: strictInput(getHistoryShape),
+      annotations: read,
+    },
+    (input) => guarded(() => getHistory(ctx, input as GetHistoryInput)),
+  );
+  server.registerTool(
+    'revert_change',
+    {
+      title: 'Veröffentlichte Änderung zurücknehmen',
+      description:
+        'Nimmt eine bereits veröffentlichte Änderung (Kennung aus get_history) im Entwurf zurück. Die Live-Seite ändert sich erst mit publish_draft. Bei einem Konflikt mit späteren Änderungen oder ungültigem Ergebnis bleibt der Entwurf unverändert.',
+      inputSchema: strictInput(revertChangeShape),
+      annotations: destructive,
+    },
+    (input) => guarded(() => revertChange(ctx, input as RevertChangeInput)),
+  );
+  server.registerTool(
+    'list_redirects',
+    {
+      title: 'Weiterleitungen auflisten',
+      description:
+        'Listet alle Weiterleitungen von alten auf neue Adressen. Umbenennen und Archivieren legen sie selbst an.',
+      inputSchema: strictInput(),
+      annotations: read,
+    },
+    () => guarded(() => listRedirects(ctx)),
+  );
+  server.registerTool(
+    'save_redirect',
+    {
+      title: 'Weiterleitung speichern',
+      description:
+        'Leitet eine alte Adresse (Pfad, z. B. /index.php/verein von der früheren Webseite) auf eine neue Adresse oder einen https-Link weiter. Eine bestehende Weiterleitung derselben alten Adresse wird ersetzt. Die alte Adresse darf keine bestehende Seite sein.',
+      inputSchema: strictInput(saveRedirectShape),
+      annotations: write,
+    },
+    (input) => guarded(() => saveRedirect(ctx, input as SaveRedirectInput)),
+  );
+  server.registerTool(
+    'remove_redirect',
+    {
+      title: 'Weiterleitung entfernen',
+      description:
+        'Entfernt die Weiterleitung einer alten Adresse (siehe list_redirects). Die alte Adresse führt danach ins Leere.',
+      inputSchema: strictInput(removeRedirectShape),
+      annotations: destructive,
+    },
+    (input) => guarded(() => removeRedirect(ctx, input as RemoveRedirectInput)),
   );
 }

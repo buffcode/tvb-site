@@ -1,6 +1,12 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { collections, splitFrontmatter, type CollectionName } from '@tvb/schema';
+import {
+  REDIRECTS_FILE,
+  collections,
+  splitFrontmatter,
+  type CollectionName,
+  type Redirect,
+} from '@tvb/schema';
 import { parse, stringify } from 'yaml';
 
 /** An entry as stored in the file: frontmatter or YAML data, plus the Markdown body. */
@@ -71,4 +77,29 @@ export async function listIds(dir: string, collection: CollectionName): Promise<
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
+}
+
+/** The redirects stored in `redirects.yaml`; none if the file is absent or not a list. */
+export async function readRedirects(dir: string): Promise<Redirect[]> {
+  let text: string;
+  try {
+    text = await readFile(join(dir, REDIRECTS_FILE), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+  const value: unknown = parse(text);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): Redirect[] => {
+    const { from, to } = (item ?? {}) as Record<string, unknown>;
+    return typeof from === 'string' && typeof to === 'string' ? [{ from, to }] : [];
+  });
+}
+
+export async function writeRedirects(dir: string, list: readonly Redirect[]): Promise<string> {
+  await writeFile(
+    join(dir, REDIRECTS_FILE),
+    list.length === 0 ? '[]\n' : stringify(list, { lineWidth: 0 }),
+  );
+  return REDIRECTS_FILE;
 }

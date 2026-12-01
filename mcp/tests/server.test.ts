@@ -14,10 +14,13 @@ const TOOLS = [
   'discard_draft',
   'discard_entry',
   'get_content',
+  'get_history',
   'get_preview',
   'list_content',
   'list_drafts',
+  'list_redirects',
   'publish_draft',
+  'remove_redirect',
   'rename_content',
   'request_upload',
   'save_department',
@@ -27,9 +30,11 @@ const TOOLS = [
   'save_news',
   'save_page',
   'save_person',
+  'save_redirect',
   'save_sponsor',
   'save_team',
   'save_venue',
+  'revert_change',
 ];
 
 describe('instructions', () => {
@@ -69,15 +74,24 @@ describe('MCP server', () => {
 
     expect(client.getInstructions()).toContain('Minderjährige');
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name).toSorted()).toEqual(TOOLS);
+    expect(tools.map((tool) => tool.name).toSorted()).toEqual(TOOLS.toSorted());
     expect(tools.find((tool) => tool.name === 'publish_draft')?.annotations?.destructiveHint).toBe(
       true,
     );
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(21);
+    expect(tools).toHaveLength(26);
     expect(byName('discard_entry')?.destructiveHint).toBe(true);
+    const rename = tools.find((tool) => tool.name === 'rename_content')?.description ?? '';
+    expect(rename).toContain('ABGESAGT');
+    expect(rename).toContain('leitet danach auf die neue weiter');
+    expect(rename).not.toContain('funktionieren danach nicht mehr');
+    expect(byName('revert_change')?.destructiveHint).toBe(true);
+    expect(byName('remove_redirect')?.destructiveHint).toBe(true);
+    expect(byName('save_redirect')?.destructiveHint).toBe(false);
+    expect(byName('get_history')?.readOnlyHint).toBe(true);
+    expect(byName('list_redirects')?.readOnlyHint).toBe(true);
 
     const result = await client.callTool({
       name: 'save_news',

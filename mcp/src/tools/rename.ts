@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, type RawEntry } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
+import { renameRedirects } from '../redirects.ts';
 import { rewriteLinks, rewriteLinksDeep, rewriteReferences } from '../references.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
@@ -90,9 +91,13 @@ export async function renameContent(
   return saveChanges(ctx, {
     writes,
     removeFiles: [entryPath(collection, id)],
+    updateRedirects: renameRedirects(collection, id, newId),
     message: `${label}: ID ${id} → ${newId}`,
     success:
-      `ID geändert: ${id} → ${newId}. Alle Verweise sind angepasst; die alte Adresse gilt nicht mehr. ` +
+      `ID geändert: ${id} → ${newId}. Alle Verweise sind angepasst. ` +
+      (renameRedirects(collection, id, newId)
+        ? 'Die alte Adresse leitet jetzt auf die neue weiter. '
+        : 'Orte haben keine eigene Seite; es gibt daher keine Weiterleitung. ') +
       `Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
       'Veröffentlichen erst, wenn die Person zustimmt (publish_draft).',
   });

@@ -133,4 +133,89 @@ export class ContentRepo {
     await git(this.draftDir, ['reset', '--hard', '-q', 'main']);
     await git(this.draftDir, ['clean', '-fdq']);
   }
+
+  /** Commit on live (`main`) for a hex id, or undefined if there is none or it is not on `main`. */
+  async liveCommit(
+    hex: string,
+  ): Promise<{ id: string; short: string; subject: string } | undefined> {
+    if (!/^[0-9a-f]{4,40}$/i.test(hex)) return undefined;
+    try {
+      const id = await git(this.contentDir, ['rev-parse', '--verify', '-q', `${hex}^{commit}`]);
+      await git(this.contentDir, ['merge-base', '--is-ancestor', id, 'main']);
+      const [short = '', subject = ''] = (
+        await git(this.contentDir, ['log', '-1', '--format=%h%x1f%s', id])
+      ).split('\x1f');
+      return { id, short, subject };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Newest-first commits of live; `path` limits them to one file (renames followed) or folder. */
+  async liveHistory(options: { limit: number; path?: string; follow?: boolean }): Promise<
+    {
+      short: string;
+      date: string;
+      author: string;
+      subject: string;
+      files: ChangedFile[];
+    }[]
+  > {
+    const out = await git(this.contentDir, [
+      'log',
+      'main',
+      '-M',
+      '--name-status',
+      '--date=format:%d.%m.%Y %H:%M',
+      '--format=%x1e%h%x1f%ad%x1f%an%x1f%s',
+      `--max-count=${options.limit}`,
+      ...(options.follow ? ['--follow'] : []),
+      ...(options.path ? ['--', options.path] : []),
+    ]);
+    return out
+      .split('\x1e')
+      .filter(Boolean)
+      .map((record) => {
+        const [head = '', ...rest] = record.split('\n');
+        const [short = '', date = '', author = '', subject = ''] = head.split('\x1f');
+        const files = rest.flatMap((line): ChangedFile[] => {
+          const [code, first, second] = line.split('\t');
+          if (!code || !first) return [];
+          return code.startsWith('R') && second
+            ? [{ status: 'R', path: second, oldPath: first }]
+            : [
+                {
+                  status: code.startsWith('A') ? 'A' : code.startsWith('D') ? 'D' : 'M',
+                  path: first,
+                },
+              ];
+        });
+        return { short, date, author, subject, files };
+      });
+  }
+
+  /**
+   * Applies the inverse of a commit to the draft's working tree and index without committing.
+   * Returns false on a conflict; the draft is then back at its head.
+   */
+  async applyRevert(commit: string): Promise<boolean> {
+    try {
+      await git(this.draftDir, ['revert', '--no-commit', commit]);
+      return true;
+    } catch {
+      await this.abortRevert();
+      return false;
+    }
+  }
+
+  /** Drops an applied but uncommitted revert, so the draft is clean at its head again. */
+  async abortRevert(): Promise<void> {
+    try {
+      await git(this.draftDir, ['revert', '--abort']);
+    } catch {
+      // no revert in progress (a clean --no-commit revert leaves no state)
+    }
+    await git(this.draftDir, ['reset', '--hard', '-q', 'HEAD']);
+    await git(this.draftDir, ['clean', '-fdq']);
+  }
 }

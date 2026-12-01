@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { readEntry } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
+import { archiveRedirects } from '../redirects.ts';
 import { saveMerged } from '../save-merged.ts';
 import { collectionSchema } from './read.ts';
 
@@ -35,5 +36,6 @@ export async function archiveContent(
     id,
     fields: { archived: input.archived ?? true },
     nameField: typeof existing.data.title === 'string' ? 'title' : 'name',
+    updateRedirects: archiveRedirects(collection, id, input.archived ?? true),
   });
 }

@@ -1,4 +1,4 @@
-import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
+import { COLLECTION_NAMES, collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath } from '../content-files.ts';
 import { join } from 'node:path';
@@ -61,10 +61,12 @@ export async function discardEntry(
 
   const live = await pathsAt(dir, 'main', [entry, 'media']);
   const draft = await pathsAt(dir, 'HEAD', [entry, 'media']);
-  const otherIds = new Set([
-    ...(await idsAt(dir, 'main', collection)),
-    ...(await idsAt(dir, 'HEAD', collection)),
-  ]);
+  const otherIds = new Set<string>();
+  for (const name of COLLECTION_NAMES) {
+    for (const ref of ['main', 'HEAD']) {
+      for (const other of await idsAt(dir, ref, name)) otherIds.add(other);
+    }
+  }
   otherIds.delete(id);
   const belongsToEntry = (path: string): boolean => {
     if (path === entry) return true;

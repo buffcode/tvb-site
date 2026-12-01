@@ -1,7 +1,20 @@
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { collections, formatIssues, loadContent, type CollectionName } from '@tvb/schema';
-import { entryPath, writeEntry, type RawEntry } from './content-files.ts';
+import {
+  REDIRECTS_FILE,
+  collections,
+  formatIssues,
+  loadContent,
+  type CollectionName,
+  type Redirect,
+} from '@tvb/schema';
+import {
+  entryPath,
+  readRedirects,
+  writeEntry,
+  writeRedirects,
+  type RawEntry,
+} from './content-files.ts';
 import type { ToolContext } from './context.ts';
 import { fail, ok, type ToolResult } from './result.ts';
 
@@ -15,6 +28,8 @@ export interface SaveRequest {
   removeFiles?: string[];
   /** Human-readable name for the commit message, usually the title. */
   label: string;
+  /** Changes `redirects.yaml` in the same commit. */
+  updateRedirects?: (list: Redirect[]) => Redirect[];
 }
 
 export interface ChangeRequest {
@@ -22,6 +37,8 @@ export interface ChangeRequest {
   extraFiles?: { path: string; source: string }[];
   /** Files deleted from the draft in the same commit. */
   removeFiles?: string[];
+  /** Changes `redirects.yaml` in the same commit (the file is only written if the list changed). */
+  updateRedirects?: (list: Redirect[]) => Redirect[];
   /** Commit message. */
   message: string;
   /** Shown to the person when the commit succeeded. */
@@ -45,6 +62,15 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
     for (const write of request.writes) {
       touched.push(entryPath(write.collection, write.id));
       await writeEntry(dir, write.collection, write.id, write.entry);
+    }
+
+    if (request.updateRedirects) {
+      const current = await readRedirects(dir);
+      const next = request.updateRedirects(current);
+      if (JSON.stringify(next) !== JSON.stringify(current)) {
+        touched.push(REDIRECTS_FILE);
+        await writeRedirects(dir, next);
+      }
     }
 
     const result = await loadContent(dir);
@@ -75,6 +101,7 @@ export function saveEntry(ctx: ToolContext, request: SaveRequest): Promise<ToolR
     writes: [{ collection: request.collection, id: request.id, entry: request.entry }],
     extraFiles: request.extraFiles,
     removeFiles: request.removeFiles,
+    updateRedirects: request.updateRedirects,
     message: `${collections[request.collection].label}: ${request.label} (${request.id})`,
     success:
       `Im Entwurf gespeichert (${request.id}). Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
