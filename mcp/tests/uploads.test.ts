@@ -54,10 +54,12 @@ describe('uploads', () => {
     expect(await resolveUpload(pocDir, id, other)).toMatchObject({
       message: 'Unbekannte Upload-ID.',
     });
-    expect(await resolveUpload(pocDir, id, editor, new Date('2026-12-01T10:31:00Z'))).toMatchObject(
-      {
-        message: expect.stringContaining('abgelaufen'),
-      },
-    );
+    const later = new Date('2026-12-01T10:31:00Z');
+    expect(await resolveUpload(pocDir, id, editor, later)).toMatchObject({ ok: true });
+    const pending = await createUpload(pocDir, editor, new Date('2026-12-01T10:00:00Z'));
+    expect(await resolveUpload(pocDir, pending.id, editor, later)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('abgelaufen'),
+    });
   });
 });

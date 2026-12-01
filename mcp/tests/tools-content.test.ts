@@ -1,7 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
+import { git } from '../src/git.ts';
 import { getContent, listContent } from '../src/tools/read.ts';
 import { saveEvent } from '../src/tools/save-event.ts';
 import { saveNews } from '../src/tools/save-news.ts';
@@ -30,6 +31,19 @@ describe('read tools', () => {
     expect((await getContent(ctx, { collection: 'teams', id: '../x' })).isError).toBe(true);
   });
 });
+
+async function receiveUpload(
+  ctx: Parameters<typeof requestUpload>[0],
+  pocDir: string,
+  ext: string,
+) {
+  const id = /u\/([0-9a-f]{32})/.exec(text(await requestUpload(ctx)))?.[1] ?? '';
+  const recordPath = join(pocDir, 'uploads', `${id}.json`);
+  await writeFile(join(pocDir, 'uploads', `${id}.${ext}`), 'bild');
+  const record = JSON.parse(await readFile(recordPath, 'utf8'));
+  await writeFile(recordPath, JSON.stringify({ ...record, file: `${id}.${ext}` }));
+  return id;
+}
 
 describe('save_news', () => {
   it('derives the id from date and title and writes the body', async () => {
@@ -70,6 +84,39 @@ describe('save_news', () => {
       alt: 'Sprungwurf',
     });
     expect(JSON.parse(await readFile(recordPath, 'utf8')).usedAt).toBeTruthy();
+  });
+
+  it('keeps only one media file per post when the photo format changes', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const post = { title: 'Foto', date: '2026-12-01', text: 'Text' };
+    const webp = await receiveUpload(ctx, pocDir, 'webp');
+    await saveNews(ctx, { ...post, image: { uploadId: webp, alt: 'A' } });
+    const png = await receiveUpload(ctx, pocDir, 'png');
+    const result = await saveNews(ctx, {
+      ...post,
+      id: '2026-12-01-foto',
+      image: { uploadId: png, alt: 'A' },
+    });
+    expect(result.isError).toBeUndefined();
+    const media = (await readdir(join(repo.draftDir, 'media'))).filter((name) =>
+      name.startsWith('2026-12-01-foto.'),
+    );
+    expect(media).toEqual(['2026-12-01-foto.png']);
+    const entry = await readEntry(repo.draftDir, 'news', '2026-12-01-foto');
+    expect(entry?.data.image).toMatchObject({ file: 'media/2026-12-01-foto.png' });
+    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('does not overwrite an existing post when a new one gets the same id', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const post = { title: 'Doppelt', date: '2026-12-01', text: 'Original' };
+    await saveNews(ctx, post);
+    const result = await saveNews(ctx, { ...post, text: 'Neu' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Ein Beitrag mit der ID "2026-12-01-doppelt" gibt es schon.');
+    expect((await readEntry(repo.draftDir, 'news', '2026-12-01-doppelt'))?.body).toBe('Original\n');
+    const replaced = await saveNews(ctx, { ...post, id: '2026-12-01-doppelt', text: 'Ersetzt' });
+    expect(replaced.isError).toBeUndefined();
   });
 
   it('requires exactly one image source', async () => {

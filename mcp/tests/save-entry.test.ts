@@ -83,4 +83,23 @@ describe('saveEntry', () => {
     expect(again.content[0]?.text).toContain('Keine Änderung');
     expect(await repo.changes()).toHaveLength(1);
   });
+
+  it('tells the editor to discard when restoring fails too', async () => {
+    const { ctx } = await createTestPoc();
+    const failing = {
+      ...ctx,
+      repo: Object.assign(Object.create(ctx.repo), {
+        commit: () => Promise.reject(new Error('commit kaputt')),
+        restore: () => Promise.reject(new Error('restore kaputt')),
+      }),
+    };
+    const result = await saveEntry(failing, {
+      collection: 'news',
+      id: '2026-12-01-x',
+      entry: { data: news, body: 'Text' },
+      label: news.title,
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('discard_draft');
+  });
 });

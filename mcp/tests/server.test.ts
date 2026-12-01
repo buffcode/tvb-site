@@ -32,6 +32,16 @@ describe('instructions', () => {
   });
 });
 
+async function connect() {
+  const poc = await createTestPoc();
+  const server = await createServer(poc.config);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(clientTransport);
+  return { ...poc, client };
+}
+
 describe('MCP server', () => {
   it('lists the tools and saves a post through the protocol', async () => {
     const { config, repo } = await createTestPoc();
@@ -54,6 +64,36 @@ describe('MCP server', () => {
     });
     expect(result.isError).toBeFalsy();
     expect(await git(repo.draftDir, ['log', '-1', '--format=%an'])).toBe('Erika Muster');
+    await client.close();
+  });
+
+  it('serializes parallel tool calls so none of them corrupts the worktree', async () => {
+    const { client, repo } = await connect();
+    const titles = ['Erster', 'Zweiter', 'Dritter'];
+    const results = await Promise.all(
+      titles.map((title) =>
+        client.callTool({
+          name: 'save_news',
+          arguments: { title, date: '2026-12-01', text: 'Text' },
+        }),
+      ),
+    );
+    for (const result of results) expect(result.isError).toBeFalsy();
+    expect(await repo.changes()).toHaveLength(3);
+    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    await client.close();
+  });
+
+  it('reports invalid tool input in German', async () => {
+    const { client } = await connect();
+    const result = await client.callTool({
+      name: 'save_news',
+      arguments: { title: 'Ohne Text', date: '2026-12-01' },
+    });
+    expect(result.isError).toBe(true);
+    const message = (result.content as { text: string }[])[0]?.text ?? '';
+    expect(message).not.toMatch(/Invalid input|expected|received/);
+    expect(message).toMatch(/Ungültige Eingabe|erwartet/);
     await client.close();
   });
 });

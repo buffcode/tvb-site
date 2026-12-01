@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { collections, formatIssues, loadContent, type CollectionName } from '@tvb/schema';
 import { entryPath, writeEntry, type RawEntry } from './content-files.ts';
@@ -11,6 +11,8 @@ export interface SaveRequest {
   entry: RawEntry;
   /** Files copied into the draft before validation, e.g. an uploaded image. */
   extraFiles?: { path: string; source: string }[];
+  /** Files deleted from the draft in the same commit, e.g. an older photo of the same post. */
+  removeFiles?: string[];
   /** Human-readable name for the commit message, usually the title. */
   label: string;
 }
@@ -24,6 +26,10 @@ export async function saveEntry(ctx: ToolContext, request: SaveRequest): Promise
       touched.push(file.path);
       await mkdir(dirname(join(dir, file.path)), { recursive: true });
       await copyFile(file.source, join(dir, file.path));
+    }
+    for (const path of request.removeFiles ?? []) {
+      touched.push(path);
+      await rm(join(dir, path), { force: true });
     }
     touched.push(entryPath(request.collection, request.id));
     await writeEntry(dir, request.collection, request.id, request.entry);
@@ -42,7 +48,14 @@ export async function saveEntry(ctx: ToolContext, request: SaveRequest): Promise
     );
   } catch (error) {
     process.stderr.write(`saveEntry: ${String(error)}\n`);
-    await ctx.repo.restore(touched).catch(() => undefined);
+    try {
+      await ctx.repo.restore(touched);
+    } catch (restoreError) {
+      process.stderr.write(`saveEntry restore: ${String(restoreError)}\n`);
+      return fail(
+        'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
+      );
+    }
     return fail('Speichern fehlgeschlagen. Es wurde nichts geändert.');
   }
 }

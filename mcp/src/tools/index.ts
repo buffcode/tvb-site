@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolContext } from '../context.ts';
+import { createSerial } from '../serial.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { discardDraft, getPreview, publishDraft } from './draft.ts';
 import { getContent, getContentShape, listContent, listContentShape } from './read.ts';
@@ -8,13 +9,18 @@ import { saveNews, saveNewsShape } from './save-news.ts';
 import { saveTeam, saveTeamShape, type SaveTeamInput } from './save-team.ts';
 import { requestUpload } from './upload.ts';
 
-async function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
-  try {
-    return await run();
-  } catch (error) {
-    process.stderr.write(`tool error: ${String(error)}\n`);
-    return fail('Unerwarteter Fehler. Es wurde nichts geändert.');
-  }
+/** All tool calls share one queue so two calls never touch git or the worktree at once. */
+const serial = createSerial();
+
+function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
+  return serial.run(async () => {
+    try {
+      return await run();
+    } catch (error) {
+      process.stderr.write(`tool error: ${String(error)}\n`);
+      return fail('Unerwarteter Fehler. Es wurde nichts geändert.');
+    }
+  });
 }
 
 export function registerTools(server: McpServer, ctx: ToolContext): void {

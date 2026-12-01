@@ -63,7 +63,7 @@ export async function resolveUpload(
       message: 'Dieses Foto wurde schon verwendet. Bitte request_upload erneut aufrufen.',
     };
   }
-  if (new Date(record.expiresAt) < now) {
+  if (!record.file && new Date(record.expiresAt) < now) {
     return {
       ok: false,
       message: 'Der Upload-Link ist abgelaufen. Bitte request_upload erneut aufrufen.',
