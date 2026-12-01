@@ -9,3 +9,6 @@ trainingSlots:
     end: '11:00'
     venue: schule-beispiel
 order: 90
+photo:
+  file: media/bunte-baelle.webp
+  alt: Bunte Handbälle auf blauem Hallenboden vor dem Tor

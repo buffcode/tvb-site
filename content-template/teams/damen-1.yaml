@@ -17,3 +17,6 @@ trainingSlots:
     venue: sporthalle-beispiel
 nuligaUrl: https://hnr-handball.liga.nu/
 order: 10
+photo:
+  file: media/konzentration-wurf.webp
+  alt: Spielerin hält den Ball vor dem Wurf mit beiden Händen

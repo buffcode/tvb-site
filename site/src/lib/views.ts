@@ -13,6 +13,7 @@ import {
   type TrainingSlot,
   type Venue,
 } from '@tvb/schema';
+import { WEEKDAY_SHORT, formatMonth } from './site.ts';
 
 export function active<T extends { archived: boolean }>(items: readonly T[]): T[] {
   return items.filter((item) => !item.archived);
@@ -208,4 +209,82 @@ export function latestNews(
   return active(store.news)
     .toSorted((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'de'))
     .slice(0, limit);
+}
+
+/** Active events that have not ended by `today` (JJJJ-MM-TT), earliest first. */
+export function upcomingEvents(
+  store: ContentStore,
+  today: string,
+  limit = Number.POSITIVE_INFINITY,
+): Entry<ClubEvent>[] {
+  return active(store.events)
+    .filter((event) => event.end >= today)
+    .toSorted((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, 'de'))
+    .slice(0, limit);
+}
+
+export interface EventMonth {
+  key: string;
+  label: string;
+  events: Entry<ClubEvent>[];
+}
+
+const nextMonth = (key: string): string => {
+  const [year = 0, month = 1] = key.split('-').map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
+};
+
+/** Groups sorted events by start month; months without events between two filled ones stay. */
+export function eventMonths(events: readonly Entry<ClubEvent>[]): EventMonth[] {
+  const first = events[0];
+  const last = events.at(-1);
+  if (!first || !last) return [];
+  const months: EventMonth[] = [];
+  const end = last.start.slice(0, 7);
+  for (let key = first.start.slice(0, 7); key <= end; key = nextMonth(key)) {
+    months.push({
+      key,
+      label: formatMonth(key),
+      events: events.filter((event) => event.start.startsWith(key)),
+    });
+  }
+  return months;
+}
+
+/** Start time of an event: the earliest schedule entry on its first day. */
+export function eventTime(event: ClubEvent): string | undefined {
+  return event.schedule
+    .filter((item) => item.date === event.start)
+    .map((item) => item.time)
+    .toSorted()[0];
+}
+
+/** Plain-text teaser from a Markdown body, cut at a word boundary. */
+export function newsExcerpt(body: string, max = 160): string {
+  const text = body
+    .split('\n')
+    .filter((line) => !/^#{1,6}\s/.test(line))
+    .join(' ')
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replaceAll(/[*_]+/g, '')
+    .replaceAll(/^\s*(?:[-+]|\d+\.)\s+/gm, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '')}…`;
+}
+
+/** "Di, Do": distinct training weekdays in week order. */
+export function trainingDays(slots: readonly TrainingSlot[]): string {
+  return WEEKDAYS.filter((day) => slots.some((slot) => slot.weekday === day))
+    .map((day) => WEEKDAY_SHORT[day])
+    .join(', ');
+}
+
+/** "Jahrgänge 2013 und 2014" for youth teams, "Erwachsene" for seniors. */
+export function ageLabel(team: Team): string {
+  const years = birthYears(team.season, team.ageClass);
+  return years ? `Jahrgänge ${years[0]} und ${years[1]}` : 'Erwachsene';
 }

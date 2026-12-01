@@ -1,0 +1,162 @@
+import { emptyStore, eventSchema, teamSchema, type ContentStore } from '@tvb/schema';
+import { describe, expect, it } from 'vitest';
+import { addHeadingAnchors } from '../src/lib/headings.ts';
+import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from '../src/lib/images.ts';
+import { formatDateRange, formatWeekdayDate } from '../src/lib/site.ts';
+import {
+  ageLabel,
+  eventMonths,
+  eventTime,
+  newsExcerpt,
+  trainingDays,
+  upcomingEvents,
+} from '../src/lib/views.ts';
+
+const event = (id: string, start: string, end = start, extra: Record<string, unknown> = {}) => ({
+  ...eventSchema.parse({ title: id, start, end, venue: 'halle', ...extra }),
+  id,
+});
+const team = (data: Record<string, unknown>) => ({
+  ...teamSchema.parse({
+    name: 'T',
+    gender: 'mixed',
+    season: '2025/26',
+    matchMode: 'none',
+    ...data,
+  }),
+  id: 't',
+});
+const store = (partial: Partial<ContentStore>): ContentStore => ({ ...emptyStore(), ...partial });
+
+describe('date formatting', () => {
+  it('prefixes the short weekday', () => {
+    expect(formatWeekdayDate('2026-12-05')).toBe('Sa, 05.12.2026');
+  });
+
+  it('shortens ranges within one month and keeps single days', () => {
+    expect(formatDateRange('2027-06-12', '2027-06-13')).toBe('12.–13.06.2027');
+    expect(formatDateRange('2026-12-05', '2026-12-05')).toBe('Sa, 05.12.2026');
+    expect(formatDateRange('2026-12-30', '2027-01-02')).toBe('30.12.2026–02.01.2027');
+  });
+});
+
+describe('upcomingEvents', () => {
+  const s = store({
+    events: [
+      event('vergangen', '2026-11-01'),
+      event('laeuft', '2026-11-30', '2026-12-02'),
+      event('spaeter', '2027-01-09'),
+      event('bald', '2026-12-05'),
+      event('archiv', '2026-12-06', '2026-12-06', { archived: true }),
+    ],
+  });
+
+  it('keeps active events that have not ended, sorted by start', () => {
+    expect(upcomingEvents(s, '2026-12-01').map((e) => e.id)).toEqual(['laeuft', 'bald', 'spaeter']);
+  });
+
+  it('limits the result', () => {
+    expect(upcomingEvents(s, '2026-12-01', 1).map((e) => e.id)).toEqual(['laeuft']);
+  });
+});
+
+describe('eventMonths', () => {
+  it('groups by start month and keeps empty months between filled ones', () => {
+    const months = eventMonths([
+      event('a', '2026-12-05'),
+      event('b', '2026-12-19'),
+      event('c', '2027-02-06'),
+    ]);
+    expect(months.map((m) => [m.key, m.label, m.events.map((e) => e.id)])).toEqual([
+      ['2026-12', 'Dezember 2026', ['a', 'b']],
+      ['2027-01', 'Januar 2027', []],
+      ['2027-02', 'Februar 2027', ['c']],
+    ]);
+  });
+
+  it('returns no months without events', () => {
+    expect(eventMonths([])).toEqual([]);
+  });
+});
+
+describe('eventTime', () => {
+  it('takes the first schedule entry on the start day', () => {
+    const e = event('t', '2027-06-12', '2027-06-13', {
+      schedule: [
+        { date: '2027-06-13', time: '08:00', label: 'Tag 2' },
+        { date: '2027-06-12', time: '10:00', label: 'Später' },
+        { date: '2027-06-12', time: '09:00', label: 'Anpfiff' },
+      ],
+    });
+    expect(eventTime(e)).toBe('09:00');
+  });
+
+  it('is undefined without a schedule on the start day', () => {
+    expect(eventTime(event('t', '2027-06-12'))).toBeUndefined();
+  });
+});
+
+describe('newsExcerpt', () => {
+  it('strips Markdown and keeps short text whole', () => {
+    expect(newsExcerpt('Die **1. Damen** starten. Mehr auf [nuLiga](https://x.example/).')).toBe(
+      'Die 1. Damen starten. Mehr auf nuLiga.',
+    );
+  });
+
+  it('drops headings and shortens long text at a word boundary', () => {
+    const text = `## Titel\n\n${'Wort '.repeat(60)}`;
+    const excerpt = newsExcerpt(text, 40);
+    expect(excerpt.startsWith('Wort Wort')).toBe(true);
+    expect(excerpt.endsWith('…')).toBe(true);
+    expect(excerpt.length).toBeLessThanOrEqual(41);
+    expect(excerpt).not.toContain('Titel');
+  });
+});
+
+const slot = (weekday: string) => ({ weekday, start: '18:00', end: '19:00', venue: 'h' });
+
+describe('trainingDays', () => {
+  it('lists distinct short weekdays in week order', () => {
+    expect(trainingDays([slot('thu'), slot('tue'), slot('thu')] as never)).toBe('Di, Do');
+    expect(trainingDays([])).toBe('');
+  });
+});
+
+describe('ageLabel', () => {
+  it('uses birth years for youth and a label for seniors', () => {
+    expect(ageLabel(team({ ageClass: 'D' }))).toBe('Jahrgänge 2013 und 2014');
+    expect(ageLabel(team({ ageClass: 'senior' }))).toBe('Erwachsene');
+  });
+});
+
+describe('addHeadingAnchors', () => {
+  it('adds unique ids to h2 headings and returns the outline', () => {
+    const { html, outline } = addHeadingAnchors(
+      '<h2>Aufgaben &amp; Ämter</h2>\n<p>x</p>\n<h3>Unter</h3>\n<h2>Aufgaben &amp; Ämter</h2>',
+    );
+    expect(outline).toEqual([
+      { id: 'aufgaben-aemter', text: 'Aufgaben & Ämter' },
+      { id: 'aufgaben-aemter-2', text: 'Aufgaben & Ämter' },
+    ]);
+    expect(html).toContain('<h2 id="aufgaben-aemter">Aufgaben &amp; Ämter</h2>');
+    expect(html).toContain('<h2 id="aufgaben-aemter-2">');
+    expect(html).toContain('<h3>Unter</h3>');
+  });
+
+  it('strips inline markup from the outline text', () => {
+    expect(addHeadingAnchors('<h2>Der <strong>Verein</strong></h2>').outline).toEqual([
+      { id: 'der-verein', text: 'Der Verein' },
+    ]);
+  });
+});
+
+describe('images', () => {
+  it('maps a media file to width variants as WebP', () => {
+    expect(IMAGE_WIDTHS).toEqual([800, 1200]);
+    expect(imageVariant('media/sprungwurf.jpg', 800)).toBe('/media/w800/sprungwurf.webp');
+    expect(imageSrc('media/sprungwurf.webp')).toBe('/media/w800/sprungwurf.webp');
+    expect(imageSrcset('media/sprungwurf.webp')).toBe(
+      '/media/w800/sprungwurf.webp 800w, /media/w1200/sprungwurf.webp 1200w',
+    );
+  });
+});

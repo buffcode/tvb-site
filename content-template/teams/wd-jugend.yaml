@@ -12,3 +12,6 @@ trainingSlots:
     end: '19:00'
     venue: sporthalle-beispiel
 order: 40
+photo:
+  file: media/sprungwurf.webp
+  alt: Handballer beim Sprungwurf in der Halle, von hinten

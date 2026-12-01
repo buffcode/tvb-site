@@ -1,8 +1,13 @@
 import { copyFile, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AstroIntegration } from 'astro';
+import sharp from 'sharp';
+import { IMAGE_WIDTHS, type ImageWidth } from '../lib/images.ts';
 
 const MEDIA_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(jpg|jpeg|png|webp|pdf)$/;
+const IMAGE_NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.(?:jpg|jpeg|png|webp)$/;
+const VARIANT_PATH = /^w(\d+)\/([a-z0-9]+(?:-[a-z0-9]+)*)\.webp$/;
 const MIME: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -11,7 +16,30 @@ const MIME: Record<string, string> = {
   pdf: 'application/pdf',
 };
 
-/** Serves content media under /media/ in dev and copies it into the build output. */
+/**
+ * Scales an image to `width` (never up) and encodes it as WebP. sharp drops EXIF, GPS and other
+ * metadata unless asked to keep it, so published variants carry none.
+ */
+function renderVariant(source: string | Buffer, width: ImageWidth) {
+  return sharp(source).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78 });
+}
+
+async function findSource(mediaDir: string, base: string): Promise<string | undefined> {
+  for (const ext of ['webp', 'jpg', 'jpeg', 'png']) {
+    const path = join(mediaDir, `${base}.${ext}`);
+    try {
+      if ((await lstat(path)).isFile()) return path;
+    } catch {
+      // try the next extension
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Serves content media under /media/ in dev and copies it into the build output. Every image
+ * also gets WebP variants under /media/w<width>/<name>.webp for srcset.
+ */
 export function contentMedia(mediaDir: string): AstroIntegration {
   return {
     name: 'tvb-content-media',
@@ -25,6 +53,22 @@ export function contentMedia(mediaDir: string): AstroIntegration {
             name = decodeURIComponent(url.slice('/media/'.length).split('?')[0] ?? '');
           } catch {
             return next();
+          }
+          const variant = VARIANT_PATH.exec(name);
+          if (variant?.[1] && variant[2]) {
+            const width = Number(variant[1]) as ImageWidth;
+            if (!IMAGE_WIDTHS.includes(width)) return next();
+            findSource(mediaDir, variant[2])
+              .then((source) => (source ? renderVariant(source, width).toBuffer() : undefined))
+              .then(
+                (data) => {
+                  if (!data) return next();
+                  res.setHeader('Content-Type', 'image/webp');
+                  res.end(data);
+                },
+                () => next(),
+              );
+            return;
           }
           const match = MEDIA_NAME.exec(name);
           if (!match?.[1]) return next();
@@ -48,11 +92,21 @@ export function contentMedia(mediaDir: string): AstroIntegration {
         }
         const target = new URL('media/', dir);
         await mkdir(target, { recursive: true });
+        for (const width of IMAGE_WIDTHS)
+          await mkdir(new URL(`w${width}/`, target), { recursive: true });
         for (const name of names.toSorted()) {
           if (!MEDIA_NAME.test(name)) continue;
           const source = join(mediaDir, name);
           if (!(await lstat(source)).isFile()) continue; // lstat: symlinks are not regular files
           await copyFile(source, new URL(name, target));
+          const image = IMAGE_NAME.exec(name);
+          if (!image?.[1]) continue;
+          const data = await readFile(source);
+          for (const width of IMAGE_WIDTHS) {
+            await renderVariant(data, width).toFile(
+              fileURLToPath(new URL(`w${width}/${image[1]}.webp`, target)),
+            );
+          }
         }
       },
     },

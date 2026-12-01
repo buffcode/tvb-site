@@ -1,0 +1,80 @@
+---
+import type { Picture } from '../lib/picture.ts';
+
+type Meta = string | { date: string; label: string };
+
+interface Props {
+  type: 'event' | 'post' | 'team';
+  layout: 'row' | 'tile' | 'feature';
+  title: string;
+  titleLevel?: 1 | 2 | 3;
+  titleId?: string;
+  meta?: Meta[];
+  text?: string | undefined;
+  picture?: Picture | undefined;
+  /** sizes attribute for the image; defaults depend on the layout. */
+  sizes?: string;
+  /** Load the image right away (hero area) instead of lazily. */
+  eager?: boolean;
+  action?: { href: string; label: string } | undefined;
+  class?: string;
+}
+
+const {
+  type,
+  layout,
+  title,
+  titleLevel = 3,
+  titleId,
+  meta = [],
+  text,
+  picture,
+  sizes,
+  eager = false,
+  action,
+  class: className,
+} = Astro.props;
+const Title = `h${titleLevel}` as const;
+const defaultSizes = {
+  row: '(min-width: 1024px) 120px, 25vw',
+  tile: '(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw',
+  feature: '(min-width: 1024px) 560px, 100vw',
+};
+---
+
+<article class:list={['dp-content-item', `dp-content-item--${type}`, `dp-content-item--${layout}`, className]}>
+  {
+    picture && (
+      <div class="dp-content-item__media">
+        <img
+          src={picture.src}
+          srcset={picture.srcset}
+          sizes={sizes ?? defaultSizes[layout]}
+          alt={picture.alt}
+          loading={eager ? 'eager' : 'lazy'}
+          fetchpriority={eager ? 'high' : undefined}
+          decoding="async"
+        />
+      </div>
+    )
+  }
+  {
+    meta.length > 0 && (
+      <p class="dp-content-item__meta">
+        {meta.map((item) =>
+          typeof item === 'string' ? <span>{item}</span> : <time datetime={item.date}>{item.label}</time>,
+        )}
+      </p>
+    )
+  }
+  <Title class="dp-content-item__title" id={titleId}>{title}</Title>
+  {text && <p class="dp-content-item__text">{text}</p>}
+  {
+    action && (
+      <a class="dp-content-item__action" href={action.href}>
+        {action.label}
+        <span class="dp-visually-hidden">: {title}</span>
+      </a>
+    )
+  }
+</article>

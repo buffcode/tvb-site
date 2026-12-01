@@ -1,22 +1,51 @@
 ---
+import '../styles/tokens.css';
+import '../styles/fonts.css';
+import '../styles/components.css';
+import '../styles/base.css';
+import { getStore } from '../lib/content.ts';
 import { SITE_NAME } from '../lib/site.ts';
+import { active } from '../lib/views.ts';
+
+export interface Crumb {
+  label: string;
+  href?: string;
+}
 
 interface Props {
   title: string;
   description?: string;
+  /** Breadcrumbs after "Start"; the last entry is the current page. None on the home page. */
+  crumbs?: Crumb[];
 }
 
-const { title, description } = Astro.props;
+const { title, description, crumbs } = Astro.props;
 const current = Astro.url.pathname;
+const isHome = current === '/';
+
+const clubPages = active((await getStore()).pages)
+  .filter((page) => page.section === 'club')
+  .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'))
+  .map((page) => ({ href: `/${page.id}/`, label: page.title }));
+const clubMenu = [
+  { href: '/verein/vorstand/', label: 'Vorstand' },
+  { href: '/verein/beitraege/', label: 'Beiträge' },
+  ...clubPages,
+  { href: '/hallen/', label: 'Hallen' },
+  { href: '/downloads/', label: 'Downloads' },
+  { href: '/sponsoren/', label: 'Sponsoren' },
+  { href: '/praevention/', label: 'Prävention' },
+];
 const nav = [
-  { href: '/aktuelles/', label: 'Aktuelles' },
-  { href: '/mannschaften/', label: 'Mannschaften' },
   { href: '/abteilungen/', label: 'Abteilungen' },
-  { href: '/trainingszeiten/', label: 'Trainingszeiten' },
-  { href: '/jugendturnier/', label: 'Jugendturnier' },
-  { href: '/verein/vorstand/', label: 'Verein' },
+  { href: '/mannschaften/', label: 'Mannschaften' },
+  { href: '/trainingszeiten/', label: 'Training' },
+  { href: '/termine/', label: 'Termine' },
+  { href: '/aktuelles/', label: 'Aktuelles' },
   { href: '/kontakt/', label: 'Kontakt' },
 ];
+const inClub = clubMenu.some((item) => current.startsWith(item.href)) || current.startsWith('/verein/');
+const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
 ---
 
 <!doctype html>
@@ -24,49 +53,144 @@ const nav = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title === SITE_NAME ? title : `${title} – ${SITE_NAME}`}</title>
+    <title>{pageTitle}</title>
     {description && <meta name="description" content={description} />}
+    <link rel="icon" href="/img/logo-tv-biefang.png" type="image/png" />
+    <link rel="preload" href="/fonts/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/atkinson-hyperlegible-400.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
-  <body>
-    <a class="skip-link" href="#main">Zum Inhalt springen</a>
-    <header>
-      <a class="brand" href="/">{SITE_NAME}</a>
-      <nav aria-label="Hauptnavigation">
-        <ul>
-          {
-            nav.map((item) => (
+  <body id="top">
+    <a class="skip" href="#main">Zum Inhalt springen</a>
+    <div class="bar">
+      <div class="wrap">
+        <header class="top">
+          <a class="home" href="/" aria-current={isHome ? 'page' : undefined}>
+            <img src="/img/logo-tv-biefang.png" alt="" width="64" height="64" />
+            <span class="brand">TV Biefang 1912<small>Handball · Jugend · Verein</small></span>
+            <span class="dp-visually-hidden">, Startseite</span>
+          </a>
+          <button
+            class="dp-button dp-button--secondary menu-btn"
+            id="menu-button"
+            type="button"
+            aria-expanded="false"
+            aria-controls="main-nav"
+          >
+            <svg viewBox="0 0 24 18" aria-hidden="true">
+              <line x1="6" y1="3" x2="22" y2="3"></line>
+              <line x1="2" y1="9" x2="22" y2="9"></line>
+              <line x1="11" y1="15" x2="22" y2="15"></line>
+            </svg>
+            Menü
+          </button>
+          <nav class="dp-nav main-nav" id="main-nav" aria-label="Hauptnavigation">
+            <div class="pnl-head">
+              <a class="home" href="/"><img src="/img/logo-tv-biefang.png" alt="Startseite" width="64" height="64" /></a>
+              <button class="dp-button dp-button--secondary pnl-close" type="button">
+                <svg viewBox="0 0 18 18" aria-hidden="true">
+                  <line x1="3" y1="3" x2="15" y2="15"></line>
+                  <line x1="15" y1="3" x2="3" y2="15"></line>
+                </svg>
+                Menü schließen
+              </button>
+            </div>
+            <ul class="nl">
               <li>
-                <a href={item.href} aria-current={current.startsWith(item.href) ? 'page' : undefined}>
-                  {item.label}
-                </a>
+                <button
+                  class="dp-nav__item sub-toggle"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="sub-club"
+                  aria-current={inClub ? 'true' : undefined}
+                >
+                  Verein
+                  <svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4"></path></svg>
+                </button>
+                <ul class="sub" id="sub-club">
+                  {
+                    clubMenu.map((item) => (
+                      <li>
+                        <a href={item.href} aria-current={current.startsWith(item.href) ? 'page' : undefined}>
+                          {item.label}
+                        </a>
+                      </li>
+                    ))
+                  }
+                </ul>
               </li>
-            ))
-          }
-        </ul>
-      </nav>
-    </header>
-    <main id="main">
+              {
+                nav.map((item) => (
+                  <li>
+                    <a
+                      class="dp-nav__item"
+                      href={item.href}
+                      aria-current={current.startsWith(item.href) ? 'page' : undefined}
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                ))
+              }
+            </ul>
+            <a class="dp-button dp-button--primary menu-cta" href="/trainingszeiten/">Probetraining</a>
+          </nav>
+        </header>
+      </div>
+    </div>
+
+    <main id="main" tabindex="-1">
+      {
+        crumbs && crumbs.length > 0 && (
+          <div class="wrap crumbs">
+            <nav class="dp-breadcrumb" aria-label="Brotkrumen">
+              <ol>
+                <li>
+                  <a href="/">Start</a>
+                </li>
+                {crumbs.map((crumb, index) =>
+                  index === crumbs.length - 1 || !crumb.href ? (
+                    <li>
+                      <span aria-current={index === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+                    </li>
+                  ) : (
+                    <li>
+                      <a href={crumb.href}>{crumb.label}</a>
+                    </li>
+                  ),
+                )}
+              </ol>
+            </nav>
+          </div>
+        )
+      }
       <slot />
     </main>
-    <footer>
-      <nav aria-label="Rechtliches und Hilfe">
-        <ul>
-          <li><a href="/praevention/">Prävention und Ansprechpersonen</a></li>
-          <li><a href="/kontakt/">Kontakt</a></li>
-          <li><a href="/impressum/">Impressum</a></li>
-          <li><a href="/datenschutz/">Datenschutz</a></li>
-        </ul>
-      </nav>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p class="name">{SITE_NAME}</p>
+        <p class="tagline">Handball und mehr in Oberhausen-Biefang.</p>
+        <nav aria-label="Rechtliches und Hilfe">
+          <ul>
+            <li><a href="/praevention/">Prävention und Ansprechpersonen</a></li>
+            <li><a href="/kontakt/">Kontakt</a></li>
+            <li><a href="/impressum/">Impressum</a></li>
+            <li><a href="/datenschutz/">Datenschutz</a></li>
+          </ul>
+        </nav>
+      </div>
     </footer>
-    <style is:global>
-      body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0 auto; max-width: 60rem; padding: 0 1rem; color: #1a1a1a; background: #fff; }
-      a { color: #0b4f9c; }
-      .skip-link { position: absolute; left: -999px; }
-      .skip-link:focus { left: 1rem; top: 1rem; background: #fff; padding: 0.5rem; }
-      nav ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1rem; }
-      table { border-collapse: collapse; }
-      th, td { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #ddd; }
-      img { max-width: 100%; height: auto; }
-    </style>
+
+    <a class="to-top is-away" href="#top" aria-label="Zurück nach oben">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg>
+    </a>
+
+    <script>
+      import { initBackToTop, initMenu } from '../scripts/navigation.ts';
+
+      initMenu();
+      initBackToTop();
+    </script>
   </body>
 </html>

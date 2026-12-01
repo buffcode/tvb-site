@@ -1,0 +1,82 @@
+/*
+ * Design tokens "Nachbarschaft · Sprint" (Komponenten B, k2@3).
+ * Light and dark values sit side by side in light-dark(); the active scheme comes from
+ * prefers-color-scheme and can be forced with <html data-theme="light|dark">.
+ * Club colours: white, black and green #49ab22. Green is a surface with black text, never body
+ * text on white; links use the darker --dp-color-primary.
+ */
+@layer dp-tokens, dp-components, page;
+
+@layer dp-tokens {
+  :root {
+    color-scheme: light dark;
+
+    --dp-color-bg: light-dark(#f3f9f0, #0f120f);
+    --dp-color-surface: light-dark(#ffffff, #171b17);
+    --dp-color-text: light-dark(#111111, #f2f5f1);
+    --dp-color-muted: light-dark(#3b473a, #a9b3a8);
+    --dp-color-primary: light-dark(#1e5c0c, #6ccb44);
+    --dp-color-on-primary: light-dark(#ffffff, #111111);
+    --dp-color-accent: #49ab22;
+    --dp-color-border: light-dark(#d3e4cb, #2c332c);
+    --dp-color-border-strong: light-dark(#5b6a58, #7d8c7a);
+    --dp-color-focus: light-dark(#1e5c0c, #6ccb44);
+    --dp-color-overlay: light-dark(rgb(17 17 17 / 0.55), rgb(0 0 0 / 0.65));
+    --dp-color-zebra: light-dark(#e8f5e1, #1e231e);
+    --dp-color-disabled: light-dark(#e3ebdf, #2c332c);
+    --dp-color-on-disabled: light-dark(#55614f, #a9b3a8);
+    --dp-color-info: light-dark(#1b5e9b, #7fb6ec);
+    --dp-color-info-subtle: light-dark(#e3eef8, #15283a);
+    --dp-color-success: light-dark(#1e5c0c, #6ccb44);
+    --dp-color-success-subtle: light-dark(#e8f5e1, #172a12);
+    --dp-color-warning: light-dark(#7a4f00, #e8b84a);
+    --dp-color-warning-subtle: light-dark(#fff1d6, #33280f);
+    --dp-color-danger: light-dark(#a8201a, #ff8a80);
+    --dp-color-danger-subtle: light-dark(#fbe5e3, #3a1816);
+
+    /* Text on the club green and fixed white stay the same in both schemes. */
+    --on-gruen: #111111;
+    --on-danger: light-dark(#ffffff, #111111);
+    --weiss-fix: #ffffff;
+    --tint: light-dark(#e8f5e1, #1e231e);
+    --art-bg: light-dark(#e8f5e1, #1e231e);
+    --ring: light-dark(#111111, #f2f5f1);
+    --ring-shade: light-dark(#c5d0c1, #0f120f);
+
+    --dp-font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    --dp-font-heading: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --dp-font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+    --dp-text-xs: 0.8125rem;
+    --dp-text-sm: 0.9375rem;
+    --dp-text-md: 1.0625rem;
+    --dp-text-lg: 1.25rem;
+    --dp-text-xl: clamp(1.9rem, 8vw, 2.25rem);
+    --dp-text-2xl: clamp(2.5rem, 6.2vw, 4.4rem);
+
+    --dp-space-1: 0.25rem;
+    --dp-space-2: 0.5rem;
+    --dp-space-3: 0.75rem;
+    --dp-space-4: 1rem;
+    --dp-space-5: 1.5rem;
+    --dp-space-6: 2rem;
+    --dp-space-7: 3rem;
+    --dp-space-8: 4.5rem;
+
+    --dp-radius-sm: 6px;
+    --dp-radius-md: 10px;
+    --dp-radius-lg: 14px;
+    --radius-pill: 999px;
+
+    --dp-shadow-sm: 0 2px 10px rgb(17 17 17 / 0.1);
+    --dp-shadow-md: 0 12px 32px rgb(17 17 17 / 0.18);
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
+}
