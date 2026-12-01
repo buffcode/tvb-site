@@ -1,0 +1,72 @@
+# Demo: Webseite über Claude bearbeiten (lokaler Proof of Concept)
+
+Zeigt den geplanten Ablauf auf einem Rechner: Claude ändert Inhalte über den MCP-Server,
+die Vorschau zeigt den Entwurf, `publish_draft` bringt ihn auf die lokale Live-Seite.
+Spec: `docs/superpowers/specs/2026-12-01-mcp-poc-design.md`.
+
+## Einrichten
+
+```bash
+npm install
+npm run poc:init            # legt .poc/content aus content-template an (neu: -- --reset)
+npm run poc                 # baut und zeigt Live, Vorschau und Upload-Seite
+```
+
+| Adresse | Inhalt |
+|---|---|
+| http://127.0.0.1:4410/ | Live (Branch `main`) |
+| http://127.0.0.1:4411/ | Vorschau (Entwurf `draft/<name>`) |
+| http://127.0.0.1:4412/u/<id> | Upload-Seite (Link kommt von Claude) |
+
+`npm run poc` muss während der Demo laufen. Die Seiten sind nur auf diesem Rechner erreichbar.
+
+## Claude Code
+
+```bash
+claude mcp add tvb-website --env TVB_EDITOR='Erika Muster <erika@example.org>' -- node "$PWD/mcp/src/main.ts"
+```
+
+## Claude Desktop
+
+In `claude_desktop_config.json` (Einstellungen → Entwickler → Konfiguration bearbeiten):
+
+```json
+{
+  "mcpServers": {
+    "tvb-website": {
+      "command": "node",
+      "args": ["/ABSOLUTER/PFAD/tv-biefang-website/mcp/src/main.ts"],
+      "env": { "TVB_EDITOR": "Erika Muster <erika@example.org>" }
+    }
+  }
+}
+```
+
+Claude Desktop unter Windows mit dem Repo in WSL: Node 26 muss in der Login-Shell auf dem `PATH` liegen.
+
+```json
+{
+  "mcpServers": {
+    "tvb-website": {
+      "command": "wsl.exe",
+      "args": ["bash", "-lc", "TVB_EDITOR='Erika Muster <erika@example.org>' exec node /home/<user>/workspace/tv-biefang-website/mcp/src/main.ts"]
+    }
+  }
+}
+```
+
+Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-website`.
+
+## Demo-Ablauf
+
+1. „Schreib einen kurzen Bericht: Die 1. Damen haben gestern 28:24 gegen Beispielstadt gewonnen.“
+   → `save_news`; Vorschau 4411 zeigt den Beitrag auf der Startseite und unter Aktuelles.
+2. „Leg für den 19. Dezember die Weihnachtsfeier in der Sporthalle an.“ → `save_event`; Vorschau `/termine/`.
+3. „Die 1. Damen trainieren dienstags ab sofort von 19 bis 20:30 Uhr.“ → `save_team`; Vorschau `/trainingszeiten/`.
+4. „Ich möchte ein Foto zum Bericht hochladen.“ → `request_upload`, Link öffnen, Foto wählen,
+   Claude ergänzt den Beitrag mit `save_news`.
+5. „Zeig mir die offenen Änderungen.“ → `get_preview`.
+6. „Veröffentliche das.“ → `publish_draft`; Live 4410 zeigt die Änderungen nach dem Build.
+7. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
+
+Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder starten.
