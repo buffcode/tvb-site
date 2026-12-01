@@ -1,0 +1,143 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { readEntry } from '../src/content-files.ts';
+import { getContent, listContent } from '../src/tools/read.ts';
+import { saveEvent } from '../src/tools/save-event.ts';
+import { saveNews } from '../src/tools/save-news.ts';
+import { saveTeam } from '../src/tools/save-team.ts';
+import { requestUpload } from '../src/tools/upload.ts';
+import { createTestPoc } from './helpers.ts';
+
+const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+
+describe('read tools', () => {
+  it('lists ids with titles or names, from the draft once it exists', async () => {
+    const { ctx } = await createTestPoc();
+    expect(text(await listContent(ctx, { collection: 'teams' }))).toContain('- damen-1: 1. Damen');
+    await saveNews(ctx, { title: 'Neu im Entwurf', date: '2026-12-01', text: 'Text' });
+    expect(text(await listContent(ctx, { collection: 'news' }))).toContain(
+      '2026-12-01-neu-im-entwurf',
+    );
+  });
+
+  it('returns the raw file and refuses unknown or unsafe ids', async () => {
+    const { ctx } = await createTestPoc();
+    expect(text(await getContent(ctx, { collection: 'teams', id: 'damen-1' }))).toContain(
+      'name: 1. Damen',
+    );
+    expect((await getContent(ctx, { collection: 'teams', id: 'nope' })).isError).toBe(true);
+    expect((await getContent(ctx, { collection: 'teams', id: '../x' })).isError).toBe(true);
+  });
+});
+
+describe('save_news', () => {
+  it('derives the id from date and title and writes the body', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const result = await saveNews(ctx, {
+      title: 'Sieg für die Damen',
+      date: '2026-12-01',
+      text: 'Toll!',
+      teams: ['damen-1'],
+    });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'news', '2026-12-01-sieg-fuer-die-damen');
+    expect(entry).toEqual({
+      data: { title: 'Sieg für die Damen', date: '2026-12-01', teams: ['damen-1'] },
+      body: 'Toll!\n',
+    });
+  });
+
+  it('adds an uploaded photo as media/<id>.<ext> and marks the upload used', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const id = /u\/([0-9a-f]{32})/.exec(text(await requestUpload(ctx)))?.[1] ?? '';
+    const recordPath = join(pocDir, 'uploads', `${id}.json`);
+    const webp = await readFile(join(repo.contentDir, 'media/sprungwurf.webp'));
+    await writeFile(join(pocDir, 'uploads', `${id}.webp`), webp);
+    const record = JSON.parse(await readFile(recordPath, 'utf8'));
+    await writeFile(recordPath, JSON.stringify({ ...record, file: `${id}.webp` }));
+
+    const result = await saveNews(ctx, {
+      title: 'Mit Foto',
+      date: '2026-12-01',
+      text: 'Text',
+      image: { uploadId: id, alt: 'Sprungwurf' },
+    });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'news', '2026-12-01-mit-foto');
+    expect(entry?.data.image).toEqual({
+      file: 'media/2026-12-01-mit-foto.webp',
+      alt: 'Sprungwurf',
+    });
+    expect(JSON.parse(await readFile(recordPath, 'utf8')).usedAt).toBeTruthy();
+  });
+
+  it('requires exactly one image source', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await saveNews(ctx, {
+      title: 'X',
+      date: '2026-12-01',
+      text: 'T',
+      image: { alt: 'a' },
+    });
+    expect(text(result)).toContain('genau eines');
+  });
+});
+
+describe('save_event', () => {
+  it('creates an event with an id from the title', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const result = await saveEvent(ctx, {
+      title: 'Weihnachtsfeier',
+      start: '2026-12-19',
+      end: '2026-12-19',
+      venue: 'sporthalle-beispiel',
+    });
+    expect(result.isError).toBeUndefined();
+    expect(await readEntry(repo.draftDir, 'events', 'weihnachtsfeier')).toBeDefined();
+  });
+
+  it('merges given fields into an existing event and keeps the rest', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveEvent(ctx, { id: 'jugendturnier-2026', start: '2026-07-18', end: '2026-07-19' });
+    const entry = await readEntry(repo.draftDir, 'events', 'jugendturnier-2026');
+    expect(entry?.data).toMatchObject({
+      title: 'Jugendturnier 2026',
+      start: '2026-07-18',
+      end: '2026-07-19',
+      venue: 'sporthalle-beispiel',
+    });
+  });
+
+  it('returns validation issues for an unknown venue', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await saveEvent(ctx, {
+      title: 'Fest',
+      start: '2026-12-19',
+      end: '2026-12-19',
+      venue: 'gibt-es-nicht',
+    });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe('save_team', () => {
+  it('replaces the training slots of an existing team', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const trainingSlots = [
+      { weekday: 'wed' as const, start: '18:00', end: '19:30', venue: 'sporthalle-beispiel' },
+    ];
+    const result = await saveTeam(ctx, { id: 'damen-1', trainingSlots });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'teams', 'damen-1');
+    expect(entry?.data.trainingSlots).toEqual(trainingSlots);
+    expect(entry?.data.name).toBe('1. Damen');
+  });
+
+  it('refuses an unknown team and names the existing ones', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await saveTeam(ctx, { id: 'herren-9', name: 'Herren 9' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('damen-1');
+  });
+});
