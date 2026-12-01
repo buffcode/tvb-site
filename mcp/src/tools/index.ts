@@ -204,8 +204,9 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     'request_upload',
     {
-      title: 'Foto-Upload anfordern',
-      description: 'Erzeugt einen Link zur Upload-Seite für ein Foto. Gilt 30 Minuten.',
+      title: 'Datei-Upload anfordern',
+      description:
+        'Erzeugt einen Link zur Upload-Seite für ein Foto (bis 2 MB) oder ein PDF (bis 5 MB). Gilt 30 Minuten.',
       annotations: write,
     },
     () => guarded(() => requestUpload(ctx)),

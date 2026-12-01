@@ -60,7 +60,7 @@ export async function resolveUpload(
   if (record.usedAt) {
     return {
       ok: false,
-      message: 'Dieses Foto wurde schon verwendet. Bitte request_upload erneut aufrufen.',
+      message: 'Diese Datei wurde schon verwendet. Bitte request_upload erneut aufrufen.',
     };
   }
   if (!record.file && new Date(record.expiresAt) < now) {
@@ -73,7 +73,7 @@ export async function resolveUpload(
   if (!record.file || !match?.[1]) {
     return {
       ok: false,
-      message: 'Das Foto ist noch nicht hochgeladen. Bitte zuerst die Upload-Seite nutzen.',
+      message: 'Die Datei ist noch nicht hochgeladen. Bitte zuerst die Upload-Seite nutzen.',
     };
   }
   return { ok: true, path: join(pocDir, 'uploads', record.file), ext: match[1] };

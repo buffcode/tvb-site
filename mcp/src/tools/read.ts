@@ -24,7 +24,8 @@ export async function listContent(
     ids.map(async (id) => {
       const entry = await readEntry(dir, input.collection, id);
       const label = entry?.data.title ?? entry?.data.name;
-      return typeof label === 'string' ? `- ${id}: ${label}` : `- ${id}`;
+      const archived = entry?.data.archived === true ? ' (archiviert)' : '';
+      return typeof label === 'string' ? `- ${id}: ${label}${archived}` : `- ${id}${archived}`;
     }),
   );
   return ok(lines.join('\n'));

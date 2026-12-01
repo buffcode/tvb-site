@@ -17,7 +17,7 @@ Werkzeuge nach Bereich:
 - Orte: save_venue
 - Dokumente: save_document
 - Sponsoren: save_sponsor
-- Beiträge/Gebühren: save_fees
+- Mitgliedsbeiträge: save_fees
 - Seiten: save_page
 Alle save_*-Werkzeuge außer save_news legen ohne id einen neuen Eintrag an und ändern mit id den bestehenden; nicht genannte Felder bleiben erhalten, Listen werden ganz ersetzt.
 Nichts löschen: mit archive_content ausblenden (archived false holt den Eintrag zurück).

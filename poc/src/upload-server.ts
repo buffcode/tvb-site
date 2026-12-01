@@ -47,7 +47,7 @@ input.addEventListener('change', async () => {
   const file = input.files[0];
   if (!file) return;
   try {
-    if (file.type === 'application/pdf') {
+    if (file.type === 'application/pdf' || /\\.pdf$/i.test(file.name)) {
       status.textContent = 'PDF wird hochgeladen …';
       const response = await fetch(location.pathname, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file });
       status.textContent = response.ok ? 'Fertig. Du kannst zu Claude zurückkehren.' : 'Fehler: ' + (await response.text());

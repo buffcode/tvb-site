@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
 import { archiveContent } from '../src/tools/archive.ts';
 import { listDrafts } from '../src/tools/drafts.ts';
+import { listContent } from '../src/tools/read.ts';
 import { saveNews } from '../src/tools/save-news.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { git } from '../src/git.ts';
@@ -87,5 +88,15 @@ describe('list_drafts', () => {
     expect(out).toContain('draft/erika-muster: 2 Änderung(en) (dein Entwurf)');
     expect(out).toContain('draft/max-mustermann: 0 Änderung(en)');
     expect(out).not.toMatch(/max-mustermann.*dein Entwurf/);
+  });
+});
+
+describe('list_content after archiving', () => {
+  it('marks archived entries so they can be found and restored', async () => {
+    const { ctx } = await createTestPoc();
+    await archiveContent(ctx, { collection: 'news', id: '2026-11-01-saisonstart' });
+    const list = text(await listContent(ctx, { collection: 'news' }));
+    expect(list).toMatch(/- 2026-11-01-saisonstart: .* \(archiviert\)/);
+    expect(list).not.toMatch(/2026-11-17-neue-trainingszeiten.*archiviert/);
   });
 });
