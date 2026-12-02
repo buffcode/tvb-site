@@ -192,17 +192,22 @@ export function checkHome(store: ContentStore): ContentIssue[] {
     const message = value === undefined ? undefined : targetProblem(value, store);
     if (message) add(path, message);
   };
-  const exists = (path: string, label: string, id: string | undefined, ids: string[]): void => {
-    if (id !== undefined && !ids.includes(id)) {
-      add(path, `Verweis ins Leere: ${label} "${id}" gibt es nicht`);
-    }
+  const exists = (
+    path: string,
+    label: string,
+    id: string | undefined,
+    entries: { id: string; archived: boolean }[],
+  ): void => {
+    if (id === undefined) return;
+    const entry = entries.find((candidate) => candidate.id === id);
+    if (!entry) add(path, `Verweis ins Leere: ${label} "${id}" gibt es nicht`);
+    else if (entry.archived) add(path, `${label} "${id}" ist archiviert`);
   };
   const image = (path: string, file: string | undefined): void => {
     if (file !== undefined && !store.media.includes(file)) {
       add(path, `Verweis ins Leere: Datei "${file}" gibt es nicht`);
     }
   };
-  const teamIds = store.teams.map((e) => e.id);
   home.sections.forEach((section, index) => {
     const at = (field: string): string => `sections.${index}.${field}`;
     switch (section.type) {
@@ -215,13 +220,8 @@ export function checkHome(store: ContentStore): ContentIssue[] {
         target(at('target'), section.target);
         break;
       case 'news':
-        exists(at('team'), 'Mannschaft', section.team, teamIds);
-        exists(
-          at('department'),
-          'Abteilung',
-          section.department,
-          store.departments.map((e) => e.id),
-        );
+        exists(at('team'), 'Mannschaft', section.team, store.teams);
+        exists(at('department'), 'Abteilung', section.department, store.departments);
         break;
       case 'text-image':
         image(at('image.file'), section.image.file);

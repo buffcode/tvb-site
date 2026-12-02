@@ -253,6 +253,26 @@ describe('home.yaml in loadContent', () => {
     );
   });
 
+  it('reports an archived team or department used as a news filter', async () => {
+    const found = await issues(sections('{ type: news, team: alt }'), {
+      'teams/alt.yaml': `${TEAM}archived: true\n`,
+    });
+    expect(found).toContainEqual({
+      file: 'home.yaml',
+      path: 'sections.0.team',
+      message: 'Mannschaft "alt" ist archiviert',
+    });
+    const dept = await issues(sections('{ type: news, department: alt }'), {
+      'departments/alt.yaml': 'name: Alt\ndescription: x\narchived: true\n',
+    });
+    expect(dept).toContainEqual(
+      expect.objectContaining({
+        path: 'sections.0.department',
+        message: 'Abteilung "alt" ist archiviert',
+      }),
+    );
+  });
+
   it('reports a missing team, department or image file', async () => {
     const image = `{ type: text-image, title: T, text: X, image: ${IMAGE} }`;
     const team = await issues(sections('{ type: news, team: weg }', image));

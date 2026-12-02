@@ -14,6 +14,7 @@ import { renameRedirects } from '../redirects.ts';
 import {
   rewriteLinks,
   rewriteLinksDeep,
+  rewriteNewsFilters,
   rewriteReferences,
   rewriteTargetsDeep,
 } from '../references.ts';
@@ -101,7 +102,12 @@ export async function renameContent(
     const data = await readRootFile(dir, path);
     if (data === undefined) continue;
     const rewritten = rewriteTargetsDeep(
-      rewriteLinksDeep(data, collection, id, newId),
+      rewriteLinksDeep(
+        path === HOME_FILE ? rewriteNewsFilters(data, collection, id, newId) : data,
+        collection,
+        id,
+        newId,
+      ),
       collection,
       id,
       newId,

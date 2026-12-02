@@ -101,7 +101,17 @@ export async function discardEntry(
       `Änderung an ${label} "${id}" zurückgenommen; der Eintrag entspricht wieder der Live-Seite. ` +
       `Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}`,
   });
-  if (result.isError || !renamed) return result;
+  if (result.isError) {
+    const log = await git(dir, ['log', '--format=%s', 'main..HEAD']);
+    const renameInDraft = log.split('\n').some((subject) => /: ID \S+ → \S+$/.test(subject));
+    if (!renameInDraft || !(result.content[0]?.text ?? '').startsWith('Nicht gespeichert')) {
+      return result;
+    }
+    return fail(
+      `${result.content[0]?.text ?? ''}\nDiese Änderung hängt mit einer Umbenennung zusammen. Drehe die Umbenennung mit rename_content zurück oder verwirf den ganzen Entwurf mit discard_draft.`,
+    );
+  }
+  if (!renamed) return result;
   return ok(
     `${result.content[0]?.text ?? ''}\nHinweis: Der Eintrag war umbenannt. Die Umbenennung wurde nicht automatisch zurückgenommen; unter der neuen ID gibt es ihn weiter. Bei Bedarf mit discard_entry auch die neue ID zurücknehmen oder rename_content nutzen.`,
   );

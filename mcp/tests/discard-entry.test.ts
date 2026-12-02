@@ -172,4 +172,49 @@ describe('discard_entry', () => {
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
     expect(await readEntry(repo.draftDir, 'venues', 'neue-halle')).toBeDefined();
   });
+
+  it('points to rename_content when a rename in the draft makes the restore invalid', async () => {
+    const { ctx } = await createTestPoc();
+    await saveVenue(ctx, {
+      id: 'neue-halle',
+      name: 'Neue Halle',
+      kind: 'hall',
+      street: 'Weg 1',
+      postalCode: '12345',
+      city: 'Biefang',
+    });
+    await saveEvent(ctx, {
+      title: 'Fest',
+      start: '2026-12-19',
+      end: '2026-12-19',
+      venue: 'neue-halle',
+    });
+    await renameContent(ctx, { collection: 'venues', id: 'neue-halle', newId: 'halle-neu' });
+    const venue = await discardEntry(ctx, { collection: 'venues', id: 'halle-neu' });
+    expect(venue.isError).toBe(true);
+    expect(text(venue)).toContain('Verweis ins Leere');
+    expect(text(venue)).toContain(
+      'Diese Änderung hängt mit einer Umbenennung zusammen. Drehe die Umbenennung mit rename_content zurück oder verwirf den ganzen Entwurf mit discard_draft.',
+    );
+  });
+
+  it('does not mention renames when a plain restore fails validation', async () => {
+    const { ctx } = await createTestPoc();
+    await saveVenue(ctx, {
+      id: 'neue-halle',
+      name: 'Neue Halle',
+      kind: 'hall',
+      street: 'Weg 1',
+      postalCode: '12345',
+      city: 'Biefang',
+    });
+    await saveEvent(ctx, {
+      title: 'Fest',
+      start: '2026-12-19',
+      end: '2026-12-19',
+      venue: 'neue-halle',
+    });
+    const result = await discardEntry(ctx, { collection: 'venues', id: 'neue-halle' });
+    expect(text(result)).not.toContain('Umbenennung');
+  });
 });

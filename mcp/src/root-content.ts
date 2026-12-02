@@ -4,6 +4,7 @@ import {
   DEFAULT_NAVIGATION,
   HOME_FILE,
   NAVIGATION_FILE,
+  REPEATABLE_SECTION_TYPES,
   collections,
   defaultNavigation,
   entryAddress,
@@ -111,6 +112,11 @@ export function navigationRemovals(before: Navigation, after: Navigation): strin
   if (removedChildren.length > 0) {
     notes.push(`Entfernte Untermenüpunkte: ${removedChildren.join('; ')}.`);
   }
+  const keptFooter = new Set(after.footer.map((link) => link.label));
+  const removedFooter = before.footer.filter((link) => !keptFooter.has(link.label));
+  if (removedFooter.length > 0) {
+    notes.push(`Entfernte Fußzeilen-Links: ${quote(removedFooter.map((link) => link.label))}.`);
+  }
   return notes;
 }
 
@@ -121,14 +127,23 @@ export function sectionName(section: Section): string {
   return section.type;
 }
 
+/** Section types that may appear more than once are told apart by title; the others by type. */
+function sectionKey(section: Section): string {
+  return (REPEATABLE_SECTION_TYPES as readonly string[]).includes(section.type)
+    ? sectionName(section)
+    : section.type;
+}
+
 /** Notes about the sections the new home page drops; a moved section is not a removed one. */
 export function homeRemovals(before: Home, after: Home): string[] {
-  const remaining = after.sections.map(sectionName);
-  const removed = before.sections.map(sectionName).filter((name) => {
-    const at = remaining.indexOf(name);
-    if (at < 0) return true;
-    remaining.splice(at, 1);
-    return false;
-  });
+  const remaining = after.sections.map(sectionKey);
+  const removed = before.sections
+    .filter((section) => {
+      const at = remaining.indexOf(sectionKey(section));
+      if (at < 0) return true;
+      remaining.splice(at, 1);
+      return false;
+    })
+    .map(sectionName);
   return removed.length > 0 ? [`Entfernte Abschnitte: ${removed.join(', ')}.`] : [];
 }

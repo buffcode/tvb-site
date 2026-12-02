@@ -139,6 +139,32 @@ export function rewriteTargetsDeep(
   return value;
 }
 
+/** Fields of a `news` section of the home page that hold the id of a team or department. */
+const NEWS_FILTERS: { field: string; collection: CollectionName; label: string }[] = [
+  { field: 'team', collection: 'teams', label: 'Mannschaft' },
+  { field: 'department', collection: 'departments', label: 'Abteilung' },
+];
+
+/** Rewrites the team and department filters of `news` sections in a stored home page. */
+export function rewriteNewsFilters(
+  home: unknown,
+  collection: CollectionName,
+  from: string,
+  to: string,
+): unknown {
+  if (!isRecord(home) || !Array.isArray(home.sections)) return home;
+  const filters = NEWS_FILTERS.filter((filter) => filter.collection === collection);
+  return {
+    ...home,
+    sections: home.sections.map((section: unknown) => {
+      if (!isRecord(section) || section.type !== 'news') return section;
+      const next = { ...section };
+      for (const { field } of filters) if (next[field] === from) next[field] = to;
+      return next;
+    }),
+  };
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -176,6 +202,10 @@ export function targetUsages(
       const title = typeof section.title === 'string' ? ` „${section.title}“` : '';
       const at = `Startseite, Abschnitt ${index + 1} (${String(section.type)}${title})`;
       if (pointsTo(section.target, collection, id)) usages.push(at);
+      const filter = NEWS_FILTERS.find(
+        (candidate) => candidate.collection === collection && section[candidate.field] === id,
+      );
+      if (section.type === 'news' && filter) usages.push(`${at}, Filter ${filter.label}`);
       for (const field of ['button', 'secondaryButton']) {
         const button = section[field];
         if (isRecord(button) && pointsTo(button.target, collection, id)) {

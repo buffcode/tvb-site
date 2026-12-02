@@ -49,6 +49,7 @@ describe('instructions', () => {
     expect(instructions).toContain('ABGESAGT');
     expect(instructions).toContain('Menü und Startseite');
     expect(instructions).toContain('ganze Struktur');
+    expect(instructions).toContain('discard_entry gilt nicht für Menü und Startseite');
     expect(instructions).toContain('nur nach einer dauerhaften Namensänderung');
     expect(instructions).not.toContain('rufe danach rename_content auf');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))

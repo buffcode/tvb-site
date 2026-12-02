@@ -13,6 +13,7 @@ import { getHome, saveHome } from '../src/tools/home.ts';
 import { getNavigation, saveNavigation } from '../src/tools/navigation.ts';
 import { renameContent } from '../src/tools/rename.ts';
 import { savePage } from '../src/tools/save-page.ts';
+import { saveTeam } from '../src/tools/save-team.ts';
 import { createTestPoc, editor } from './helpers.ts';
 
 const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
@@ -87,6 +88,21 @@ describe('save_navigation', () => {
     for (const label of ['Abteilungen', 'Mannschaften', 'Training', 'Aktuelles', 'Kontakt']) {
       expect(text(result)).toContain(`„${label}“`);
     }
+  });
+
+  it('names removed footer links', async () => {
+    const { ctx } = await createTestPoc();
+    await saveNavigation(ctx, {
+      footer: [
+        { label: 'Hallen', target: 'area:hallen' },
+        { label: 'Kontakt', target: 'area:kontakt' },
+      ],
+    });
+    const result = await saveNavigation(ctx, {
+      footer: [{ label: 'Kontakt', target: 'area:kontakt' }],
+    });
+    expect(text(result)).toContain('Entfernte Fußzeilen-Links: „Hallen“');
+    expect(text(result)).not.toContain('„Kontakt“');
   });
 
   it('names removed sub items under a kept main item', async () => {
@@ -185,6 +201,37 @@ describe('save_home', () => {
     const second = await saveHome(ctx, { sections: SECTIONS.slice(1) });
     expect(text(second)).toMatch(/Entfernt.*notice.*„Halle zu“/s);
     expect(text(second)).not.toContain('Handball in Biefang');
+  });
+
+  it('does not report a retitled section that cannot repeat as removed', async () => {
+    const { ctx } = await createTestPoc();
+    await saveHome(ctx, {
+      sections: [
+        { type: 'hero', title: 'Alt' },
+        {
+          type: 'join',
+          title: 'Mitmachen',
+          text: 'x',
+          button: { label: 'L', target: 'area:kontakt' },
+        },
+        { type: 'notice', title: 'Halle zu', text: 'x' },
+      ],
+    });
+    const result = await saveHome(ctx, {
+      sections: [
+        { type: 'hero', title: 'Neu' },
+        {
+          type: 'join',
+          title: 'Komm vorbei',
+          text: 'x',
+          button: { label: 'L', target: 'area:kontakt' },
+        },
+        { type: 'notice', title: 'Anderer Titel', text: 'x' },
+      ],
+    });
+    expect(text(result)).not.toContain('hero');
+    expect(text(result)).not.toContain('join');
+    expect(text(result)).toMatch(/Entfernt.*notice „Halle zu“/s);
   });
 
   it('refuses invalid sections with a German list and commits nothing', async () => {
@@ -352,6 +399,73 @@ async function withUses() {
   });
   return poc;
 }
+
+async function withFilter() {
+  const poc = await createTestPoc();
+  await saveTeam(poc.ctx, { id: 'damen-1', league: 'Oberliga' });
+  await saveHome(poc.ctx, {
+    sections: [
+      { type: 'hero', title: 'Hallo' },
+      { type: 'news', count: 3, variant: 'cards', team: 'damen-1' },
+    ],
+  });
+  return poc;
+}
+
+describe('news filters of the home page', () => {
+  it('rename_content rewrites the team filter of a news section in the same commit', async () => {
+    const { ctx, repo } = await withFilter();
+    const before = (await repo.changes()).length;
+    const result = await renameContent(ctx, {
+      collection: 'teams',
+      id: 'damen-1',
+      newId: 'damen-eins',
+    });
+    expect(result.isError).toBeUndefined();
+    expect((await repo.changes()).length).toBe(before + 1);
+    const home = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+      sections: { team?: string }[];
+    };
+    expect(home.sections[1]?.team).toBe('damen-eins');
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+
+  it('rename_content rewrites the department filter of a news section', async () => {
+    const poc = await createTestPoc();
+    await saveHome(poc.ctx, {
+      sections: [{ type: 'news', count: 3, variant: 'cards', department: 'tischtennis' }],
+    });
+    const result = await renameContent(poc.ctx, {
+      collection: 'departments',
+      id: 'tischtennis',
+      newId: 'tanz',
+    });
+    expect(result.isError).toBeUndefined();
+    const home = (await readRootFile(poc.repo.draftDir, 'home.yaml')) as {
+      sections: { department?: string }[];
+    };
+    expect(home.sections[0]?.department).toBe('tanz');
+  });
+
+  it('archive_content refuses and names the filter', async () => {
+    const { ctx, repo } = await withFilter();
+    const before = await repo.changes();
+    const result = await archiveContent(ctx, { collection: 'teams', id: 'damen-1' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Startseite, Abschnitt 2 (news), Filter Mannschaft');
+    expect(await repo.changes()).toEqual(before);
+  });
+
+  it('archive_content names a department filter', async () => {
+    const poc = await createTestPoc();
+    await saveHome(poc.ctx, {
+      sections: [{ type: 'news', count: 3, variant: 'cards', department: 'tischtennis' }],
+    });
+    const result = await archiveContent(poc.ctx, { collection: 'departments', id: 'tischtennis' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Filter Abteilung');
+  });
+});
 
 describe('references in navigation and home', () => {
   it('rename_content rewrites page targets in navigation and home in the same commit', async () => {
