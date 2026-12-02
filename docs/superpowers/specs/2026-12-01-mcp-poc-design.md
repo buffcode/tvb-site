@@ -125,6 +125,12 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `list_redirects` | `readOnlyHint` | – | All redirects of `redirects.yaml` (draft if present, else live) |
 | `save_redirect` | write | `from`, `to` | Add `from → to` (e.g. old Joomla paths) or replace the redirect of `from`; redirects that led to `from` are pointed at `to` (no chains) |
 | `remove_redirect` | `destructiveHint` | `from` | Remove the redirect of `from`; unknown `from` is an error |
+| `get_navigation` | `readOnlyHint` | – | The menu (`navigation.yaml`, draft if present, else live) with the address of every target; broken targets are marked; without the file the default menu, said so |
+| `save_navigation` | write | `main?`, `footer?` | Replace `main` and/or `footer` (the other keeps its stored or default value), validate, commit `Navigation geändert`; the answer names removed main items (and removed sub items) by label |
+| `get_home` | `readOnlyHint` | – | The sections of `home.yaml` numbered with options and targets, plus the structure to send back; without the file today's home page, said so |
+| `save_home` | write | `sections` | Replace the section list; images of `hero` and `text-image` as `{ uploadId \| file, alt, caption? }` stored as `{ file, alt, caption? }` (`media/home-<type>-<upload>.<ext>`); validate, commit `Startseite geändert`; the answer names removed sections by type and title |
+
+`rename_content` also rewrites `page:`, `team:`, `department:`, `event:` and `news:` targets (with or without `#anchor`) and internal links in `navigation.yaml` and `home.yaml` in the same commit; `archive_content` refuses to archive an entry that menu or home page still point to and names the places. Design: `docs/superpowers/specs/2026-12-02-navigation-home-and-roadmap-design.md`.
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
 what the build accepts. Every `save_*` creates or merges: without `id` a new entry gets the

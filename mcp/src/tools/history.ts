@@ -56,6 +56,8 @@ function describeFile(file: ChangedFile): string {
     return `${label} ${old ? `${old.id} → ${entry.id}` : entry.id} (${state})`;
   }
   if (file.path === 'redirects.yaml') return `Weiterleitungen (${state})`;
+  if (file.path === 'navigation.yaml') return `Menü (${state})`;
+  if (file.path === 'home.yaml') return `Startseite (${state})`;
   return `Datei ${file.path} (${state})`;
 }
 

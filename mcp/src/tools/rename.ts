@@ -1,15 +1,22 @@
 import {
   COLLECTION_NAMES,
+  HOME_FILE,
   ID_PATTERN,
+  NAVIGATION_FILE,
   REQUIRED_PAGE_IDS,
   collections,
   type CollectionName,
 } from '@tvb/schema';
 import { z } from 'zod';
-import { entryPath, listIds, readEntry, type RawEntry } from '../content-files.ts';
+import { entryPath, listIds, readEntry, readRootFile, type RawEntry } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
 import { renameRedirects } from '../redirects.ts';
-import { rewriteLinks, rewriteLinksDeep, rewriteReferences } from '../references.ts';
+import {
+  rewriteLinks,
+  rewriteLinksDeep,
+  rewriteReferences,
+  rewriteTargetsDeep,
+} from '../references.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
 import { slugify } from '../slug.ts';
@@ -88,9 +95,25 @@ export async function renameContent(
     }
   }
 
+  // Menu and home page hold targets such as `page:<id>` and links in their texts.
+  const rootFiles: { path: string; data: unknown }[] = [];
+  for (const path of [NAVIGATION_FILE, HOME_FILE]) {
+    const data = await readRootFile(dir, path);
+    if (data === undefined) continue;
+    const rewritten = rewriteTargetsDeep(
+      rewriteLinksDeep(data, collection, id, newId),
+      collection,
+      id,
+      newId,
+    );
+    if (JSON.stringify(rewritten) !== JSON.stringify(data))
+      rootFiles.push({ path, data: rewritten });
+  }
+
   const redirects = renameRedirects(collection, id, newId);
   return saveChanges(ctx, {
     writes,
+    rootFiles,
     removeFiles: [entryPath(collection, id)],
     updateRedirects: redirects,
     message: `${label}: ID ${id} → ${newId}`,

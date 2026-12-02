@@ -14,6 +14,8 @@ const TOOLS = [
   'discard_draft',
   'discard_entry',
   'get_content',
+  'get_home',
+  'get_navigation',
   'get_history',
   'get_preview',
   'list_content',
@@ -27,6 +29,8 @@ const TOOLS = [
   'save_document',
   'save_event',
   'save_fees',
+  'save_home',
+  'save_navigation',
   'save_news',
   'save_page',
   'save_person',
@@ -43,6 +47,8 @@ describe('instructions', () => {
     expect(instructions).toContain('publish_draft');
     for (const name of TOOLS) expect(instructions).toContain(name);
     expect(instructions).toContain('ABGESAGT');
+    expect(instructions).toContain('Menü und Startseite');
+    expect(instructions).toContain('ganze Struktur');
     expect(instructions).toContain('nur nach einer dauerhaften Namensänderung');
     expect(instructions).not.toContain('rufe danach rename_content auf');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
@@ -81,7 +87,7 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(26);
+    expect(tools).toHaveLength(30);
     expect(byName('discard_entry')?.destructiveHint).toBe(true);
     const rename = tools.find((tool) => tool.name === 'rename_content')?.description ?? '';
     expect(rename).toContain('ABGESAGT');
@@ -92,6 +98,11 @@ describe('MCP server', () => {
     expect(byName('save_redirect')?.destructiveHint).toBe(false);
     expect(byName('get_history')?.readOnlyHint).toBe(true);
     expect(byName('list_redirects')?.readOnlyHint).toBe(true);
+    expect(byName('get_navigation')?.readOnlyHint).toBe(true);
+    expect(byName('get_home')?.readOnlyHint).toBe(true);
+    expect(byName('save_navigation')?.readOnlyHint).toBe(false);
+    expect(byName('save_navigation')?.destructiveHint).toBe(false);
+    expect(byName('save_home')?.destructiveHint).toBe(false);
 
     const result = await client.callTool({
       name: 'save_news',

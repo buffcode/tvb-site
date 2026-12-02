@@ -109,29 +109,38 @@ export const labelSchema = z
   .min(1, 'Beschriftung fehlt')
   .max(MAX_LABEL_LENGTH, `höchstens ${MAX_LABEL_LENGTH} Zeichen`);
 
+/** German message for fields a menu object does not know, naming the allowed ones. */
+function unknownField(allowed: string[]) {
+  return (issue: { code: string; keys?: string[] }): string | undefined => {
+    if (issue.code !== 'unrecognized_keys' || !issue.keys) return undefined;
+    if (issue.keys.includes('children') && !allowed.includes('children')) {
+      return 'Untermenüs gibt es nur eine Ebene tief';
+    }
+    const names = issue.keys.map((key) => `„${key}“`).join(', ');
+    const noun = issue.keys.length === 1 ? 'Unbekanntes Feld' : 'Unbekannte Felder';
+    return `${noun} ${names}. Erlaubte Felder: ${allowed.join(', ')}`;
+  };
+}
+
 const linkSchema = z.strictObject(
   { label: labelSchema, target: targetSchema },
-  {
-    error: (issue) =>
-      issue.code === 'unrecognized_keys'
-        ? issue.keys.includes('children')
-          ? 'Untermenüs gibt es nur eine Ebene tief'
-          : `Unbekanntes Feld: ${issue.keys.join(', ')}`
-        : undefined,
-  },
+  { error: unknownField(['label', 'target']) },
 );
 export type NavLink = z.infer<typeof linkSchema>;
 
 const itemSchema = z
-  .strictObject({
-    label: labelSchema,
-    target: targetSchema.optional(),
-    children: z
-      .array(linkSchema)
-      .min(1, 'mindestens 1 Untermenüpunkt')
-      .max(MAX_CHILDREN, `höchstens ${MAX_CHILDREN} Untermenüpunkte`)
-      .optional(),
-  })
+  .strictObject(
+    {
+      label: labelSchema,
+      target: targetSchema.optional(),
+      children: z
+        .array(linkSchema)
+        .min(1, 'mindestens 1 Untermenüpunkt')
+        .max(MAX_CHILDREN, `höchstens ${MAX_CHILDREN} Untermenüpunkte`)
+        .optional(),
+    },
+    { error: unknownField(['label', 'target', 'children']) },
+  )
   .superRefine((item, ctx) => {
     if (item.target !== undefined && item.children !== undefined) {
       ctx.addIssue({

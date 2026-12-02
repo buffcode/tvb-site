@@ -87,6 +87,10 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `list_redirects` | Alle Weiterleitungen auflisten |
 | `save_redirect` | Alte Adresse (z. B. von der früheren Webseite) auf eine neue weiterleiten |
 | `remove_redirect` | Eine Weiterleitung entfernen |
+| `get_navigation` | Menü lesen: Hauptmenü, Untermenüs und Fußlinks mit Adresse je Ziel; kaputte Ziele sind markiert; ohne `navigation.yaml` das Standardmenü |
+| `save_navigation` | Hauptmenü (`main`) und/oder Fußlinks (`footer`) ganz ersetzen; die Antwort nennt entfernte Menüpunkte |
+| `get_home` | Startseite lesen: nummerierte Abschnitte mit Optionen und Zielen; ohne `home.yaml` die Standard-Startseite |
+| `save_home` | Abschnitte der Startseite ganz ersetzen (Bilder per `uploadId` oder `file`, mit `alt`); die Antwort nennt entfernte Abschnitte |
 
 ## Demo-Ablauf
 
@@ -107,7 +111,12 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
    Kennung, danach `publish_draft`.
 10. „Der alte Link /index.php/verein soll auf die Vereinsseite führen.“ → `save_redirect`; die Vorschau antwortet
     mit 301 auf das Ziel.
-11. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
+11. „Nimm die Seite ‚Infos für Eltern‘ ins Menü unter ‚Verein‘ auf, und zeig auf der Startseite einen Hinweis ‚Halle
+    geschlossen‘ und den Beitrag zum Saisonstart groß.“ → `get_navigation`, `save_navigation`, `get_home`,
+    `save_home` (ganze Struktur zurückgeschickt, nur mit der Änderung); die Antwort nennt, was verschwunden ist;
+    die Vorschau zeigt Menü und Startseite. `rename_content` der Seite passt Menü und Startseite mit an;
+    `archive_content` einer Seite im Menü wird abgelehnt und nennt die Fundstellen.
+12. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
 
 Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder starten.
 

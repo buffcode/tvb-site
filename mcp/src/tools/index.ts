@@ -40,6 +40,13 @@ import {
   type RemoveRedirectInput,
   type SaveRedirectInput,
 } from './redirects.ts';
+import { getHome, saveHome, saveHomeShape, type SaveHomeInput } from './home.ts';
+import {
+  getNavigation,
+  saveNavigation,
+  saveNavigationShape,
+  type SaveNavigationInput,
+} from './navigation.ts';
 import { requestUpload } from './upload.ts';
 import { strictInput } from '../strict-input.ts';
 
@@ -351,5 +358,49 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: destructive,
     },
     (input) => guarded(() => removeRedirect(ctx, input as RemoveRedirectInput)),
+  );
+  server.registerTool(
+    'get_navigation',
+    {
+      title: 'Menü anzeigen',
+      description:
+        'Zeigt das Menü der Website (Hauptmenü, Untermenüs, Links im Fuß) mit der Adresse jedes Ziels und markiert kaputte Ziele. Ohne eigene navigation.yaml ist es das Standardmenü; die Antwort sagt das. Vor jeder Änderung am Menü lesen.',
+      inputSchema: strictInput(),
+      annotations: read,
+    },
+    () => guarded(() => getNavigation(ctx)),
+  );
+  server.registerTool(
+    'save_navigation',
+    {
+      title: 'Menü speichern',
+      description:
+        'Ersetzt das Hauptmenü (main) und/oder die zusätzlichen Fußlinks (footer). Die Liste wird ganz ersetzt: die ganze Struktur aus get_navigation zurückschicken, nur mit der gewünschten Änderung. Die Antwort nennt entfernte Menüpunkte; das der Person sagen. Ziele: area:<Bereich>, page:<id>, team:<id>, department:<id>, event:<id>, news:<id> oder https-Link.',
+      inputSchema: strictInput(saveNavigationShape),
+      annotations: write,
+    },
+    (input) => guarded(() => saveNavigation(ctx, input as SaveNavigationInput)),
+  );
+  server.registerTool(
+    'get_home',
+    {
+      title: 'Startseite anzeigen',
+      description:
+        'Zeigt die Abschnitte der Startseite in ihrer Reihenfolge mit Nummer, Optionen und Zielen. Ohne eigene home.yaml ist es die Standard-Startseite; die Antwort sagt das. Vor jeder Änderung an der Startseite lesen.',
+      inputSchema: strictInput(),
+      annotations: read,
+    },
+    () => guarded(() => getHome(ctx)),
+  );
+  server.registerTool(
+    'save_home',
+    {
+      title: 'Startseite speichern',
+      description:
+        'Ersetzt die Abschnitte der Startseite (sections). Die Liste wird ganz ersetzt: die ganze Liste aus get_home zurückschicken, nur mit der gewünschten Änderung. Die Antwort nennt entfernte Abschnitte; das der Person sagen. Bilder per request_upload (uploadId) oder vorhandene Datei (file), immer mit alt.',
+      inputSchema: strictInput(saveHomeShape),
+      annotations: write,
+    },
+    (input) => guarded(() => saveHome(ctx, input as SaveHomeInput)),
   );
 }

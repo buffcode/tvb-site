@@ -4,6 +4,11 @@ import { readEntry } from './content-files.ts';
 import type { ToolContext } from './context.ts';
 
 const ENTRY_PATH = /^([a-z]+)\/([a-z0-9-]+)\.(?:md|yaml)$/;
+const ROOT_FILE_LABELS: Record<string, string> = {
+  'redirects.yaml': 'Weiterleitungen',
+  'navigation.yaml': 'Menü',
+  'home.yaml': 'Startseite',
+};
 const STATE = { A: 'neu', M: 'geändert', D: 'entfernt', R: 'umbenannt' } as const;
 
 interface EntryChange {
@@ -72,7 +77,7 @@ export async function describeChanges(ctx: ToolContext): Promise<string[]> {
     lines.push(`- ${STATE[change.file.status]}: ${label} „${title}“ (${id})${media}`);
   }
   for (const file of unattached) {
-    const what = file.path === 'redirects.yaml' ? 'Weiterleitungen' : `Datei ${file.path}`;
+    const what = ROOT_FILE_LABELS[file.path] ?? `Datei ${file.path}`;
     lines.push(`- ${STATE[file.status]}: ${what}`);
   }
   return lines;

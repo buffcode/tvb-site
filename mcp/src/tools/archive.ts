@@ -1,6 +1,13 @@
-import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
+import {
+  HOME_FILE,
+  NAVIGATION_FILE,
+  collections,
+  ID_PATTERN,
+  type CollectionName,
+} from '@tvb/schema';
 import { z } from 'zod';
-import { readEntry } from '../content-files.ts';
+import { readEntry, readRootFile } from '../content-files.ts';
+import { targetUsages } from '../references.ts';
 import { readDir, type ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { archiveRedirects } from '../redirects.ts';
@@ -29,8 +36,24 @@ export async function archiveContent(
 ): Promise<ToolResult> {
   const { collection, id } = input;
   if (!ID_PATTERN.test(id)) return fail('Ungültige ID.');
-  const existing = await readEntry(await readDir(ctx), collection, id);
+  const dir = await readDir(ctx);
+  const existing = await readEntry(dir, collection, id);
   if (!existing) return fail(`${collections[collection].label} "${id}" gibt es nicht.`);
+  if (input.archived !== false) {
+    const usages = targetUsages(
+      await readRootFile(dir, NAVIGATION_FILE),
+      await readRootFile(dir, HOME_FILE),
+      collection,
+      id,
+    );
+    if (usages.length > 0) {
+      return fail(
+        `${collections[collection].label} "${id}" kann noch nicht archiviert werden, sie wird noch verwendet:\n` +
+          usages.map((usage) => `- ${usage}`).join('\n') +
+          '\nÄndere zuerst das Menü (save_navigation) und die Startseite (save_home), dann archiviere den Eintrag.',
+      );
+    }
+  }
   return saveMerged(ctx, {
     collection,
     id,

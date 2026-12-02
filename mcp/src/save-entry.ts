@@ -12,6 +12,7 @@ import {
   entryPath,
   readRedirects,
   writeEntry,
+  writeRootFile,
   writeRedirects,
   type RawEntry,
 } from './content-files.ts';
@@ -39,6 +40,8 @@ export interface ChangeRequest {
   removeFiles?: string[];
   /** Changes `redirects.yaml` in the same commit (the file is only written if the list changed). */
   updateRedirects?: (list: Redirect[]) => Redirect[];
+  /** YAML files in the content root (`navigation.yaml`, `home.yaml`) written in the same commit. */
+  rootFiles?: { path: string; data: unknown }[];
   /** Commit message. */
   message: string;
   /** Shown to the person when the commit succeeded. */
@@ -62,6 +65,11 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
     for (const write of request.writes) {
       touched.push(entryPath(write.collection, write.id));
       await writeEntry(dir, write.collection, write.id, write.entry);
+    }
+
+    for (const file of request.rootFiles ?? []) {
+      touched.push(file.path);
+      await writeRootFile(dir, file.path, file.data);
     }
 
     if (request.updateRedirects) {

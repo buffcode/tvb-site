@@ -96,6 +96,24 @@ export async function readRedirects(dir: string): Promise<Redirect[]> {
   });
 }
 
+/** A YAML file of the content root (`navigation.yaml`, `home.yaml`); undefined when it is absent. */
+export async function readRootFile(dir: string, file: string): Promise<unknown> {
+  let text: string;
+  try {
+    text = await readFile(join(dir, file), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  return parse(text);
+}
+
+/** Writes a YAML file of the content root and returns its path. */
+export async function writeRootFile(dir: string, file: string, data: unknown): Promise<string> {
+  await writeFile(join(dir, file), stringify(data, { lineWidth: 0 }));
+  return file;
+}
+
 export async function writeRedirects(dir: string, list: readonly Redirect[]): Promise<string> {
   await writeFile(
     join(dir, REDIRECTS_FILE),
