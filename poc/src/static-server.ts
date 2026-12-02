@@ -73,11 +73,17 @@ function send(
 }
 
 /** Redirect targets of a Cloudflare-style `_redirects` file, keyed by the path without trailing slash. */
+/** Only site paths (single leading slash) and https URLs; never protocol-relative or other schemes. */
+function isSafeTarget(to: string): boolean {
+  if (to.startsWith('https://')) return true;
+  return to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\');
+}
+
 export function parseRedirects(text: string): Map<string, string> {
   const map = new Map<string, string>();
   for (const line of text.split('\n')) {
     const [from, to] = line.trim().split(/\s+/);
-    if (!from?.startsWith('/') || !to || from.startsWith('//')) continue;
+    if (!from?.startsWith('/') || !to || from.startsWith('//') || !isSafeTarget(to)) continue;
     map.set(from.length > 1 ? from.replace(/\/$/, '') : from, to);
   }
   return map;

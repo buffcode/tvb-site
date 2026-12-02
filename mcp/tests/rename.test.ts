@@ -231,3 +231,15 @@ describe('rename_content', () => {
     expect(await repo.hasDraft()).toBe(false);
   });
 });
+
+describe('rename_content answer for entries without an own page', () => {
+  it('does not talk about venues when renaming a person', async () => {
+    const { ctx } = await createTestPoc();
+    await savePerson(ctx, { id: 'max-mustermann', name: 'Max Neumann' });
+    const result = await renameContent(ctx, { collection: 'people', id: 'max-mustermann' });
+    const answer = result.content[0]?.text ?? '';
+    expect(result.isError).toBeUndefined();
+    expect(answer).not.toContain('Orte');
+    expect(answer).toContain('keine eigene Seite');
+  });
+});

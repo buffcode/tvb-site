@@ -88,16 +88,17 @@ export async function renameContent(
     }
   }
 
+  const redirects = renameRedirects(collection, id, newId);
   return saveChanges(ctx, {
     writes,
     removeFiles: [entryPath(collection, id)],
-    updateRedirects: renameRedirects(collection, id, newId),
+    updateRedirects: redirects,
     message: `${label}: ID ${id} → ${newId}`,
     success:
       `ID geändert: ${id} → ${newId}. Alle Verweise sind angepasst. ` +
-      (renameRedirects(collection, id, newId)
+      (redirects
         ? 'Die alte Adresse leitet jetzt auf die neue weiter. '
-        : 'Orte haben keine eigene Seite; es gibt daher keine Weiterleitung. ') +
+        : `${label}-Einträge haben keine eigene Seite; es gibt daher keine Weiterleitung. `) +
       `Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
       'Veröffentlichen erst, wenn die Person zustimmt (publish_draft).',
   });

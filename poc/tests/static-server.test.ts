@@ -4,7 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildVersion, createStaticHandler, RELOAD_PATH } from '../src/static-server.ts';
+import {
+  buildVersion,
+  createStaticHandler,
+  parseRedirects,
+  RELOAD_PATH,
+} from '../src/static-server.ts';
 
 let server: Server | undefined;
 afterEach(() => server?.close());
@@ -183,5 +188,24 @@ describe('buildVersion', () => {
     expect(buildVersion(path, 1000)).toBe(first);
     expect(buildVersion(path, 2000)).not.toBe(first);
     expect(buildVersion(`${path}-2`, 1000)).not.toBe(first);
+  });
+});
+
+describe('parseRedirects', () => {
+  it('keeps only site paths and https targets, never open redirects', () => {
+    const map = parseRedirects(
+      [
+        '/alt /neu/ 301',
+        '/joomla https://www.tvbiefang1912.de/ 301',
+        '/evil1 //evil.example/ 301',
+        '/evil2 /\\evil.example/ 301',
+        '/evil3 http://evil.example/ 301',
+        '/evil4 javascript:alert(1) 301',
+      ].join('\n'),
+    );
+    expect([...map.entries()]).toEqual([
+      ['/alt', '/neu/'],
+      ['/joomla', 'https://www.tvbiefang1912.de/'],
+    ]);
   });
 });
