@@ -2,7 +2,7 @@
  * Waits until a URL answers, then exits. Used to start the second e2e build only after the first
  * build is done and served: both builds share Astro's and Vite's caches in site/.
  */
-
+import process from 'node:process';
 
 const [url, timeoutSeconds = '300'] = process.argv.slice(2);
 if (!url) {
