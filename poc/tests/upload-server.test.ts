@@ -77,6 +77,9 @@ describe('upload server', () => {
     expect(page.body).toContain('PDF wird hochgeladen');
     expect(page.body).toContain('1024');
     expect(page.body).toContain("location.pathname + '/preview'");
+    for (const step of ['[1024, 0.8]', '[1024, 0.6]', '[1024, 0.45]', '[768, 0.6]'])
+      expect(page.body).toContain(step);
+    expect(page.body).toContain('300 * 1024');
   });
 
   it('stores a PDF unchanged as <id>.pdf', async () => {
@@ -161,6 +164,67 @@ describe('upload preview', () => {
     server?.close();
     const expired = await setup({}, new Date('2026-12-01T10:31:00Z'));
     expect((await call(expired.port, 'POST', `/u/${ID}/preview`, jpeg(100))).status).toBe(410);
+  });
+});
+
+/** Starts a POST, sends the first chunk and returns a function that finishes it. */
+function startCall(port: number, path: string, first: Buffer, rest: Buffer) {
+  let finish: (() => Promise<{ status: number; body: string }>) | undefined;
+  const done = new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        path,
+        method: 'POST',
+        headers: { 'content-length': first.length + rest.length },
+      },
+      (res) => {
+        let text = '';
+        res.on('data', (chunk) => (text += chunk));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }));
+      },
+    );
+    req.on('error', reject);
+    req.write(first);
+    finish = () => {
+      req.end(rest);
+      return done;
+    };
+  });
+  return async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return finish?.() ?? done;
+  };
+}
+
+describe('upload preview races', () => {
+  it('refuses a preview with 409 when the main file arrived while it was sent', async () => {
+    const { port, pocDir } = await setup();
+    const preview = jpeg(1000);
+    const finishPreview = startCall(
+      port,
+      `/u/${ID}/preview`,
+      preview.subarray(0, 10),
+      preview.subarray(10),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
+    expect((await finishPreview()).status).toBe(409);
+    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
+    expect(record.file).toBe(`${ID}.webp`);
+    expect(record.preview).toBeUndefined();
+    await expect(readFile(join(pocDir, 'uploads', `${ID}-preview.jpg`))).rejects.toThrow();
+  });
+
+  it('keeps a preview stored while the main file was being sent', async () => {
+    const { port, pocDir } = await setup();
+    const finishMain = startCall(port, `/u/${ID}`, WEBP.subarray(0, 12), WEBP.subarray(12));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(1000))).status).toBe(200);
+    expect((await finishMain()).status).toBe(200);
+    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
+    expect(record).toMatchObject({ file: `${ID}.webp`, preview: `${ID}-preview.jpg` });
   });
 });
 

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resultText, type ToolResult } from '../src/result.ts';
@@ -70,6 +70,26 @@ describe('view_upload', () => {
     expect(images(await viewUpload(ctx, { uploadId: id }))).toEqual([
       { type: 'image', mimeType: 'image/png', data: PNG.toString('base64') },
     ]);
+  });
+
+  it('falls back to the uploaded image when the preview file is missing', async () => {
+    const { ctx } = await createTestPoc();
+    const id = await receive(ctx, 'png', PNG, JPEG);
+    await rm(join(ctx.config.pocDir, 'uploads', `${id}-preview.jpg`));
+    expect(images(await viewUpload(ctx, { uploadId: id }))).toEqual([
+      { type: 'image', mimeType: 'image/png', data: PNG.toString('base64') },
+    ]);
+  });
+
+  it('asks for a new upload when the uploaded file is missing', async () => {
+    const { ctx } = await createTestPoc();
+    const id = await receive(ctx, 'png', PNG);
+    await rm(join(ctx.config.pocDir, 'uploads', `${id}.png`));
+    const result = await viewUpload(ctx, { uploadId: id });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe(
+      'Die hochgeladene Datei fehlt. Bitte request_upload erneut aufrufen und die Datei noch einmal hochladen.',
+    );
   });
 
   it('says that a PDF cannot be seen and returns text only', async () => {

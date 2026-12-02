@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
@@ -11,6 +11,9 @@ export const viewUploadShape = {
 export interface ViewUploadInput {
   uploadId: string;
 }
+
+const MISSING_FILE =
+  'Die hochgeladene Datei fehlt. Bitte request_upload erneut aufrufen und die Datei noch einmal hochladen.';
 
 const MIME_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -38,6 +41,13 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
       ? `Diese Datei wurde schon als ${upload.usedAs} gespeichert; zum erneuten Verwenden file: "${upload.usedAs}" angeben. `
       : 'Diese Datei wurde schon verwendet; für ein weiteres Foto request_upload erneut aufrufen. ';
   if (upload.ext === 'pdf') {
+    if (
+      !(await access(upload.path).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return fail(MISSING_FILE);
     return {
       content: [
         {
@@ -50,7 +60,8 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
     };
   }
   const preview = await readOptional(upload.previewPath);
-  const image = preview ?? (await readFile(upload.path));
+  const image = preview ?? (await readOptional(upload.path));
+  if (!image) return fail(MISSING_FILE);
   const mimeType = preview ? 'image/jpeg' : (MIME_TYPES[upload.ext] ?? 'image/jpeg');
   return {
     content: [

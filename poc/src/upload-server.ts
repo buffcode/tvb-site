@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { messagePage } from './static-server.ts';
@@ -70,12 +70,19 @@ input.addEventListener('change', async () => {
     }
     status.textContent = 'Foto wird hochgeladen …';
     try {
-      const previewScale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
-      const previewCanvas = document.createElement('canvas');
-      previewCanvas.width = Math.round(bitmap.width * previewScale);
-      previewCanvas.height = Math.round(bitmap.height * previewScale);
-      previewCanvas.getContext('2d').drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
-      const preview = await new Promise((resolve) => previewCanvas.toBlob(resolve, 'image/jpeg', 0.8));
+      let preview = null;
+      for (const [size, quality] of [[1024, 0.8], [1024, 0.6], [1024, 0.45], [768, 0.6]]) {
+        const previewScale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+        const previewCanvas = document.createElement('canvas');
+        previewCanvas.width = Math.round(bitmap.width * previewScale);
+        previewCanvas.height = Math.round(bitmap.height * previewScale);
+        previewCanvas.getContext('2d').drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+        const candidate = await new Promise((resolve) => previewCanvas.toBlob(resolve, 'image/jpeg', quality));
+        if (candidate && candidate.size <= 300 * 1024) {
+          preview = candidate;
+          break;
+        }
+      }
       if (preview) {
         await fetch(location.pathname + '/preview', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: preview });
       }
@@ -116,6 +123,14 @@ function readBody(req: IncomingMessage, limit: number): Promise<Buffer | 'too-la
   });
 }
 
+async function readRecord(path: string): Promise<UploadRecord | undefined> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8')) as UploadRecord;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Upload page and endpoint for records created by the MCP tool request_upload. */
 export function createUploadHandler(pocDir: string, now: () => Date = () => new Date()) {
   const handle = createUploadRoutes(pocDir, now);
@@ -136,14 +151,7 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
     const id = match?.[1];
     const isPreview = Boolean(match?.[2]);
     const recordPath = id ? join(pocDir, 'uploads', `${id}.json`) : '';
-    let record: UploadRecord | undefined;
-    if (id) {
-      try {
-        record = JSON.parse(await readFile(recordPath, 'utf8')) as UploadRecord;
-      } catch {
-        record = undefined;
-      }
-    }
+    const record = id ? await readRecord(recordPath) : undefined;
     const isPost = req.method === 'POST';
     if (!id || !record) {
       req.resume();
@@ -184,7 +192,9 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
       return text(res, 413, 'Das Foto ist zu groß (höchstens 2 MB).');
     const file = `${id}.${type}`;
     await writeFile(join(pocDir, 'uploads', file), body);
-    await writeFile(recordPath, JSON.stringify({ ...record, file }, null, 2));
+    // Re-read right before writing: a preview may have been stored while the body arrived.
+    const current = (await readRecord(recordPath)) ?? record;
+    await writeFile(recordPath, JSON.stringify({ ...current, file }, null, 2));
     return text(res, 200, 'ok');
   };
 }
@@ -201,6 +211,13 @@ async function storePreview(
   if (detectUploadType(body) !== 'jpg') return text(res, 415, 'Die Vorschau muss ein JPEG sein.');
   const preview = `${id}-preview.jpg`;
   await writeFile(join(uploadsDir, preview), body);
-  await writeFile(join(uploadsDir, `${id}.json`), JSON.stringify({ ...record, preview }, null, 2));
+  // Re-read right before writing: the main file may have arrived while the preview was sent.
+  const recordPath = join(uploadsDir, `${id}.json`);
+  const current = (await readRecord(recordPath)) ?? record;
+  if (current.file) {
+    await rm(join(uploadsDir, preview), { force: true });
+    return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
+  }
+  await writeFile(recordPath, JSON.stringify({ ...current, preview }, null, 2));
   return text(res, 200, 'ok');
 }
