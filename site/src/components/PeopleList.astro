@@ -21,7 +21,7 @@ const people = Astro.props.roles.flatMap((resolved) => resolved.people);
           {person.phone && (
             <>
               {' '}
-              Tel. <a href={telHref(person.phone)}>{person.phone}</a>
+              Tel. <a class="dp-link" href={telHref(person.phone)}>{person.phone}</a>
             </>
           )}
         </>
