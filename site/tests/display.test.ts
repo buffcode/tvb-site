@@ -2,7 +2,7 @@ import { emptyStore, eventSchema, teamSchema, type ContentStore } from '@tvb/sch
 import { describe, expect, it } from 'vitest';
 import { addHeadingAnchors } from '../src/lib/headings.ts';
 import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from '../src/lib/images.ts';
-import { formatDateRange, formatWeekdayDate } from '../src/lib/site.ts';
+import { formatDateRange, formatWeekdayDate, today } from '../src/lib/site.ts';
 import {
   ageGroup,
   ageLabel,
@@ -173,5 +173,13 @@ describe('ageGroup', () => {
     expect(ageGroup('D')).toBe('jugend');
     expect(ageGroup('A')).toBe('jugend');
     expect(ageGroup('senior')).toBe('erwachsene');
+  });
+});
+
+describe('today', () => {
+  it('uses the calendar date in Berlin, not in UTC', () => {
+    expect(today(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
+    expect(today(new Date('2026-07-10T22:30:00Z'))).toBe('2026-07-11');
+    expect(today(new Date('2026-07-10T12:00:00Z'))).toBe('2026-07-10');
   });
 });

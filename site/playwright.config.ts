@@ -17,10 +17,11 @@ export default defineConfig({
     },
     {
       // Content template plus a full navigation.yaml and home.yaml, built into its own folder.
-      command: `node e2e/prepare-content.ts ${CUSTOM_CONTENT} && CONTENT_DIR=${CUSTOM_CONTENT} SITE_OUT_DIR=${CUSTOM_OUT} npm run build && CONTENT_DIR=${CUSTOM_CONTENT} SITE_OUT_DIR=${CUSTOM_OUT} npm run preview -- --ignore-lock --port ${CUSTOM_PORT}`,
+      // Starts after the default build is served, so the two builds never share the caches at once.
+      command: `node e2e/wait-for-url.ts http://localhost:${DEFAULT_PORT}/ && node e2e/prepare-content.ts ${CUSTOM_CONTENT} && CONTENT_DIR=${CUSTOM_CONTENT} SITE_OUT_DIR=${CUSTOM_OUT} npm run build && CONTENT_DIR=${CUSTOM_CONTENT} SITE_OUT_DIR=${CUSTOM_OUT} npm run preview -- --ignore-lock --port ${CUSTOM_PORT}`,
       url: `http://localhost:${CUSTOM_PORT}/`,
       reuseExistingServer: false,
-      timeout: 180_000,
+      timeout: 360_000,
     },
   ],
   projects: [
