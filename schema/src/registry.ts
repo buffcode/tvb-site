@@ -1,3 +1,5 @@
+import type { Home } from './home.ts';
+import type { Navigation } from './navigation.ts';
 import type { Redirect } from './redirects.ts';
 import {
   departmentSchema,
@@ -41,10 +43,13 @@ export const collections = {
 export type CollectionName = keyof typeof collections;
 export const COLLECTION_NAMES = Object.keys(collections) as CollectionName[];
 
+/** Content files at the root of the content repo. */
+export const ROOT_FILES = ['redirects.yaml', 'navigation.yaml', 'home.yaml'] as const;
+
 export const ALLOWED_ROOT_ENTRIES: ReadonlySet<string> = new Set([
   ...COLLECTION_NAMES,
   'media',
-  'redirects.yaml',
+  ...ROOT_FILES,
   'AGENTS.md',
   'README.md',
   '.git',
@@ -91,6 +96,10 @@ export interface ContentStore {
   media: string[];
   /** From `redirects.yaml`; empty when the file is absent. */
   redirects: Redirect[];
+  /** From `navigation.yaml`; undefined when the file is absent (the site shows its default menu). */
+  navigation?: Navigation;
+  /** From `home.yaml`; undefined when the file is absent (the site shows its default home page). */
+  home?: Home;
 }
 
 export interface ContentIssue {

@@ -7,9 +7,12 @@ import { splitFrontmatter } from './frontmatter.ts';
 import { markdownSchema } from './markdown.ts';
 import { ID_PATTERN, MEDIA_FILE_PATTERN } from './primitives.ts';
 import { checkReferences, checkRequiredPages } from './references.ts';
+import { HOME_FILE, homeSchema, checkHome } from './home.ts';
+import { NAVIGATION_FILE, checkNavigation, navigationSchema } from './navigation.ts';
 import { REDIRECTS_FILE, checkRedirects, redirectListSchema } from './redirects.ts';
 import {
   ALLOWED_ROOT_ENTRIES,
+  ROOT_FILES,
   COLLECTION_NAMES,
   collections,
   emptyStore,
@@ -144,31 +147,44 @@ async function loadMedia(root: string, store: ContentStore, issues: ContentIssue
   }
 }
 
+/** Reads and parses a YAML file of the content root; undefined (with an issue) when unusable or absent. */
+async function readRootYaml(
+  root: string,
+  file: string,
+  issues: ContentIssue[],
+): Promise<{ data: unknown } | undefined> {
+  let size: number;
+  try {
+    size = (await stat(join(root, file))).size;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; // optional file
+    issues.push({ file, path: '', message: 'Datei nicht lesbar' });
+    return undefined;
+  }
+  if (size > MAX_FILE_BYTES) {
+    issues.push({ file, path: '', message: 'Datei ist zu groß (max. 256 KB)' });
+    return undefined;
+  }
+  try {
+    return { data: parseYaml(await readFile(join(root, file), 'utf8'), { maxAliasCount: 20 }) };
+  } catch (error) {
+    issues.push({ file, path: '', message: `YAML-Fehler: ${(error as Error).message}` });
+    return undefined;
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 async function loadRedirects(
   root: string,
   store: ContentStore,
   issues: ContentIssue[],
 ): Promise<void> {
   const file = REDIRECTS_FILE;
-  let size: number;
-  try {
-    size = (await stat(join(root, file))).size;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; // no file: no redirects
-    issues.push({ file, path: '', message: 'Datei nicht lesbar' });
-    return;
-  }
-  if (size > MAX_FILE_BYTES) {
-    issues.push({ file, path: '', message: 'Datei ist zu groß (max. 256 KB)' });
-    return;
-  }
-  let data: unknown;
-  try {
-    data = parseYaml(await readFile(join(root, file), 'utf8'), { maxAliasCount: 20 }) ?? [];
-  } catch (error) {
-    issues.push({ file, path: '', message: `YAML-Fehler: ${(error as Error).message}` });
-    return;
-  }
+  const read = await readRootYaml(root, file, issues);
+  if (!read) return;
+  const data = read.data ?? [];
   if (!Array.isArray(data)) {
     issues.push({
       file,
@@ -180,6 +196,44 @@ async function loadRedirects(
   const result = redirectListSchema.safeParse(data);
   if (result.success) store.redirects = result.data;
   else issues.push(...zodIssues(file, result.error));
+}
+
+async function loadNavigation(
+  root: string,
+  store: ContentStore,
+  issues: ContentIssue[],
+): Promise<void> {
+  const read = await readRootYaml(root, NAVIGATION_FILE, issues);
+  if (!read) return;
+  const data = read.data ?? {};
+  if (!isRecord(data)) {
+    issues.push({
+      file: NAVIGATION_FILE,
+      path: '',
+      message: 'Erwartet wird eine Zuordnung mit "main:" und optional "footer:"',
+    });
+    return;
+  }
+  const result = navigationSchema.safeParse(data);
+  if (result.success) store.navigation = result.data;
+  else issues.push(...zodIssues(NAVIGATION_FILE, result.error));
+}
+
+async function loadHome(root: string, store: ContentStore, issues: ContentIssue[]): Promise<void> {
+  const read = await readRootYaml(root, HOME_FILE, issues);
+  if (!read) return;
+  const data = read.data ?? {};
+  if (!isRecord(data)) {
+    issues.push({
+      file: HOME_FILE,
+      path: '',
+      message: 'Erwartet wird eine Zuordnung mit "sections:"',
+    });
+    return;
+  }
+  const result = homeSchema.safeParse(data);
+  if (result.success) store.home = result.data;
+  else issues.push(...zodIssues(HOME_FILE, result.error));
 }
 
 export async function loadContent(dir: string): Promise<LoadResult> {
@@ -208,7 +262,7 @@ export async function loadContent(dir: string): Promise<LoadResult> {
     } else if (FOLDER_NAMES.has(entry.name) && !entry.isDirectory()) {
       issues.push({ file: entry.name, path: '', message: 'Muss ein Ordner sein' });
       unusable.add(entry.name);
-    } else if (entry.name === REDIRECTS_FILE && !entry.isFile()) {
+    } else if ((ROOT_FILES as readonly string[]).includes(entry.name) && !entry.isFile()) {
       issues.push({ file: entry.name, path: '', message: 'Muss eine Datei sein' });
       unusable.add(entry.name);
     }
@@ -218,7 +272,15 @@ export async function loadContent(dir: string): Promise<LoadResult> {
   }
   if (!unusable.has('media')) await loadMedia(dir, store, issues);
   if (!unusable.has(REDIRECTS_FILE)) await loadRedirects(dir, store, issues);
-  issues.push(...checkReferences(store), ...checkRequiredPages(store), ...checkRedirects(store));
+  if (!unusable.has(NAVIGATION_FILE)) await loadNavigation(dir, store, issues);
+  if (!unusable.has(HOME_FILE)) await loadHome(dir, store, issues);
+  issues.push(
+    ...checkReferences(store),
+    ...checkRequiredPages(store),
+    ...checkRedirects(store),
+    ...checkNavigation(store),
+    ...checkHome(store),
+  );
   return issues.length === 0 ? { ok: true, store } : { ok: false, issues };
 }
 
