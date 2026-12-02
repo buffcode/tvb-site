@@ -44,6 +44,11 @@ export function visibleSections(sections: readonly Section[], today: string): Se
   return sections.filter((section) => section.type !== 'notice' || isNoticeVisible(section, today));
 }
 
+/** The hero section carries the page's h1; without one the page gets a visually hidden h1. */
+export function needsHiddenHeading(sections: readonly Section[]): boolean {
+  return !sections.some((section) => section.type === 'hero');
+}
+
 /** Events that a `series` section already shows; the event lists skip them. */
 export function excludedEventIds(store: ContentStore, sections: readonly Section[]): Set<string> {
   const ids = new Set<string>();
@@ -55,10 +60,7 @@ export function excludedEventIds(store: ContentStore, sections: readonly Section
   return ids;
 }
 
-/**
- * Upcoming events of an events section. Events carry no team, so only `series` can filter; the
- * `team` option of the section has nothing to match.
- */
+/** Upcoming events of an events section, optionally only those of one series. */
 export function eventsForSection(
   store: ContentStore,
   section: SectionOf<'events'>,

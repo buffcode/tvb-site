@@ -16,6 +16,7 @@ import {
   resolveButton,
   excludedEventIds,
   homeSections,
+  needsHiddenHeading,
   isNoticeVisible,
   newsForSection,
   sponsorsForSection,
@@ -276,5 +277,15 @@ describe('highlightCard and resolveButton', () => {
     ).toBe(true);
     expect(resolveButton(store, { label: 'x', target: 'news:fehlt' })).toBeUndefined();
     expect(resolveButton(store, undefined)).toBeUndefined();
+  });
+});
+
+describe('needsHiddenHeading', () => {
+  it('is needed when no hero section is shown, since the hero carries the h1', () => {
+    expect(needsHiddenHeading([{ type: 'teams', group: 'all' }])).toBe(true);
+    expect(needsHiddenHeading([])).toBe(true);
+  });
+  it('is not needed with a hero section', () => {
+    expect(needsHiddenHeading(DEFAULT_HOME.sections)).toBe(false);
   });
 });

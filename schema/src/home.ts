@@ -92,18 +92,12 @@ const highlightSchema = z.strictObject({
   variant: z.enum(['large', 'compact']).default('large'),
 });
 
-const eventsSchema = z
-  .strictObject({
-    type: z.literal('events'),
-    count: countSchema.default(3),
-    variant: z.enum(['list', 'cards']).default('list'),
-    team: idSchema.optional(),
-    series: idSchema.optional(),
-  })
-  .refine(atMostOne('team', 'series'), {
-    path: ['series'],
-    message: 'Entweder team oder series angeben, nicht beides',
-  });
+const eventsSchema = z.strictObject({
+  type: z.literal('events'),
+  count: countSchema.default(3),
+  variant: z.enum(['list', 'cards']).default('list'),
+  series: idSchema.optional(),
+});
 
 const newsSchema = z
   .strictObject({
@@ -219,9 +213,6 @@ export function checkHome(store: ContentStore): ContentIssue[] {
         break;
       case 'highlight':
         target(at('target'), section.target);
-        break;
-      case 'events':
-        exists(at('team'), 'Mannschaft', section.team, teamIds);
         break;
       case 'news':
         exists(at('team'), 'Mannschaft', section.team, teamIds);

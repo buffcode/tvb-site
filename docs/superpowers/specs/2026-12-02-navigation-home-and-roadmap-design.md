@@ -85,7 +85,7 @@ sections:                     # 1–12, in display order
   - type: highlight
     target: news:2026-12-01-damen-gewinnen-derby
     variant: large             # large | compact
-  - { type: events, count: 3, variant: list, team: damen-1 }       # team or series optional
+  - { type: events, count: 3, variant: list, series: jugendturnier }  # series optional (events carry no team)
   - { type: news, count: 3, variant: cards, department: tischtennis }
   - { type: teams, group: youth }                                   # all | youth | seniors
   - { type: text-image, title: …, text: …, image: {…}, imagePosition: right, button: {…} }

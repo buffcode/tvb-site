@@ -87,6 +87,11 @@ test.describe('Menü aus navigation.yaml', () => {
 });
 
 test.describe('Startseite aus home.yaml', () => {
+  test('genau eine h1', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('h1')).toHaveCount(1);
+  });
+
   test('alle Abschnitte stehen in der festgelegten Reihenfolge', async ({ page }) => {
     await page.goto('/');
     const headings = await page.locator('main section[aria-labelledby]').evaluateAll((sections) =>

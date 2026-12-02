@@ -43,6 +43,11 @@ for (const [path, heading] of routes) {
   });
 }
 
+test('Startseite hat genau eine h1', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('h1')).toHaveCount(1);
+});
+
 test('Fußzeile verlinkt Prävention, Impressum und Datenschutz', async ({ page }) => {
   await page.goto('/');
   const footer = page.getByRole('navigation', { name: 'Rechtliches und Hilfe' });

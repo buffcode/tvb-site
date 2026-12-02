@@ -30,7 +30,7 @@ describe('home.yaml in loadContent', () => {
         `{ type: hero, title: Hallo, text: "Mit **Text**", image: ${IMAGE}, button: { label: Los, target: area:trainingszeiten }, variant: text }`,
         '{ type: notice, title: Halle zu, text: Kein Training., tone: warning, visibleFrom: 2026-12-20, visibleUntil: 2027-01-06 }',
         '{ type: highlight, target: "news:2026-12-01-derby", variant: compact }',
-        '{ type: events, count: 2, variant: cards, team: damen-1 }',
+        '{ type: events, count: 2, variant: cards, series: jugendturnier }',
         '{ type: news, count: 6 }',
         '{ type: teams, group: youth }',
         `{ type: text-image, title: T, text: X, image: ${IMAGE}, imagePosition: left, button: { label: Mehr, target: "https://example.org/" } }`,
@@ -195,17 +195,11 @@ describe('home.yaml in loadContent', () => {
     ).toContainEqual(expect.objectContaining({ path: 'sections.0.image.alt' }));
   });
 
-  it('refuses team and series together, team and department together', async () => {
+  it('refuses team and department together on news, and a team on events', async () => {
     expect(
-      (
-        await issues(
-          sections(
-            '{ type: events, team: a, series: b }',
-            '{ type: news, team: a, department: b }',
-          ),
-        )
-      ).map((i) => i.path),
-    ).toEqual(expect.arrayContaining(['sections.0.series', 'sections.1.department']));
+      (await issues(sections('{ type: news, team: a, department: b }'))).map((i) => i.path),
+    ).toEqual(expect.arrayContaining(['sections.0.department']));
+    expect((await issues(sections('{ type: events, team: damen-1 }'))).length).toBeGreaterThan(0);
   });
 
   it('refuses a notice that ends before it starts and invalid dates', async () => {
@@ -260,16 +254,13 @@ describe('home.yaml in loadContent', () => {
   });
 
   it('reports a missing team, department or image file', async () => {
-    const found = await issues(
-      sections(
-        `{ type: events, team: weg }`,
-        '{ type: news, department: weg }',
-        `{ type: text-image, title: T, text: X, image: ${IMAGE} }`,
-      ),
+    const image = `{ type: text-image, title: T, text: X, image: ${IMAGE} }`;
+    const team = await issues(sections('{ type: news, team: weg }', image));
+    expect(team.map((i) => i.path)).toEqual(
+      expect.arrayContaining(['sections.0.team', 'sections.1.image.file']),
     );
-    expect(found.map((i) => i.path)).toEqual(
-      expect.arrayContaining(['sections.0.team', 'sections.1.department', 'sections.2.image.file']),
-    );
+    const department = await issues(sections('{ type: news, department: weg }'));
+    expect(department.map((i) => i.path)).toContain('sections.0.department');
   });
 
   it('refuses a file that is not a mapping or has no sections', async () => {
