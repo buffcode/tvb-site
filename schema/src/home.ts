@@ -253,7 +253,7 @@ export const DEFAULT_HOME: Home = {
     {
       type: 'hero',
       title: 'Handball in Biefang seit 1912',
-      button: { label: 'Probetraining', target: 'area:trainingszeiten' },
+      button: { label: 'Probetraining', target: 'area:trainingszeiten#probetraining' },
       secondaryButton: { label: 'Termine', target: 'area:termine' },
       variant: 'image',
     },

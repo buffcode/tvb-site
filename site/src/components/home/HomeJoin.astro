@@ -1,0 +1,59 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { resolveButton } from '../../lib/home.ts';
+import Markdown from '../Markdown.astro';
+import HomeButton from './HomeButton.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'join' }>;
+  store: ContentStore;
+  index: number;
+}
+
+const { section, store, index } = Astro.props;
+const primary = resolveButton(store, section.button);
+const secondary = resolveButton(store, section.secondaryButton);
+---
+
+<section class="sec" aria-labelledby={`join-${index}`}>
+  <div class="join">
+    <h2 id={`join-${index}`}>{section.title}</h2>
+    <Markdown text={section.text} />
+    {
+      (primary || secondary) && (
+        <div class="row">
+          {primary && <HomeButton button={primary} kind="primary" />}
+          {secondary && <HomeButton button={secondary} kind="secondary" />}
+        </div>
+      )
+    }
+  </div>
+</section>
+
+<style>
+  .join {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--dp-space-4);
+    padding: var(--dp-space-5);
+    border-left: 10px solid var(--dp-color-accent);
+    border-radius: var(--dp-radius-md);
+    background: var(--tint);
+  }
+  .join h2 {
+    font-size: var(--dp-text-xl);
+  }
+  .join :global(.markdown) {
+    max-width: 58ch;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--dp-space-3);
+  }
+  @media (min-width: 760px) {
+    .join {
+      padding: var(--dp-space-6);
+    }
+  }
+</style>

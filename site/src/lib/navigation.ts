@@ -1,4 +1,10 @@
-import type { ContentStore, Page } from '@tvb/schema';
+import {
+  defaultNavigation,
+  emptyStore,
+  resolveTarget,
+  type ContentStore,
+  type Page,
+} from '@tvb/schema';
 import { active } from './views.ts';
 
 export interface NavLink {
@@ -57,10 +63,82 @@ const LEGAL: NavLink[] = [
   { href: '/praevention/', label: 'Prävention', text: SECTION_TEXT.prevention },
 ];
 
-/** Up to `limit` other pages of the first group that contains `path`. */
+export interface MenuLink {
+  label: string;
+  href: string;
+  /** Leads away from the site (https target); marked for screen readers. */
+  external: boolean;
+}
+
+export interface MenuItem {
+  label: string;
+  /** Set on a plain link, absent on a group. */
+  href?: string;
+  external: boolean;
+  /** Submenu entries of a group. */
+  children?: MenuLink[];
+}
+
+export interface SiteMenu {
+  main: MenuItem[];
+  /** Editable footer links; the legal links are fixed in the layout. */
+  footer: MenuLink[];
+}
+
+const pathOf = (href: string): string => href.split('#')[0] ?? href;
+
+/** Whether `href` is the current page or an ancestor of it; external links never are. */
+export function isCurrent(href: string, path: string): boolean {
+  return href.startsWith('/') && path.startsWith(pathOf(href));
+}
+
+const present = <T>(value: T | undefined): value is T => value !== undefined;
+
+/** The menu from `navigation.yaml`, or today's menu without it; targets that do not resolve are left out. */
+export function siteMenu(store: ContentStore): SiteMenu {
+  const navigation = store.navigation ?? defaultNavigation(store);
+  const link = (entry: { label: string; target: string }): MenuLink | undefined => {
+    const href = resolveTarget(entry.target, store);
+    return href === undefined
+      ? undefined
+      : { label: entry.label, href, external: href.startsWith('https://') };
+  };
+  const main = navigation.main.flatMap((item): MenuItem[] => {
+    if (item.children) {
+      const children = item.children.map(link).filter(present);
+      return children.length > 0 ? [{ label: item.label, external: false, children }] : [];
+    }
+    const resolved =
+      item.target === undefined ? undefined : link({ label: item.label, target: item.target });
+    return resolved ? [resolved] : [];
+  });
+  return { main, footer: navigation.footer.map(link).filter(present) };
+}
+
+const KNOWN_TEXT = new Map<string, string>(
+  [...clubMenu(emptyStore()), ...HANDBALL, ...LEGAL].map((link) => [link.href, link.text]),
+);
+
+/** Short line under a related link: known for fixed pages, the section for content pages. */
+function relatedText(store: ContentStore, href: string): string {
+  const known = KNOWN_TEXT.get(pathOf(href));
+  if (known) return known;
+  const page = active(store.pages).find((entry) => `/${entry.id}/` === pathOf(href));
+  return page?.section ? SECTION_TEXT[page.section] : '';
+}
+
+/**
+ * Up to `limit` other pages of the submenu that contains `path`. Outside every submenu, the fixed
+ * handball and legal groups apply.
+ */
 export function relatedLinks(store: ContentStore, path: string, limit = 4): NavLink[] {
-  const group = [clubMenu(store), HANDBALL, LEGAL].find((links) =>
-    links.some((link) => link.href === path),
-  );
-  return (group ?? []).filter((link) => link.href !== path).slice(0, limit);
+  const submenus = siteMenu(store).main.flatMap((item) => (item.children ? [item.children] : []));
+  const fixed = [HANDBALL, LEGAL];
+  const group =
+    submenus.find((links) => links.some((link) => pathOf(link.href) === path)) ??
+    fixed.find((links) => links.some((link) => link.href === path));
+  return (group ?? [])
+    .filter((link) => pathOf(link.href) !== path)
+    .slice(0, limit)
+    .map((link) => ({ href: link.href, label: link.label, text: relatedText(store, link.href) }));
 }

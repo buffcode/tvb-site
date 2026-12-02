@@ -1,0 +1,15 @@
+---
+import type { ResolvedButton } from '../../lib/home.ts';
+
+interface Props {
+  button: ResolvedButton;
+  kind?: 'primary' | 'secondary';
+}
+
+const { button, kind = 'primary' } = Astro.props;
+---
+
+<a class={`dp-button dp-button--${kind}`} href={button.href}>
+  {button.label}
+  {button.external && <span class="dp-visually-hidden"> (externer Link)</span>}
+</a>

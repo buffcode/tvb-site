@@ -47,9 +47,12 @@ export const ENTRY_TARGET_PREFIXES = {
 } as const satisfies Record<string, CollectionName>;
 export type EntryTargetPrefix = keyof typeof ENTRY_TARGET_PREFIXES;
 
+/** Optional anchor on an area or entry target, for example `area:trainingszeiten#probetraining`. */
+const FRAGMENT_PATTERN = /^[a-z0-9-]+$/;
+
 export type ParsedTarget =
-  | { kind: 'area'; key: AreaKey }
-  | { kind: 'entry'; collection: CollectionName; id: string }
+  | { kind: 'area'; key: AreaKey; fragment?: string }
+  | { kind: 'entry'; collection: CollectionName; id: string; fragment?: string }
   | { kind: 'external'; url: string };
 
 const TARGET_HELP = `area:<Bereich>, page:<id>, team:<id>, department:<id>, event:<id>, news:<id> oder ein https-Link`;
@@ -62,10 +65,15 @@ export function parseTarget(target: string): ParsedTarget | undefined {
   const colon = target.indexOf(':');
   if (colon < 0) return undefined;
   const prefix = target.slice(0, colon);
-  const value = target.slice(colon + 1);
+  const rest = target.slice(colon + 1);
+  const hash = rest.indexOf('#');
+  const value = hash < 0 ? rest : rest.slice(0, hash);
+  const fragment = hash < 0 ? undefined : rest.slice(hash + 1);
+  if (fragment !== undefined && !FRAGMENT_PATTERN.test(fragment)) return undefined;
+  const anchor = fragment === undefined ? {} : { fragment };
   if (prefix === 'area') {
     return Object.hasOwn(AREA_ADDRESSES, value)
-      ? { kind: 'area', key: value as AreaKey }
+      ? { kind: 'area', key: value as AreaKey, ...anchor }
       : undefined;
   }
   if (Object.hasOwn(ENTRY_TARGET_PREFIXES, prefix) && ID_PATTERN.test(value)) {
@@ -73,6 +81,7 @@ export function parseTarget(target: string): ParsedTarget | undefined {
       kind: 'entry',
       collection: ENTRY_TARGET_PREFIXES[prefix as EntryTargetPrefix],
       id: value,
+      ...anchor,
     };
   }
   return undefined;
@@ -83,7 +92,7 @@ export const targetSchema = z.string().superRefine((value, ctx) => {
   if (value.startsWith('area:')) {
     ctx.addIssue({
       code: 'custom',
-      message: `Unbekannter Bereich "${value.slice(5)}". Erlaubt: ${AREA_KEYS.join(', ')}`,
+      message: `Unbekannter Bereich "${value.slice(5).split('#')[0]}". Erlaubt: ${AREA_KEYS.join(', ')}`,
     });
   } else {
     ctx.addIssue({ code: 'custom', message: `Ungültiges Ziel. Erlaubt: ${TARGET_HELP}` });
@@ -192,10 +201,12 @@ export type Navigation = z.infer<typeof navigationSchema>;
 export function resolveTarget(target: string, store: ContentStore): string | undefined {
   const parsed = parseTarget(target);
   if (!parsed) return undefined;
-  if (parsed.kind === 'area') return AREA_ADDRESSES[parsed.key];
+  const anchor = parsed.kind !== 'external' && parsed.fragment ? `#${parsed.fragment}` : '';
+  if (parsed.kind === 'area') return `${AREA_ADDRESSES[parsed.key]}${anchor}`;
   if (parsed.kind === 'external') return parsed.url;
   const exists = (store[parsed.collection] as { id: string }[]).some((e) => e.id === parsed.id);
-  return exists ? entryAddress(parsed.collection, parsed.id) : undefined;
+  const address = exists ? entryAddress(parsed.collection, parsed.id) : undefined;
+  return address === undefined ? undefined : `${address}${anchor}`;
 }
 
 /** German problem description for a target that points into the void or to an archived entry. */
@@ -257,13 +268,16 @@ export const DEFAULT_NAVIGATION: Navigation = {
 
 /** The menu a site without `navigation.yaml` shows: the default plus the club pages, in today's order. */
 export function defaultNavigation(store: ContentStore): Navigation {
+  const [club, ...rest] = DEFAULT_NAVIGATION.main;
+  const fixed = club?.children ?? [];
+  // The fixed entries always stay; only the club pages are capped.
+  const room = MAX_CHILDREN - fixed.length;
   const clubPages = store.pages
     .filter((page) => !page.archived && page.section === 'club')
     .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'))
+    .slice(0, room)
     .map((page) => ({ label: page.title.slice(0, MAX_LABEL_LENGTH), target: `page:${page.id}` }));
-  const [club, ...rest] = DEFAULT_NAVIGATION.main;
-  const fixed = club?.children ?? [];
   // Today: Vorstand, Beiträge, club pages, then the remaining fixed entries.
-  const children = [...fixed.slice(0, 2), ...clubPages, ...fixed.slice(2)].slice(0, MAX_CHILDREN);
+  const children = [...fixed.slice(0, 2), ...clubPages, ...fixed.slice(2)];
   return { ...DEFAULT_NAVIGATION, main: [{ label: 'Verein', children }, ...rest] };
 }

@@ -1,0 +1,49 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { currentEvent, newsExcerpt } from '../../lib/views.ts';
+import { SITE_PICTURES } from '../../lib/picture.ts';
+import { today } from '../../lib/site.ts';
+import ContentItem from '../ContentItem.astro';
+import { eventMeta } from '../../lib/home.ts';
+
+interface Props {
+  section: Extract<Section, { type: 'series' }>;
+  store: ContentStore;
+}
+
+const { section, store } = Astro.props;
+const now = today();
+const event = currentEvent(store, section.series);
+const venue = event && store.venues.find((entry) => entry.id === event.venue)?.name;
+---
+
+{
+  event && (
+    <section class="highlight" aria-labelledby="series-title">
+      <p class="cap">{event.end >= now ? 'Nächster Höhepunkt' : section.series === 'jugendturnier' ? 'Unser Jugendturnier' : 'Zuletzt'}</p>
+      <div class="slot">
+        <ContentItem
+          type="event"
+          layout="feature"
+          title={event.title}
+          titleLevel={2}
+          titleId="series-title"
+          meta={eventMeta(event, venue)}
+          text={event.description && newsExcerpt(event.description)}
+          picture={SITE_PICTURES.tournament}
+          action={{ href: section.series === 'jugendturnier' ? '/jugendturnier/' : `/termine/${event.id}/`, label: 'Zum Termin' }}
+        />
+      </div>
+    </section>
+  )
+}
+
+<style>
+  .highlight {
+    margin-top: var(--dp-space-5);
+  }
+  .highlight .cap {
+    margin-bottom: var(--dp-space-2);
+    font-size: 1.15rem;
+  }
+</style>

@@ -1,0 +1,44 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { newsForSection } from '../../lib/home.ts';
+import { contentPicture } from '../../lib/picture.ts';
+import { formatDate } from '../../lib/site.ts';
+import { newsExcerpt } from '../../lib/views.ts';
+import ContentItem from '../ContentItem.astro';
+import SectionHeading from '../SectionHeading.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'news' }>;
+  store: ContentStore;
+}
+
+const { section, store } = Astro.props;
+const news = newsForSection(store, section);
+const cards = section.variant === 'cards';
+---
+
+{
+  news.length > 0 && (
+    <section class="sec" aria-labelledby="aktuelles-title">
+      <SectionHeading id="aktuelles-title">Aktuelles</SectionHeading>
+      <ul class:list={cards ? 'ci-grid ci-grid--3' : 'ci-list'}>
+        {news.map((item) => (
+          <li class="slot">
+            <ContentItem
+              type="post"
+              layout={cards ? 'tile' : 'row'}
+              title={item.title}
+              meta={[{ date: item.date, label: formatDate(item.date) }]}
+              text={newsExcerpt(item.body)}
+              picture={item.image && contentPicture(item.image)}
+              action={{ href: `/aktuelles/${item.id}/`, label: 'Beitrag lesen' }}
+            />
+          </li>
+        ))}
+      </ul>
+      <p class="more">
+        <a class="dp-link" href="/aktuelles/">Alle Beiträge</a>
+      </p>
+    </section>
+  )
+}

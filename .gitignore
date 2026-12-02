@@ -5,3 +5,5 @@ site/test-results/
 site/playwright-report/
 .design-picker/
 .poc/
+site/.e2e-content/
+site/.e2e-dist/

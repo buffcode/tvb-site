@@ -6,6 +6,7 @@ import { contentDir } from './src/lib/content-dir.ts';
 
 export default defineConfig({
   site: 'https://www.tvbiefang1912.de',
+  outDir: process.env.SITE_OUT_DIR ?? './dist',
   trailingSlash: 'always',
   build: { format: 'directory' },
   integrations: [contentMedia(resolve(contentDir(), 'media')), redirectsFile(contentDir())],

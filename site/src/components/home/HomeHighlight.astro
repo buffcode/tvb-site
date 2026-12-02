@@ -1,0 +1,34 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { highlightCard } from '../../lib/home.ts';
+import ContentItem from '../ContentItem.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'highlight' }>;
+  store: ContentStore;
+  index: number;
+}
+
+const { section, store, index } = Astro.props;
+const card = highlightCard(store, section.target);
+---
+
+{
+  card && (
+    <section class="sec" aria-labelledby={`highlight-${index}`}>
+      <div class="slot">
+        <ContentItem
+          type={card.type}
+          layout={section.variant === 'large' ? 'feature' : 'row'}
+          title={card.title}
+          titleLevel={2}
+          titleId={`highlight-${index}`}
+          meta={card.meta}
+          text={card.text}
+          picture={card.picture}
+          action={{ href: card.href, label: card.actionLabel }}
+        />
+      </div>
+    </section>
+  )
+}

@@ -230,6 +230,21 @@ describe('resolveTarget', () => {
     expect(resolveTarget('news:2026-12-01-derby', store)).toBe('/aktuelles/2026-12-01-derby/');
   });
 
+  it('appends an anchor to area and entry targets', () => {
+    expect(resolveTarget('area:trainingszeiten#probetraining', store)).toBe(
+      '/trainingszeiten/#probetraining',
+    );
+    expect(resolveTarget('page:infos#anfahrt', store)).toBe('/infos/#anfahrt');
+    expect(resolveTarget('page:gibt-es-nicht#anfahrt', store)).toBeUndefined();
+  });
+
+  it('refuses malformed anchors', () => {
+    expect(resolveTarget('area:termine#', store)).toBeUndefined();
+    expect(resolveTarget('area:termine#Gross', store)).toBeUndefined();
+    expect(resolveTarget('area:termine#a#b', store)).toBeUndefined();
+    expect(resolveTarget('area:nope#x', store)).toBeUndefined();
+  });
+
   it('keeps external links unchanged', () => {
     expect(resolveTarget('https://example.org/a?b=1', store)).toBe('https://example.org/a?b=1');
   });
@@ -321,5 +336,31 @@ describe('DEFAULT_NAVIGATION', () => {
 
   it('covers every area key in the schema', () => {
     expect(AREA_KEYS).toHaveLength(14);
+  });
+
+  it('caps the club pages, not the fixed entries, when there are many', () => {
+    const store = emptyStore();
+    for (let n = 0; n < 15; n++) {
+      store.pages.push({
+        id: `seite-${String(n).padStart(2, '0')}`,
+        title: `Seite ${n}`,
+        section: 'club',
+        order: n,
+        archived: false,
+        body: '',
+      } as never);
+    }
+    const club = defaultNavigation(store).main[0]?.children?.map((c) => c.target) ?? [];
+    expect(club).toHaveLength(12);
+    expect(club.slice(0, 2)).toEqual(['area:vorstand', 'area:beitraege']);
+    expect(club.slice(-4)).toEqual([
+      'area:hallen',
+      'area:downloads',
+      'area:sponsoren',
+      'page:praevention',
+    ]);
+    expect(club).toContain('page:seite-05');
+    expect(club).not.toContain('page:seite-06');
+    expect(navigationSchema.safeParse(defaultNavigation(store)).success).toBe(true);
   });
 });

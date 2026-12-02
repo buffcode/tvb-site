@@ -5,7 +5,7 @@ import '../styles/components.css';
 import '../styles/base.css';
 import { getStore } from '../lib/content.ts';
 import { SITE_NAME } from '../lib/site.ts';
-import { clubMenu } from '../lib/navigation.ts';
+import { isCurrent, siteMenu } from '../lib/navigation.ts';
 
 export interface Crumb {
   label: string;
@@ -23,16 +23,7 @@ const { title, description, crumbs } = Astro.props;
 const current = Astro.url.pathname;
 const isHome = current === '/';
 
-const clubLinks = clubMenu(await getStore());
-const nav = [
-  { href: '/abteilungen/', label: 'Abteilungen' },
-  { href: '/mannschaften/', label: 'Mannschaften' },
-  { href: '/trainingszeiten/', label: 'Training' },
-  { href: '/termine/', label: 'Termine' },
-  { href: '/aktuelles/', label: 'Aktuelles' },
-  { href: '/kontakt/', label: 'Kontakt' },
-];
-const inClub = clubLinks.some((item) => current.startsWith(item.href)) || current.startsWith('/verein/');
+const menu = siteMenu(await getStore());
 const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
 ---
 
@@ -84,41 +75,44 @@ const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
               </button>
             </div>
             <ul class="nl">
-              <li>
-                <button
-                  class="dp-nav__item sub-toggle"
-                  type="button"
-                  aria-expanded="false"
-                  aria-controls="sub-club"
-                  aria-current={inClub ? 'true' : undefined}
-                >
-                  Verein
-                  <svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4"></path></svg>
-                </button>
-                <ul class="sub" id="sub-club">
-                  {
-                    clubLinks.map((item) => (
-                      <li>
-                        <a href={item.href} aria-current={current.startsWith(item.href) ? 'page' : undefined}>
-                          {item.label}
-                        </a>
-                      </li>
-                    ))
-                  }
-                </ul>
-              </li>
               {
-                nav.map((item) => (
-                  <li>
-                    <a
-                      class="dp-nav__item"
-                      href={item.href}
-                      aria-current={current.startsWith(item.href) ? 'page' : undefined}
-                    >
-                      {item.label}
-                    </a>
-                  </li>
-                ))
+                menu.main.map((item, index) =>
+                  item.children ? (
+                    <li>
+                      <button
+                        class="dp-nav__item sub-toggle"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls={`sub-${index}`}
+                        aria-current={item.children.some((child) => isCurrent(child.href, current)) ? 'true' : undefined}
+                      >
+                        {item.label}
+                        <svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3 5 4 4 4-4"></path></svg>
+                      </button>
+                      <ul class="sub" id={`sub-${index}`}>
+                        {item.children.map((child) => (
+                          <li>
+                            <a href={child.href} aria-current={isCurrent(child.href, current) ? 'page' : undefined}>
+                              {child.label}
+                              {child.external && <span class="dp-visually-hidden"> (externer Link)</span>}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ) : (
+                    <li>
+                      <a
+                        class="dp-nav__item"
+                        href={item.href}
+                        aria-current={item.href && isCurrent(item.href, current) ? 'page' : undefined}
+                      >
+                        {item.label}
+                        {item.external && <span class="dp-visually-hidden"> (externer Link)</span>}
+                      </a>
+                    </li>
+                  ),
+                )
               }
             </ul>
             <a class="dp-button dp-button--primary menu-cta" href="/trainingszeiten/">Probetraining</a>
@@ -162,7 +156,16 @@ const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
         <nav aria-label="Rechtliches und Hilfe">
           <ul>
             <li><a href="/praevention/">Prävention und Ansprechpersonen</a></li>
-            <li><a href="/kontakt/">Kontakt</a></li>
+            {
+              menu.footer.map((link) => (
+                <li>
+                  <a href={link.href}>
+                    {link.label}
+                    {link.external && <span class="dp-visually-hidden"> (externer Link)</span>}
+                  </a>
+                </li>
+              ))
+            }
             <li><a href="/impressum/">Impressum</a></li>
             <li><a href="/datenschutz/">Datenschutz</a></li>
           </ul>
