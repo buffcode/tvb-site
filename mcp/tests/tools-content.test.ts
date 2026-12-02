@@ -9,8 +9,9 @@ import { saveNews } from '../src/tools/save-news.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { requestUpload } from '../src/tools/upload.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 describe('read tools', () => {
   it('lists ids with titles or names, from the draft once it exists', async () => {

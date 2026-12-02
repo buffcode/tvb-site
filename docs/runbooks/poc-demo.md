@@ -77,6 +77,7 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `save_fees` | Beitragstabelle anlegen oder ändern |
 | `save_page` | Textseite anlegen oder ändern |
 | `request_upload` | Upload-Link für Foto oder PDF |
+| `view_upload` | Hochgeladenes Foto ansehen (kleine Vorschau als Bild), bevor Claude die Bildbeschreibung schreibt; bei PDFs nur ein Hinweis |
 | `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
 | `discard_draft` | Entwurf verwerfen |
 | `discard_entry` | Änderungen an einem einzelnen Eintrag (samt Fotos und PDFs) zurücknehmen; der Rest des Entwurfs bleibt |
@@ -99,7 +100,7 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 2. „Leg für den 19. Dezember die Weihnachtsfeier in der Sporthalle an.“ → `save_event`; Vorschau `/termine/`.
 3. „Die 1. Damen trainieren dienstags ab sofort von 19 bis 20:30 Uhr.“ → `save_team`; Vorschau `/trainingszeiten/`.
 4. „Ich möchte ein Foto zum Bericht hochladen.“ → `request_upload`, Link öffnen, Foto wählen,
-   Claude ergänzt den Beitrag mit `save_news` und `id`; Text, Mannschaften und weitere Felder bleiben erhalten.
+   Claude sieht es mit `view_upload` an, beschreibt es und ergänzt den Beitrag mit `save_news` und `id`; Text, Mannschaften und weitere Felder bleiben erhalten.
 5. „Zeig mir die offenen Änderungen.“ → `get_preview`.
 6. „Veröffentliche das.“ → `publish_draft`; Live 4410 zeigt die Änderungen nach dem Build.
 7. „Die Sporthalle heißt jetzt Biefanghalle.“ → `save_venue` mit `id`; nur der Name ändert sich, Adresse und

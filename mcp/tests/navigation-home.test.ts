@@ -15,8 +15,9 @@ import { renameContent } from '../src/tools/rename.ts';
 import { savePage } from '../src/tools/save-page.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { createTestPoc, editor } from './helpers.ts';
+import { resultText, type ToolResult } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 const MAIN = [
   { label: 'Verein', children: [{ label: 'Geschichte', target: 'page:geschichte' }] },
@@ -311,7 +312,7 @@ describe('strict input of save_home and save_navigation', () => {
       arguments: { sections: [{ type: 'banner', title: 'x' }] },
     });
     expect(result.isError).toBe(true);
-    const message = text(result as { content: { text: string }[] });
+    const message = text(result as ToolResult);
     expect(message).toContain('Unbekannter Abschnittstyp');
     expect(message).toContain('hero, notice, highlight, events, news, teams, text-image');
     expect(await repo.hasDraft()).toBe(false);
@@ -325,7 +326,7 @@ describe('strict input of save_home and save_navigation', () => {
       arguments: { sections: [{ type: 'teams', group: 'all', color: 'red' }] },
     });
     expect(result.isError).toBe(true);
-    const message = text(result as { content: { text: string }[] });
+    const message = text(result as ToolResult);
     expect(message).toContain('Unbekanntes Feld „color“');
     expect(message).toContain('Erlaubte Felder: type, group');
     expect(await repo.hasDraft()).toBe(false);
@@ -339,7 +340,7 @@ describe('strict input of save_home and save_navigation', () => {
       arguments: { main: [{ label: 'A', target: 'area:termine', icon: 'x' }] },
     });
     expect(result.isError).toBe(true);
-    const message = text(result as { content: { text: string }[] });
+    const message = text(result as ToolResult);
     expect(message).toContain('Unbekanntes Feld „icon“');
     expect(message).toContain('label, target, children');
     expect(await repo.hasDraft()).toBe(false);
@@ -353,7 +354,7 @@ describe('strict input of save_home and save_navigation', () => {
       arguments: { sections: [{ type: 'events', team: 'damen-1' }] },
     });
     expect(result.isError).toBe(true);
-    expect(text(result as { content: { text: string }[] })).toContain('Erlaubte Felder');
+    expect(text(result as ToolResult)).toContain('Erlaubte Felder');
     await client.close();
   });
 

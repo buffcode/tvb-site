@@ -11,8 +11,9 @@ import { saveTeam } from '../src/tools/save-team.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { requestUpload } from '../src/tools/upload.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 const exists = (path: string) =>
   access(path).then(
     () => true,

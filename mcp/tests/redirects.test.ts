@@ -7,8 +7,9 @@ import { listRedirects, removeRedirect, saveRedirect } from '../src/tools/redire
 import { renameContent } from '../src/tools/rename.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 describe('save_redirect, list_redirects, remove_redirect', () => {
   it('lists nothing at first, saves, replaces and removes a redirect', async () => {

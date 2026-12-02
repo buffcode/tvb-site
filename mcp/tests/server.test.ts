@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -39,6 +39,7 @@ const TOOLS = [
   'save_team',
   'save_venue',
   'revert_change',
+  'view_upload',
 ];
 
 describe('instructions', () => {
@@ -52,6 +53,8 @@ describe('instructions', () => {
     expect(instructions).toContain('discard_entry gilt nicht für Menü und Startseite');
     expect(instructions).toContain('nur nach einer dauerhaften Namensänderung');
     expect(instructions).not.toContain('rufe danach rename_content auf');
+    expect(instructions).toContain('request_upload, warten, view_upload');
+    expect(instructions).toContain('Erfinde nie eine Bildbeschreibung');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));
@@ -88,7 +91,8 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(30);
+    expect(tools).toHaveLength(31);
+    expect(byName('view_upload')?.readOnlyHint).toBe(true);
     expect(byName('discard_entry')?.destructiveHint).toBe(true);
     const rename = tools.find((tool) => tool.name === 'rename_content')?.description ?? '';
     expect(rename).toContain('ABGESAGT');
@@ -139,6 +143,25 @@ describe('MCP server', () => {
     for (const result of results) expect(result.isError).toBeFalsy();
     expect(await repo.changes()).toHaveLength(3);
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    await client.close();
+  });
+
+  it('returns an uploaded photo as image content through the protocol', async () => {
+    const { client, pocDir } = await connect();
+    const answer = await client.callTool({ name: 'request_upload', arguments: {} });
+    const id = /u\/([0-9a-f]{32})/.exec((answer.content as { text: string }[])[0]?.text ?? '')?.[1];
+    const recordPath = join(pocDir, 'uploads', `${id}.json`);
+    const record = JSON.parse(await readFile(recordPath, 'utf8'));
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9]);
+    await writeFile(join(pocDir, 'uploads', `${id}.jpg`), jpeg);
+    await writeFile(recordPath, JSON.stringify({ ...record, file: `${id}.jpg` }));
+    const result = await client.callTool({ name: 'view_upload', arguments: { uploadId: id } });
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toContainEqual({
+      type: 'image',
+      mimeType: 'image/jpeg',
+      data: jpeg.toString('base64'),
+    });
     await client.close();
   });
 

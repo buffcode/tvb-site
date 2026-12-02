@@ -59,8 +59,14 @@ function withEmptiedNotes(
     })
     .map(([key]) => `Hinweis: ${key} ist jetzt leer.`);
   const first = result.content[0];
-  if (notes.length === 0 || !first) return result;
-  return { ...result, content: [{ type: 'text', text: `${first.text}\n${notes.join('\n')}` }] };
+  if (notes.length === 0 || first?.type !== 'text') return result;
+  return {
+    ...result,
+    content: [
+      { type: 'text', text: `${first.text}\n${notes.join('\n')}` },
+      ...result.content.slice(1),
+    ],
+  };
 }
 
 /** Creates an entry, or merges the given fields into the stored one, then saves the draft. */

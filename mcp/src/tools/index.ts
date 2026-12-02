@@ -48,6 +48,7 @@ import {
   type SaveNavigationInput,
 } from './navigation.ts';
 import { requestUpload } from './upload.ts';
+import { viewUpload, viewUploadShape, type ViewUploadInput } from './view-upload.ts';
 import { strictInput } from '../strict-input.ts';
 
 /** All tool calls share one queue so two calls never touch git or the worktree at once. */
@@ -239,6 +240,17 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: write,
     },
     () => guarded(() => requestUpload(ctx)),
+  );
+  server.registerTool(
+    'view_upload',
+    {
+      title: 'Hochgeladenes Foto ansehen',
+      description:
+        'Zeigt ein über request_upload hochgeladenes Foto als Bild, damit du es vor dem Speichern ansiehst und die Bildbeschreibung (alt) daraus schreibst. Bei einem PDF nur ein Hinweis. Ändert nichts.',
+      inputSchema: strictInput(viewUploadShape),
+      annotations: read,
+    },
+    (input) => guarded(() => viewUpload(ctx, input as ViewUploadInput)),
   );
   server.registerTool(
     'get_preview',

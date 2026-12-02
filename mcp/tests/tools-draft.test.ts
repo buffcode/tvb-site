@@ -11,8 +11,9 @@ import { saveTeam } from '../src/tools/save-team.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { join } from 'node:path';
 import { createTestPoc, editor } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 async function setStatus(pocDir: string, status: Partial<BuildStatus>) {
   const path = statusFile(pocDir, 'draft/erika-muster');

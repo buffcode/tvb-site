@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { git } from '../src/git.ts';
 import { saveEntry } from '../src/save-entry.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
 const news = { title: 'Saisonfinale', date: '2026-12-01' };
 
@@ -17,7 +18,7 @@ describe('saveEntry', () => {
       label: news.title,
     });
     expect(result.isError).toBeUndefined();
-    expect(result.content[0]?.text).toContain('http://127.0.0.1:4411/');
+    expect(resultText(result)).toContain('http://127.0.0.1:4411/');
     expect(await repo.changes()).toEqual(['Nachricht: Saisonfinale (2026-12-01-saisonfinale)']);
   });
 
@@ -30,7 +31,7 @@ describe('saveEntry', () => {
       label: 'X',
     });
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('news/kaputt.md');
+    expect(resultText(result)).toContain('news/kaputt.md');
     expect(await repo.changes()).toEqual([]);
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
   });
@@ -80,7 +81,7 @@ describe('saveEntry', () => {
     };
     await saveEntry(ctx, request);
     const again = await saveEntry(ctx, request);
-    expect(again.content[0]?.text).toContain('Keine Änderung');
+    expect(resultText(again)).toContain('Keine Änderung');
     expect(await repo.changes()).toHaveLength(1);
   });
 
@@ -100,6 +101,6 @@ describe('saveEntry', () => {
       label: news.title,
     });
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain('discard_draft');
+    expect(resultText(result)).toContain('discard_draft');
   });
 });

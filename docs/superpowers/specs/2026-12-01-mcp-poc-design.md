@@ -61,7 +61,7 @@ poc/  (npm run poc)    astro build --outDir .poc/dist/<target>
 |---|---|---|---|
 | `.poc/content/` | `poc:init`, `mcp` (publish) | `poc` (live build) | Git repo, `main` checked out |
 | `.poc/drafts/<editor>/` | `mcp` | `poc` (preview build) | worktree of `draft/<editor>` |
-| `.poc/uploads/<id>.json` | `mcp` (`request_upload`), `poc` (upload received) | both | `{ id, editor, expiresAt, file? }` |
+| `.poc/uploads/<id>.json` | `mcp` (`request_upload`), `poc` (upload received) | both | `{ id, editor, expiresAt, file?, preview?, usedAt?, usedAs? }`; `preview` is `<id>-preview.jpg` |
 | `.poc/uploads/<id>.<ext>` | `poc` | `mcp` (`save_news`) | the processed image |
 | `.poc/status/<branch>.json` | `poc` | `mcp` (`get_preview`, `publish_draft`) | `{ commit, state: building\|ok\|failed, log? }` |
 
@@ -113,7 +113,8 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `save_sponsor` | write | `id?` plus sponsor fields, `logo?: { uploadId \| file }` | Create or merge a sponsor |
 | `save_fees` | write | `id?` plus fee table fields | Create or merge a fee table |
 | `save_page` | write | `id?` plus page fields, `text?` | Create or merge a text page; the body stays when `text` is omitted |
-| `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes |
+| `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes; the answer asks to call `view_upload` before saving a photo |
+| `view_upload` | `readOnlyHint` | `uploadId` | Text plus MCP image content: the JPEG preview, else the uploaded image with its mime type; a PDF gives text only. Errors as `resolveUpload` (unknown, foreign, expired, not yet uploaded); an upload already used still shows and names the media file it became. The text asks Claude to describe the photo, write `alt` from it and ask for consent when children or young people are recognisable |
 | `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, open changes against `main` grouped per entry (`neu`, `geändert`, `entfernt`, `umbenannt`, with media files), derived from `git diff --name-status` |
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
@@ -171,6 +172,10 @@ redirects; the preview server answers 301 for the entries of the `_redirects` it
    on the long side and re-encodes it as WebP on a canvas, which drops EXIF and GPS data.
 3. The endpoint accepts the upload only if the ID exists and has not expired or been used, the body is at most 2 MB,
    and the magic bytes say JPEG, PNG or WebP. It stores the file and records it in the JSON.
+   Before that, for a photo the page posts a JPEG preview (longest side at most 1024 px, quality 0.8) to
+   `/u/<id>/preview` (at most 300 KB, JPEG only, refused once the main file exists); it is stored as
+   `<id>-preview.jpg` and recorded as `preview`. A failed preview does not stop the main upload.
+   `view_upload` shows the preview to Claude before it writes the alt text.
 4. `save_news` with `image.uploadId` copies the file into the draft and commits it with the post.
 
 ## 5. Error handling

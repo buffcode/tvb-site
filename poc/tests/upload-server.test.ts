@@ -10,6 +10,7 @@ import {
   detectUploadType,
   MAX_IMAGE_BYTES,
   MAX_PDF_BYTES,
+  MAX_PREVIEW_BYTES,
 } from '../src/upload-server.ts';
 
 const ID = 'a'.repeat(32);
@@ -74,6 +75,8 @@ describe('upload server', () => {
     expect(page.body).toContain('2000');
     expect(page.body).toContain('application/pdf');
     expect(page.body).toContain('PDF wird hochgeladen');
+    expect(page.body).toContain('1024');
+    expect(page.body).toContain("location.pathname + '/preview'");
   });
 
   it('stores a PDF unchanged as <id>.pdf', async () => {
@@ -117,6 +120,47 @@ describe('upload server', () => {
     server?.close();
     const expired = await setup({}, new Date('2026-12-01T10:31:00Z'));
     expect((await call(expired.port, 'POST', `/u/${ID}`, WEBP)).status).toBe(410);
+  });
+});
+
+const jpeg = (size: number) =>
+  Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size - 4)]);
+
+describe('upload preview', () => {
+  it('stores a JPEG preview before the main file and records both', async () => {
+    const { port, pocDir } = await setup();
+    const preview = jpeg(1000);
+    expect((await call(port, 'POST', `/u/${ID}/preview`, preview)).status).toBe(200);
+    expect(await readFile(join(pocDir, 'uploads', `${ID}-preview.jpg`))).toEqual(preview);
+    const recordPath = join(pocDir, 'uploads', `${ID}.json`);
+    expect(JSON.parse(await readFile(recordPath, 'utf8')).preview).toBe(`${ID}-preview.jpg`);
+    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
+    const record = JSON.parse(await readFile(recordPath, 'utf8'));
+    expect(record).toMatchObject({ preview: `${ID}-preview.jpg`, file: `${ID}.webp` });
+  });
+
+  it('accepts a preview of exactly 300 KB and rejects larger ones and other types', async () => {
+    expect(MAX_PREVIEW_BYTES).toBe(300 * 1024);
+    const { port } = await setup();
+    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(MAX_PREVIEW_BYTES + 1))).status).toBe(
+      413,
+    );
+    expect((await call(port, 'POST', `/u/${ID}/preview`, WEBP)).status).toBe(415);
+    expect((await call(port, 'POST', `/u/${ID}/preview`, PDF)).status).toBe(415);
+    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(MAX_PREVIEW_BYTES))).status).toBe(
+      200,
+    );
+  });
+
+  it('refuses a preview after the main file, for unknown and expired ids, and on GET', async () => {
+    const { port } = await setup();
+    expect((await call(port, 'GET', `/u/${ID}/preview`)).status).toBe(405);
+    expect((await call(port, 'POST', `/u/${'b'.repeat(32)}/preview`, jpeg(100))).status).toBe(404);
+    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
+    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(100))).status).toBe(409);
+    server?.close();
+    const expired = await setup({}, new Date('2026-12-01T10:31:00Z'));
+    expect((await call(expired.port, 'POST', `/u/${ID}/preview`, jpeg(100))).status).toBe(410);
   });
 });
 

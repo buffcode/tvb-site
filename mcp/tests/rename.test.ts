@@ -8,8 +8,9 @@ import { savePage } from '../src/tools/save-page.ts';
 import { savePerson } from '../src/tools/save-person.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 const count = (dir: string) => git(dir, ['rev-list', '--count', 'HEAD']);
 
 async function expectUntouched(repo: { draftDir: string }, before: string) {
@@ -237,7 +238,7 @@ describe('rename_content answer for entries without an own page', () => {
     const { ctx } = await createTestPoc();
     await savePerson(ctx, { id: 'max-mustermann', name: 'Max Neumann' });
     const result = await renameContent(ctx, { collection: 'people', id: 'max-mustermann' });
-    const answer = result.content[0]?.text ?? '';
+    const answer = resultText(result);
     expect(result.isError).toBeUndefined();
     expect(answer).not.toContain('Orte');
     expect(answer).toContain('keine eigene Seite');

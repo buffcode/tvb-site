@@ -5,13 +5,16 @@ import { messagePage } from './static-server.ts';
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MAX_PDF_BYTES = 5 * 1024 * 1024;
-const PATH = /^\/u\/([0-9a-f]{32})$/;
+/** JPEG preview the page sends before the main file, so Claude can look at the photo. */
+export const MAX_PREVIEW_BYTES = 300 * 1024;
+const PATH = /^\/u\/([0-9a-f]{32})(\/preview)?$/;
 
 interface UploadRecord {
   id: string;
   editor: string;
   expiresAt: string;
   file?: string;
+  preview?: string;
   usedAt?: string;
 }
 
@@ -66,6 +69,19 @@ input.addEventListener('change', async () => {
       blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
     }
     status.textContent = 'Foto wird hochgeladen …';
+    try {
+      const previewScale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+      const previewCanvas = document.createElement('canvas');
+      previewCanvas.width = Math.round(bitmap.width * previewScale);
+      previewCanvas.height = Math.round(bitmap.height * previewScale);
+      previewCanvas.getContext('2d').drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+      const preview = await new Promise((resolve) => previewCanvas.toBlob(resolve, 'image/jpeg', 0.8));
+      if (preview) {
+        await fetch(location.pathname + '/preview', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: preview });
+      }
+    } catch (error) {
+      // Without a preview Claude looks at the main file instead.
+    }
     const response = await fetch(location.pathname, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
     status.textContent = response.ok ? 'Fertig. Du kannst zu Claude zurückkehren.' : 'Fehler: ' + (await response.text());
     input.disabled = response.ok;
@@ -116,7 +132,9 @@ export function createUploadHandler(pocDir: string, now: () => Date = () => new 
 
 function createUploadRoutes(pocDir: string, now: () => Date) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const id = PATH.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1];
+    const match = PATH.exec(new URL(req.url ?? '/', 'http://localhost').pathname);
+    const id = match?.[1];
+    const isPreview = Boolean(match?.[2]);
     const recordPath = id ? join(pocDir, 'uploads', `${id}.json`) : '';
     let record: UploadRecord | undefined;
     if (id) {
@@ -143,6 +161,13 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
       req.resume();
       return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
     }
+    if (isPreview) {
+      if (!isPost) {
+        req.resume();
+        return text(res, 405, 'Die Vorschau wird nur von der Upload-Seite gesendet.');
+      }
+      return storePreview(req, res, join(pocDir, 'uploads'), id, record);
+    }
     if (!isPost) {
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
@@ -162,4 +187,20 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
     await writeFile(recordPath, JSON.stringify({ ...record, file }, null, 2));
     return text(res, 200, 'ok');
   };
+}
+
+async function storePreview(
+  req: IncomingMessage,
+  res: ServerResponse,
+  uploadsDir: string,
+  id: string,
+  record: UploadRecord,
+): Promise<void> {
+  const body = await readBody(req, MAX_PREVIEW_BYTES);
+  if (body === 'too-large') return text(res, 413, 'Die Vorschau ist zu groß (höchstens 300 KB).');
+  if (detectUploadType(body) !== 'jpg') return text(res, 415, 'Die Vorschau muss ein JPEG sein.');
+  const preview = `${id}-preview.jpg`;
+  await writeFile(join(uploadsDir, preview), body);
+  await writeFile(join(uploadsDir, `${id}.json`), JSON.stringify({ ...record, preview }, null, 2));
+  return text(res, 200, 'ok');
 }

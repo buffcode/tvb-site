@@ -5,8 +5,9 @@ import { readEntry } from '../src/content-files.ts';
 import { saveMerged } from '../src/save-merged.ts';
 import { createUpload } from '../src/uploads.ts';
 import { createTestPoc, editor } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 const venue = {
   name: 'Sporthalle Nord',

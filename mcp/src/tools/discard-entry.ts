@@ -4,7 +4,7 @@ import { entryPath } from '../content-files.ts';
 import { join } from 'node:path';
 import type { ToolContext } from '../context.ts';
 import { git } from '../git.ts';
-import { fail, ok, type ToolResult } from '../result.ts';
+import { fail, ok, resultText, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
 import { collectionSchema } from './read.ts';
 
@@ -104,15 +104,15 @@ export async function discardEntry(
   if (result.isError) {
     const log = await git(dir, ['log', '--format=%s', 'main..HEAD']);
     const renameInDraft = log.split('\n').some((subject) => /: ID \S+ → \S+$/.test(subject));
-    if (!renameInDraft || !(result.content[0]?.text ?? '').startsWith('Nicht gespeichert')) {
+    if (!renameInDraft || !resultText(result).startsWith('Nicht gespeichert')) {
       return result;
     }
     return fail(
-      `${result.content[0]?.text ?? ''}\nDiese Änderung hängt mit einer Umbenennung zusammen. Drehe die Umbenennung mit rename_content zurück oder verwirf den ganzen Entwurf mit discard_draft.`,
+      `${resultText(result)}\nDiese Änderung hängt mit einer Umbenennung zusammen. Drehe die Umbenennung mit rename_content zurück oder verwirf den ganzen Entwurf mit discard_draft.`,
     );
   }
   if (!renamed) return result;
   return ok(
-    `${result.content[0]?.text ?? ''}\nHinweis: Der Eintrag war umbenannt. Die Umbenennung wurde nicht automatisch zurückgenommen; unter der neuen ID gibt es ihn weiter. Bei Bedarf mit discard_entry auch die neue ID zurücknehmen oder rename_content nutzen.`,
+    `${resultText(result)}\nHinweis: Der Eintrag war umbenannt. Die Umbenennung wurde nicht automatisch zurückgenommen; unter der neuen ID gibt es ihn weiter. Bei Bedarf mit discard_entry auch die neue ID zurücknehmen oder rename_content nutzen.`,
   );
 }

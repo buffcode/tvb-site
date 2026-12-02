@@ -7,12 +7,16 @@ export const UPLOAD_ID = /^[0-9a-f]{32}$/;
 const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
 const LIFETIME_MS = 30 * 60_000;
 
-/** `.poc/uploads/<id>.json`; `file` is set by the upload page, `usedAt` and `usedAs` (the media file it became) by the save tools. */
+/**
+ * `.poc/uploads/<id>.json`; `file` and `preview` (`<id>-preview.jpg`, a small JPEG of a photo)
+ * are set by the upload page, `usedAt` and `usedAs` (the media file it became) by the save tools.
+ */
 export interface UploadRecord {
   id: string;
   editor: string;
   expiresAt: string;
   file?: string;
+  preview?: string;
   usedAt?: string;
   usedAs?: string;
 }
@@ -20,6 +24,11 @@ export interface UploadRecord {
 export type ResolvedUpload =
   | { ok: true; path: string; ext: string }
   | { ok: false; message: string; usedAs?: string };
+
+/** An upload to look at: the file, its preview if the page sent one, and whether a save tool used it. */
+export type ViewableUpload =
+  | { ok: true; path: string; ext: string; previewPath?: string; usedAs?: string; used: boolean }
+  | { ok: false; message: string };
 
 function recordPath(pocDir: string, id: string): string {
   return join(pocDir, 'uploads', `${id}.json`);
@@ -49,22 +58,21 @@ async function readRecord(pocDir: string, id: string): Promise<UploadRecord | un
   }
 }
 
-export async function resolveUpload(
+async function ownRecord(
   pocDir: string,
   id: string,
   editor: Editor,
-  now = new Date(),
-): Promise<ResolvedUpload> {
+): Promise<UploadRecord | undefined> {
   const record = await readRecord(pocDir, id);
-  if (!record || record.editor !== editor.email)
-    return { ok: false, message: 'Unbekannte Upload-ID.' };
-  if (record.usedAt) {
-    return {
-      ok: false,
-      message: 'Diese Datei wurde schon verwendet. Bitte request_upload erneut aufrufen.',
-      usedAs: record.usedAs,
-    };
-  }
+  return record && record.editor === editor.email ? record : undefined;
+}
+
+/** Checks expiry and the received file; the upload page sets `file`. */
+function receivedFile(
+  pocDir: string,
+  record: UploadRecord,
+  now: Date,
+): { ok: true; path: string; ext: string } | { ok: false; message: string } {
   if (!record.file && new Date(record.expiresAt) < now) {
     return {
       ok: false,
@@ -79,6 +87,45 @@ export async function resolveUpload(
     };
   }
   return { ok: true, path: join(pocDir, 'uploads', record.file), ext: match[1] };
+}
+
+export async function resolveUpload(
+  pocDir: string,
+  id: string,
+  editor: Editor,
+  now = new Date(),
+): Promise<ResolvedUpload> {
+  const record = await ownRecord(pocDir, id, editor);
+  if (!record) return { ok: false, message: 'Unbekannte Upload-ID.' };
+  if (record.usedAt) {
+    return {
+      ok: false,
+      message: 'Diese Datei wurde schon verwendet. Bitte request_upload erneut aufrufen.',
+      usedAs: record.usedAs,
+    };
+  }
+  return receivedFile(pocDir, record, now);
+}
+
+/** Like resolveUpload, but an upload already used stays viewable. */
+export async function findViewableUpload(
+  pocDir: string,
+  id: string,
+  editor: Editor,
+  now = new Date(),
+): Promise<ViewableUpload> {
+  const record = await ownRecord(pocDir, id, editor);
+  if (!record) return { ok: false, message: 'Unbekannte Upload-ID.' };
+  const file = receivedFile(pocDir, record, now);
+  if (!file.ok) return file;
+  const previewPath =
+    record.preview === `${id}-preview.jpg` ? join(pocDir, 'uploads', record.preview) : undefined;
+  return {
+    ...file,
+    ...(previewPath ? { previewPath } : {}),
+    ...(record.usedAs ? { usedAs: record.usedAs } : {}),
+    used: Boolean(record.usedAt),
+  };
 }
 
 /** Marks the upload as used; `usedAs` is the media file it became in the draft. */

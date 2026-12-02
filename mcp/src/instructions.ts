@@ -34,6 +34,7 @@ Nichts löschen: mit archive_content ausblenden (archived false holt den Eintrag
 Eine Telefonnummer einer Person (save_person) steht öffentlich neben ihrem Namen auf der Webseite; speichere sie nur auf deren eigenen Wunsch.
 
 Fotos und PDFs: request_upload aufrufen, der Person den Link geben, warten bis die Datei hochgeladen ist, dann das passende save_*-Werkzeug mit uploadId (bei Bildern mit Bildbeschreibung alt) aufrufen.
+Bei Fotos immer in dieser Reihenfolge: request_upload, warten, view_upload (zeigt dir das Foto), dann speichern mit einer Bildbeschreibung alt, die beschreibt, was du gesehen hast. Erfinde nie eine Bildbeschreibung, ohne das Foto angesehen zu haben.
 Lehnt ein Werkzeug eine Eingabe ab, die Fehlerliste lesen, korrigieren und erneut speichern.`;
 
 /** Server instructions: workflow plus the editorial rules of the content repo (spec 5.4). */

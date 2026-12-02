@@ -8,8 +8,9 @@ import { renameContent } from '../src/tools/rename.ts';
 import { saveNews } from '../src/tools/save-news.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 type Poc = Awaited<ReturnType<typeof createTestPoc>>;
 

@@ -7,8 +7,9 @@ import { saveNews } from '../src/tools/save-news.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { git } from '../src/git.ts';
 import { createTestPoc } from './helpers.ts';
+import { resultText } from '../src/result.ts';
 
-const text = (result: { content: { text: string }[] }) => result.content[0]?.text ?? '';
+const text = resultText;
 
 const venue = (name: string) => ({
   name,

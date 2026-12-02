@@ -148,13 +148,13 @@ Ordered by weight in the practice test. Each item is a schema, site and tool cha
 | # | Area | Change | Depends on |
 |---|---|---|---|
 | R1 | Images | `gallery` (2–30 photos with alt and caption) on news and pages; optional image on pages | – |
-| R2 | Events | `status` (scheduled, cancelled, postponed) with a visible badge; `time` and `endTime`; `end` optional (defaults to `start`); `registrationUrl` shown as a button | – |
+| R2 | Events | `status` (scheduled, cancelled, postponed) with a visible badge; `time` and `endTime`; `end` optional (defaults to `start`); `registrationUrl` shown as a button. **Done 2026-12-03, without `registrationUrl`** (user decision) | – |
 | R3 | Time-bound notices | Collection `notices` with title, text, tone, `from`/`to`, and scope (global, teams, departments, venues). Shown on the matching team, department, venue and training pages and, if global, on the home page. Replaces the misuse of `venue.notes` | nightly build (sub-project 3) |
 | R4 | Valid from and scheduled publishing | `validFrom` on fee tables (show both tables until the date); `publishAt` on news (hidden until then) | nightly build |
 | R5 | Legal pages | `publish_draft` refuses while required pages contain template placeholders. `updated` date shown as "Stand". Optional structured imprint fields | – |
-| R6 | Contact data | `person.phonePublic` (default false); team and contact pages show the number only when true | redaction rule 3 |
-| R7 | Photo consent | `consentConfirmed: true` required on photos of teams with a youth age class and on news linked to youth teams | redaction rules 1–2 |
-| R8 | Claude sees uploads | Upload results include a small preview image (MCP image content), so Claude can describe the photo and check what it shows | – |
+| R6 | Contact data | `person.phonePublic` (default false); team and contact pages show the number only when true. **Done 2026-12-03, without a release flag:** a stored `phone` is shown; storing it is the consent (user decision) | redaction rule 3 |
+| R7 | Photo consent | `consentConfirmed: true` required on photos of teams with a youth age class and on news linked to youth teams. **Dropped by user decision of 2026-12-03:** consent is implied by publishing | redaction rules 1–2 |
+| R8 | Claude sees uploads | Upload results include a small preview image (MCP image content), so Claude can describe the photo and check what it shows. **Done 2026-12-03** as the read-only tool `view_upload` | – |
 | R9 | SEO and accessibility | `seoTitle` and `seoDescription` on pages, news and teams; read-only tool `check_accessibility` (missing alt texts, empty headings, long link texts) | – |
 | R10 | Bulk changes | Tool `start_season` (set `season` for selected teams in one commit) | – |
 | R11 | Documents per team | `documents[]` on teams, shown on the team page | – |
@@ -162,7 +162,7 @@ Ordered by weight in the practice test. Each item is a schema, site and tool cha
 
 **Order proposal**
 1. Navigation and home page (this spec).
-2. R2, R6, R7 and R8: small, and they fix rule and trust problems.
+2. R2, R6, R7 and R8: small, and they fix rule and trust problems (R2, R6 and R8 done on 2026-12-03, R7 dropped).
 3. R1 and R5.
 4. R3 and R4 together with the nightly build of sub-project 3.
 5. R9 to R11.
