@@ -1,5 +1,6 @@
 import {
   DEFAULT_HOME,
+  eventEnd,
   parseTarget,
   resolveTarget,
   type ClubEvent,
@@ -17,7 +18,9 @@ import {
   active,
   ageLabel,
   currentEvent,
-  eventTime,
+  eventBadge,
+  eventTimeLabel,
+  type StatusBadge,
   latestNews,
   newsExcerpt,
   teamGroups,
@@ -132,6 +135,7 @@ export interface HighlightCard {
   type: 'event' | 'post' | 'team';
   title: string;
   meta: (string | { date: string; label: string })[];
+  badge?: StatusBadge | undefined;
   text: string | undefined;
   picture: Picture | undefined;
   href: string;
@@ -163,15 +167,16 @@ export function highlightCard(store: ContentStore, target: string): HighlightCar
     }
     case 'events': {
       const event = find(store.events);
-      const time = event && eventTime(event);
+      const time = event && eventTimeLabel(event);
       return (
         event && {
           type: 'event',
           title: event.title,
           meta: [
-            { date: event.start, label: formatDateRange(event.start, event.end) },
-            ...(time ? [`${time} Uhr`] : []),
+            { date: event.start, label: formatDateRange(event.start, eventEnd(event)) },
+            ...(time ? [time] : []),
           ],
+          badge: eventBadge(event),
           text: event.description && newsExcerpt(event.description),
           picture: undefined,
           href,
@@ -231,12 +236,12 @@ export function highlightCard(store: ContentStore, target: string): HighlightCar
 
 export type Meta = string | { date: string; label: string };
 
-/** Date, start time and venue of an event, as meta line of a content item. */
+/** Date, time and venue of an event, as meta line of a content item. */
 export function eventMeta(event: ClubEvent, venueName: string | undefined): Meta[] {
-  const time = eventTime(event);
+  const time = eventTimeLabel(event);
   return [
-    { date: event.start, label: formatDateRange(event.start, event.end) },
-    ...(time ? [`${time} Uhr`] : []),
+    { date: event.start, label: formatDateRange(event.start, eventEnd(event)) },
+    ...(time ? [time] : []),
     ...(venueName ? [venueName] : []),
   ];
 }

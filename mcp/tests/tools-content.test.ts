@@ -198,6 +198,22 @@ describe('save_event', () => {
     expect(await readEntry(repo.draftDir, 'events', 'weihnachtsfeier')).toBeDefined();
   });
 
+  it('saves a cancelled event with a time and without an end date', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const result = await saveEvent(ctx, {
+      title: 'Spielabend',
+      start: '2026-12-19',
+      time: '18:00',
+      endTime: '21:00',
+      status: 'cancelled',
+      venue: 'sporthalle-beispiel',
+    });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'events', 'spielabend');
+    expect(entry?.data).toMatchObject({ status: 'cancelled', time: '18:00', endTime: '21:00' });
+    expect(entry?.data).not.toHaveProperty('end');
+  });
+
   it('merges given fields into an existing event and keeps the rest', async () => {
     const { ctx, repo } = await createTestPoc();
     const before = await readEntry(await repo.ensureDraft(), 'events', 'jugendturnier-2026');

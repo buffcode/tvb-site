@@ -1,9 +1,10 @@
 ---
 import type { ContentStore, Section } from '@tvb/schema';
-import { currentEvent, newsExcerpt } from '../../lib/views.ts';
+import { currentEvent, eventBadge, newsExcerpt } from '../../lib/views.ts';
 import { SITE_PICTURES } from '../../lib/picture.ts';
 import { today } from '../../lib/site.ts';
 import ContentItem from '../ContentItem.astro';
+import { eventEnd } from '@tvb/schema';
 import { eventMeta } from '../../lib/home.ts';
 
 interface Props {
@@ -20,7 +21,7 @@ const venue = event && store.venues.find((entry) => entry.id === event.venue)?.n
 {
   event && (
     <section class="highlight" aria-labelledby="series-title">
-      <p class="cap">{event.end >= now ? 'Nächster Höhepunkt' : section.series === 'jugendturnier' ? 'Unser Jugendturnier' : 'Zuletzt'}</p>
+      <p class="cap">{eventEnd(event) >= now ? 'Nächster Höhepunkt' : section.series === 'jugendturnier' ? 'Unser Jugendturnier' : 'Zuletzt'}</p>
       <div class="slot">
         <ContentItem
           type="event"
@@ -29,6 +30,7 @@ const venue = event && store.venues.find((entry) => entry.id === event.venue)?.n
           titleLevel={2}
           titleId="series-title"
           meta={eventMeta(event, venue)}
+          badge={eventBadge(event)}
           text={event.description && newsExcerpt(event.description)}
           picture={SITE_PICTURES.tournament}
           action={{ href: section.series === 'jugendturnier' ? '/jugendturnier/' : `/termine/${event.id}/`, label: 'Zum Termin' }}

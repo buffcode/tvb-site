@@ -1,5 +1,6 @@
 ---
 import type { Picture } from '../lib/picture.ts';
+import type { StatusBadge } from '../lib/views.ts';
 
 type Meta = string | { date: string; label: string };
 
@@ -10,6 +11,8 @@ interface Props {
   titleLevel?: 1 | 2 | 3;
   titleId?: string;
   meta?: Meta[];
+  /** Status of an event (cancelled, postponed), shown as text badge in the meta line. */
+  badge?: StatusBadge | undefined;
   text?: string | undefined;
   picture?: Picture | undefined;
   /** sizes attribute for the image; defaults depend on the layout. */
@@ -27,6 +30,7 @@ const {
   titleLevel = 3,
   titleId,
   meta = [],
+  badge,
   text,
   picture,
   sizes,
@@ -59,11 +63,12 @@ const defaultSizes = {
     )
   }
   {
-    meta.length > 0 && (
+    (meta.length > 0 || badge) && (
       <p class="dp-content-item__meta">
         {meta.map((item) =>
           typeof item === 'string' ? <span>{item}</span> : <time datetime={item.date}>{item.label}</time>,
         )}
+        {badge && <span class={`dp-badge dp-badge--${badge.tone}`}>{badge.label}</span>}
       </p>
     )
   }

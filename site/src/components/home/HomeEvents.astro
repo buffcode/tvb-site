@@ -1,6 +1,7 @@
 ---
 import type { ContentStore, Section } from '@tvb/schema';
 import { eventMeta, eventsForSection } from '../../lib/home.ts';
+import { eventBadge } from '../../lib/views.ts';
 import { today } from '../../lib/site.ts';
 import ContentItem from '../ContentItem.astro';
 import SectionHeading from '../SectionHeading.astro';
@@ -29,6 +30,7 @@ const cards = section.variant === 'cards';
               layout={cards ? 'tile' : 'row'}
               title={event.title}
               meta={eventMeta(event, venueName(event.venue))}
+              badge={eventBadge(event)}
               action={{ href: `/termine/${event.id}/`, label: 'Zum Termin' }}
             />
           </li>
