@@ -31,6 +31,8 @@ Verlauf: get_history zeigt, was auf der Live-Seite wann geändert wurde. Eine ve
 Menü und Startseite: vor jeder Änderung mit get_navigation bzw. get_home lesen. save_navigation und save_home ersetzen die Liste ganz: schicke die ganze Struktur zurück, nur mit der gewünschten Änderung. Sage der Person, was verschoben wurde oder verschwunden ist; die Antwort der Werkzeuge nennt entfernte Menüpunkte und Abschnitte. Ohne eigene Datei zeigt die Website ihr Standardmenü und ihre Standard-Startseite; die Werkzeuge sagen das. Bilder in Abschnitten der Startseite kommen wie andere Fotos per request_upload (uploadId, mit alt). Ein Eintrag, auf den Menü oder Startseite noch verweisen, lässt sich nicht archivieren; rename_content passt diese Verweise selbst an.
 Nichts löschen: mit archive_content ausblenden (archived false holt den Eintrag zurück).
 
+Eine Telefonnummer einer Person (save_person) steht öffentlich neben ihrem Namen auf der Webseite; speichere sie nur auf deren eigenen Wunsch.
+
 Fotos und PDFs: request_upload aufrufen, der Person den Link geben, warten bis die Datei hochgeladen ist, dann das passende save_*-Werkzeug mit uploadId (bei Bildern mit Bildbeschreibung alt) aufrufen.
 Lehnt ein Werkzeug eine Eingabe ab, die Fehlerliste lesen, korrigieren und erneut speichern.`;
 

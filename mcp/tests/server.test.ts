@@ -94,6 +94,13 @@ describe('MCP server', () => {
     expect(rename).toContain('ABGESAGT');
     expect(rename).toContain('leitet danach auf die neue weiter');
     expect(rename).not.toContain('funktionieren danach nicht mehr');
+    const personTool = tools.find((tool) => tool.name === 'save_person');
+    const phoneSchema = personTool?.inputSchema.properties?.['phone'] as
+      | { description?: string }
+      | undefined;
+    expect(phoneSchema?.description).toContain('öffentlich');
+    expect(phoneSchema?.description).toContain('eigenen Wunsch');
+    expect(client.getInstructions()).toContain('Telefonnummer');
     expect(byName('revert_change')?.destructiveHint).toBe(true);
     expect(byName('remove_redirect')?.destructiveHint).toBe(true);
     expect(byName('save_redirect')?.destructiveHint).toBe(false);

@@ -1,4 +1,4 @@
-import { idSchema, personSchema } from '@tvb/schema';
+import { idSchema, personSchema, phoneSchema } from '@tvb/schema';
 import type { ToolContext } from '../context.ts';
 import { photoInputSchema } from '../media.ts';
 import { patchShape } from '../patch-shape.ts';
@@ -12,6 +12,11 @@ export const savePersonShape = {
       'Zum Ändern einer bestehenden Person (siehe list_content people); ohne ID wird eine neue angelegt',
     ),
   ...patchShape(personSchema),
+  phone: phoneSchema
+    .optional()
+    .describe(
+      'Telefonnummer; wird öffentlich neben der Person angezeigt (Kontakt-, Mannschafts-, Vorstands-, Abteilungs- und Trainerseite). Nur auf eigenen Wunsch der Person speichern',
+    ),
   photo: photoInputSchema.optional(),
 };
 

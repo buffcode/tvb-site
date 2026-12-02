@@ -2,7 +2,7 @@ import { emptyStore, eventSchema, teamSchema, type ContentStore } from '@tvb/sch
 import { describe, expect, it } from 'vitest';
 import { addHeadingAnchors } from '../src/lib/headings.ts';
 import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from '../src/lib/images.ts';
-import { formatDateRange, formatWeekdayDate, today } from '../src/lib/site.ts';
+import { formatDateRange, formatWeekdayDate, telHref, today } from '../src/lib/site.ts';
 import {
   ageGroup,
   ageLabel,
@@ -251,5 +251,12 @@ describe('today', () => {
     expect(today(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
     expect(today(new Date('2026-07-10T22:30:00Z'))).toBe('2026-07-11');
     expect(today(new Date('2026-07-10T12:00:00Z'))).toBe('2026-07-10');
+  });
+});
+
+describe('telHref', () => {
+  it('keeps only digits and a leading plus', () => {
+    expect(telHref('0261 123 45-6')).toBe('tel:0261123456');
+    expect(telHref('+49 (261) 12/34')).toBe('tel:+492611234');
   });
 });
