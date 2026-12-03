@@ -205,6 +205,8 @@ export type FeeTable = z.infer<typeof feeTableSchema>;
 export const pageSchema = z.strictObject({
   title: titleSchema,
   section: z.enum(['club', 'handball', 'support-association', 'prevention', 'legal']).optional(),
+  /** Date of the last change to the text; the site shows it as "Stand" under the title. */
+  updated: dateSchema.optional(),
   order: orderSchema,
   archived: archivedSchema,
 });

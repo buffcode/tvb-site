@@ -14,7 +14,7 @@ import {
   type TrainingSlot,
   type Venue,
 } from '@tvb/schema';
-import { WEEKDAY_SHORT, formatMonth } from './site.ts';
+import { WEEKDAY_SHORT, formatDate, formatMonth } from './site.ts';
 
 export function active<T extends { archived: boolean }>(items: readonly T[]): T[] {
   return items.filter((item) => !item.archived);
@@ -340,4 +340,9 @@ export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
 export function ageGroup(ageClass: AgeClass): AgeGroup {
   if (ageClass === 'senior') return 'erwachsene';
   return ['A', 'B', 'C', 'D'].includes(ageClass) ? 'jugend' : 'kinder';
+}
+
+/** "Stand: 03.12.2026" for a page with a change date (`updated`), otherwise nothing. */
+export function updatedLabel(updated: string | undefined): string | undefined {
+  return updated ? `Stand: ${formatDate(updated)}` : undefined;
 }

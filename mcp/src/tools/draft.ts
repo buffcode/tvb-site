@@ -1,6 +1,7 @@
 import { describeChanges } from '../changes.ts';
 import { PublishError } from '../content-repo.ts';
 import type { ToolContext } from '../context.ts';
+import { pagesWithPlaceholders } from '../legal.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { readStatus } from '../status.ts';
 
@@ -37,6 +38,12 @@ export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {
   const changes = await ctx.repo.changes();
   if (changes.length === 0) return fail('Keine offenen Änderungen zum Veröffentlichen.');
   const head = await ctx.repo.head();
+  const placeholders = await pagesWithPlaceholders(ctx.repo.draftDir, head);
+  if (placeholders.length > 0) {
+    return fail(
+      `Diese Pflichtseiten enthalten noch Musterangaben aus der Vorlage: ${placeholders.join(', ')}. So kann nicht veröffentlicht werden. Ersetze den Text mit save_page (id ${placeholders.join(' bzw. ')}) durch die echten Angaben und veröffentliche dann erneut.`,
+    );
+  }
   const build = await buildState(ctx, head);
   if (build.state === 'building') {
     return fail(

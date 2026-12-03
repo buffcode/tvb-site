@@ -6,6 +6,7 @@ import { git } from '../src/git.ts';
 import { getContent, listContent } from '../src/tools/read.ts';
 import { saveEvent } from '../src/tools/save-event.ts';
 import { saveNews } from '../src/tools/save-news.ts';
+import { savePage } from '../src/tools/save-page.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { requestUpload } from '../src/tools/upload.ts';
 import { createTestPoc } from './helpers.ts';
@@ -267,6 +268,21 @@ describe('save_event', () => {
     const entry = await readEntry(repo.draftDir, 'events', 'spielabend');
     expect(entry?.data).not.toHaveProperty('endTime');
     expect(entry?.data.time).toBe('18:00');
+  });
+
+  it('sets and removes the date of a page (updated)', async () => {
+    const { ctx, repo } = await createTestPoc();
+    expect(
+      (await savePage(ctx, { id: 'geschichte', updated: '2026-12-03' })).isError,
+    ).toBeUndefined();
+    expect((await readEntry(repo.draftDir, 'pages', 'geschichte'))?.data.updated).toBe(
+      '2026-12-03',
+    );
+    expect((await savePage(ctx, { id: 'geschichte', updated: '3.12.2026' })).isError).toBe(true);
+    await savePage(ctx, { id: 'geschichte', updated: null });
+    expect((await readEntry(repo.draftDir, 'pages', 'geschichte'))?.data).not.toHaveProperty(
+      'updated',
+    );
   });
 
   it('marks cancelled and postponed events in the list', async () => {

@@ -236,7 +236,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Seite speichern',
       description:
-        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. updated (JJJJ-MM-TT) erscheint als „Stand“ unter dem Titel; bei Pflichtseiten nach jeder Änderung auf das heutige Datum setzen. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
       inputSchema: strictInput(savePageShape),
       annotations: write,
     },
@@ -279,7 +279,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Entwurf veröffentlichen',
       description:
-        'Übernimmt alle Änderungen des Entwurfs auf die Live-Seite. Nur nach ausdrücklicher Zustimmung der Person.',
+        'Übernimmt alle Änderungen des Entwurfs auf die Live-Seite. Nur nach ausdrücklicher Zustimmung der Person. Lehnt ab, solange eine Pflichtseite (impressum, datenschutz, praevention) noch Musterangaben aus der Vorlage enthält.',
       inputSchema: strictInput(),
       annotations: destructive,
     },

@@ -14,6 +14,7 @@ import {
   newsExcerpt,
   trainingDays,
   upcomingEvents,
+  updatedLabel,
 } from '../src/lib/views.ts';
 
 const event = (
@@ -276,5 +277,15 @@ describe('telHref', () => {
   it('drops the (0) after a country code', () => {
     expect(telHref('+49 (0)2234 12')).toBe('tel:+49223412');
     expect(telHref('+49(0) 261 12')).toBe('tel:+4926112');
+  });
+});
+
+describe('updatedLabel', () => {
+  it('shows the page date as "Stand" in German date format', () => {
+    expect(updatedLabel('2026-12-03')).toBe('Stand: 03.12.2026');
+  });
+
+  it('shows nothing for a page without date', () => {
+    expect(updatedLabel(undefined)).toBeUndefined();
   });
 });

@@ -70,6 +70,12 @@ describe('content types', () => {
     expect(pageSchema.safeParse({ title: 'Impressum', section: 'legal' }).success).toBe(true);
   });
 
+  it('accepts an optional calendar date as the page date (updated)', () => {
+    expect(pageSchema.safeParse({ title: 'Impressum', updated: '2026-12-03' }).success).toBe(true);
+    expect(pageSchema.safeParse({ title: 'Impressum', updated: '03.12.2026' }).success).toBe(false);
+    expect(pageSchema.safeParse({ title: 'Impressum', updated: '2026-02-30' }).success).toBe(false);
+  });
+
   it('requires an image as sponsor logo', () => {
     expect(sponsorSchema.safeParse({ name: 'Firma', logo: 'media/firma.pdf' }).success).toBe(false);
   });

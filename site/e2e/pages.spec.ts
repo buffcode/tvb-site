@@ -219,3 +219,13 @@ test('Textseite springt über "Auf dieser Seite" zu den Abschnitten', async ({ p
   await expect(page.getByRole('heading', { level: 2, name: 'Der Verein heute' })).toBeInViewport();
   await expect(page.getByRole('navigation', { name: 'Verwandte Seiten' })).toBeVisible();
 });
+
+test('Rechtliche Seiten zeigen ihren Stand, andere Seiten nicht', async ({ page }) => {
+  await page.goto('/impressum/');
+  await expect(page.locator('.pagehead time')).toHaveText('Stand: 03.12.2026');
+  await expect(page.locator('.pagehead time')).toHaveAttribute('datetime', '2026-12-03');
+  await page.goto('/datenschutz/');
+  await expect(page.locator('.pagehead time')).toHaveText('Stand: 03.12.2026');
+  await page.goto('/geschichte/');
+  await expect(page.locator('.pagehead time')).toHaveCount(0);
+});
