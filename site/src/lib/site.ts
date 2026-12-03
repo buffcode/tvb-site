@@ -7,6 +7,9 @@ export const MAIL_DOMAIN = 'tvbiefang1912.de';
 export const PREVENTION_ALIAS = 'kummerkasten';
 
 export const mailAddress = (alias: string): string => `${alias}@${MAIL_DOMAIN}`;
+/** `tel:` link of a stored phone number: digits and a leading plus only, no `(0)` after `+49`. */
+export const telHref = (phone: string): string =>
+  `tel:${phone.replace(/^(\+\d+)\s*\(0\)/, '$1').replace(/(?!^\+)\D/g, '')}`;
 export const mediaUrl = (ref: string): string => `/${ref}`;
 
 export const WEEKDAY_LABELS: Record<Weekday, string> = {
@@ -60,8 +63,15 @@ const monthFormat = new Intl.DateTimeFormat('de-DE', {
 export const formatMonth = (yearMonth: string): string =>
   monthFormat.format(new Date(`${yearMonth}-01T00:00:00Z`));
 
-/** Build date as JJJJ-MM-TT; views that hide past events compare against it. */
-export const today = (): string => new Date().toISOString().slice(0, 10);
+const berlinDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Berlin',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Build date as JJJJ-MM-TT in Berlin; views that hide past events and expired notices compare against it. */
+export const today = (now: Date = new Date()): string => berlinDate.format(now);
 
 const euroFormat = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 export const formatEuro = (amount: number): string => euroFormat.format(amount);

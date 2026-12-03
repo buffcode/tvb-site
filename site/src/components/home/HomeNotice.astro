@@ -1,0 +1,28 @@
+---
+import type { Section } from '@tvb/schema';
+import Markdown from '../Markdown.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'notice' }>;
+  index: number;
+}
+
+const { section, index } = Astro.props;
+---
+
+<section class="sec" aria-labelledby={`notice-${index}`}>
+  <div class:list={['dp-alert', `dp-alert--${section.tone}`]}>
+    <h2 id={`notice-${index}`}>{section.title}</h2>
+    <Markdown text={section.text} />
+  </div>
+</section>
+
+<style>
+  .sec {
+    padding-bottom: 0;
+  }
+  h2 {
+    margin-bottom: var(--dp-space-2);
+    font-size: var(--dp-text-lg);
+  }
+</style>

@@ -1,361 +1,73 @@
 ---
-import ContentItem from '../components/ContentItem.astro';
-import SectionHeading from '../components/SectionHeading.astro';
+import HomeEvents from '../components/home/HomeEvents.astro';
+import HomeHero from '../components/home/HomeHero.astro';
+import HomeHighlight from '../components/home/HomeHighlight.astro';
+import HomeJoin from '../components/home/HomeJoin.astro';
+import HomeNews from '../components/home/HomeNews.astro';
+import HomeNotice from '../components/home/HomeNotice.astro';
+import HomeSeries from '../components/home/HomeSeries.astro';
+import HomeSponsors from '../components/home/HomeSponsors.astro';
+import HomeTeams from '../components/home/HomeTeams.astro';
+import HomeTextImage from '../components/home/HomeTextImage.astro';
 import Base from '../layouts/Base.astro';
 import { getStore } from '../lib/content.ts';
-import { SITE_PICTURES, contentPicture } from '../lib/picture.ts';
-import { SITE_NAME, formatDate, formatDateRange, mediaUrl, today } from '../lib/site.ts';
-import {
-  active,
-  ageLabel,
-  currentEvent,
-  eventTime,
-  latestNews,
-  newsExcerpt,
-  teamGroups,
-  trainingDays,
-  upcomingEvents,
-} from '../lib/views.ts';
+import { excludedEventIds, homeSections, needsHiddenHeading, visibleSections } from '../lib/home.ts';
+import { SITE_NAME, today } from '../lib/site.ts';
 
 const store = await getStore();
-const now = today();
-const venueName = (id: string) => store.venues.find((venue) => venue.id === id)?.name;
-const tournament = currentEvent(store, 'jugendturnier');
-const events = upcomingEvents(store, now)
-  .filter((event) => event.id !== tournament?.id)
-  .slice(0, 3);
-const news = latestNews(store, 3);
-const teams = teamGroups(store).flatMap((group) => group.teams);
-const LEVEL_ORDER = { main: 0, partner: 1, supporter: 2 } as const;
-const sponsors = active(store.sponsors).toSorted(
-  (a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || a.order - b.order || a.name.localeCompare(b.name, 'de'),
-);
-const eventMeta = (event: (typeof events)[number]) => {
-  const time = eventTime(event);
-  const venue = venueName(event.venue);
-  return [
-    { date: event.start, label: formatDateRange(event.start, event.end) },
-    ...(time ? [`${time} Uhr`] : []),
-    ...(venue ? [venue] : []),
-  ];
-};
+const sections = visibleSections(homeSections(store), today());
+const exclude = excludedEventIds(store, sections);
+
+// A series section right below the hero is shown inside the hero area, as the tournament block always was.
+const blocks = sections.map((section, index) => ({ section, index })).reduce<
+  { hero?: (typeof sections)[number]; inHero?: (typeof sections)[number]; rest: { section: (typeof sections)[number]; index: number }[] }[]
+>((acc, entry, position) => {
+  const previous = sections[position - 1];
+  if (entry.section.type === 'hero') {
+    acc.push({ hero: entry.section, rest: [] });
+  } else if (entry.section.type === 'series' && previous?.type === 'hero') {
+    const last = acc.at(-1);
+    if (last) last.inHero = entry.section;
+  } else {
+    let last = acc.at(-1);
+    if (!last || last.hero) {
+      last = { rest: [] };
+      acc.push(last);
+    }
+    last.rest.push(entry);
+  }
+  return acc;
+}, []);
 ---
 
 <Base title={SITE_NAME} description="Handball und mehr in Oberhausen-Biefang: Mannschaften, Training, Termine und Aktuelles.">
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="wrap">
-      <div class="band">
-        <div class="photo">
-          <img
-            src={SITE_PICTURES.hero.src}
-            srcset={SITE_PICTURES.hero.srcset}
-            sizes="(min-width: 760px) 760px, 100vw"
-            alt={SITE_PICTURES.hero.alt}
-            fetchpriority="high"
-            decoding="async"
-          />
-        </div>
-        <div class="panel">
-          <h1 id="hero-title">Handball in Biefang seit&nbsp;1912</h1>
-          <div class="row">
-            <a class="dp-button dp-button--primary" href="/trainingszeiten/#probetraining">Probetraining</a>
-            <a class="dp-button dp-button--secondary" href="/termine/">Termine</a>
+  {needsHiddenHeading(sections) && <h1 class="dp-visually-hidden">{SITE_NAME}</h1>}
+  {
+    blocks.map((block) => (
+      <>
+        {block.hero?.type === 'hero' && (
+          <HomeHero section={block.hero} store={store}>
+            {block.inHero?.type === 'series' && <HomeSeries section={block.inHero} store={store} />}
+          </HomeHero>
+        )}
+        {block.rest.length > 0 && (
+          <div class="wrap">
+            {block.rest.map(({ section, index }) => (
+              <>
+                {section.type === 'notice' && <HomeNotice section={section} index={index} />}
+                {section.type === 'highlight' && <HomeHighlight section={section} store={store} index={index} />}
+                {section.type === 'series' && <HomeSeries section={section} store={store} />}
+                {section.type === 'events' && <HomeEvents section={section} store={store} exclude={exclude} />}
+                {section.type === 'news' && <HomeNews section={section} store={store} />}
+                {section.type === 'teams' && <HomeTeams section={section} store={store} />}
+                {section.type === 'text-image' && <HomeTextImage section={section} store={store} index={index} />}
+                {section.type === 'join' && <HomeJoin section={section} store={store} index={index} />}
+                {section.type === 'sponsors' && <HomeSponsors section={section} store={store} />}
+              </>
+            ))}
           </div>
-        </div>
-      </div>
-      {
-        tournament && (
-          <div class="highlight">
-            <p class="cap">{tournament.end >= now ? 'Nächster Höhepunkt' : 'Unser Jugendturnier'}</p>
-            <div class="slot">
-              <ContentItem
-                type="event"
-                layout="feature"
-                title={tournament.title}
-                meta={eventMeta(tournament)}
-                text={tournament.description && newsExcerpt(tournament.description)}
-                picture={SITE_PICTURES.tournament}
-                action={{ href: '/jugendturnier/', label: 'Zum Termin' }}
-              />
-            </div>
-          </div>
-        )
-      }
-    </div>
-  </section>
-
-  <div class="wrap">
-    <section class="sec" aria-labelledby="termine-title">
-      <SectionHeading id="termine-title">Nächste Termine</SectionHeading>
-      {
-        events.length > 0 ? (
-          <ul class="ci-list">
-            {events.map((event) => (
-              <li class="slot">
-                <ContentItem
-                  type="event"
-                  layout="row"
-                  title={event.title}
-                  meta={eventMeta(event)}
-                  action={{ href: `/termine/${event.id}/`, label: 'Zum Termin' }}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="dp-empty">Derzeit stehen keine weiteren Termine an.</p>
-        )
-      }
-      <p class="more"><a class="dp-link" href="/termine/">Alle Termine</a></p>
-    </section>
-
-    {
-      news.length > 0 && (
-        <section class="sec" aria-labelledby="aktuelles-title">
-          <SectionHeading id="aktuelles-title">Aktuelles</SectionHeading>
-          <ul class="ci-grid ci-grid--3">
-            {news.map((item) => (
-              <li class="slot">
-                <ContentItem
-                  type="post"
-                  layout="tile"
-                  title={item.title}
-                  meta={[{ date: item.date, label: formatDate(item.date) }]}
-                  text={newsExcerpt(item.body)}
-                  picture={item.image && contentPicture(item.image)}
-                  action={{ href: `/aktuelles/${item.id}/`, label: 'Beitrag lesen' }}
-                />
-              </li>
-            ))}
-          </ul>
-          <p class="more">
-            <a class="dp-link" href="/aktuelles/">Alle Beiträge</a>
-          </p>
-        </section>
-      )
-    }
-
-    {
-      teams.length > 0 && (
-        <section class="sec" aria-labelledby="mannschaften-title">
-          <SectionHeading id="mannschaften-title">Mannschaften</SectionHeading>
-          <ul class="ci-grid teams">
-            {teams.map((team) => (
-              <li class="slot">
-                <ContentItem
-                  type="team"
-                  layout="tile"
-                  title={team.name}
-                  meta={[ageLabel(team)]}
-                  text={team.trainingSlots.length > 0 ? `Training: ${trainingDays(team.trainingSlots)}` : undefined}
-                  action={{ href: `/mannschaften/${team.id}/`, label: 'Ansehen' }}
-                />
-              </li>
-            ))}
-          </ul>
-          <p class="more">
-            <a class="dp-link" href="/mannschaften/">Zur Mannschaftsseite</a>
-          </p>
-        </section>
-      )
-    }
-
-    <section class="sec" aria-labelledby="mitmachen-title">
-      <div class="join">
-        <h2 id="mitmachen-title">Mitmachen</h2>
-        <p>
-          Komm einfach zum Probetraining vorbei: Turnschuhe und eine Trinkflasche genügen, alles andere stellen wir. Das
-          erste Probetraining ist kostenlos und unverbindlich. Fragen beantworten die Trainerteams.
-        </p>
-        <div class="row">
-          <a class="dp-button dp-button--primary" href="/trainingszeiten/">Trainingszeiten</a>
-          <a class="dp-button dp-button--secondary" href="/kontakt/">Kontakt aufnehmen</a>
-        </div>
-      </div>
-    </section>
-
-    {
-      sponsors.length > 0 && (
-        <section class="sec" aria-labelledby="sponsoren-title">
-          <SectionHeading id="sponsoren-title">Sponsoren</SectionHeading>
-          <ul class="sponsors">
-            {sponsors.map((sponsor) => (
-              <li>
-                <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} loading="lazy" decoding="async" />
-              </li>
-            ))}
-          </ul>
-          <p class="more">
-            <a class="dp-link" href="/sponsoren/">Alle Sponsoren</a>
-          </p>
-        </section>
-      )
-    }
-  </div>
+        )}
+      </>
+    ))
+  }
 </Base>
-
-<style>
-  .hero {
-    padding: var(--dp-space-5) 0 var(--dp-space-2);
-  }
-  .band {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border-radius: var(--dp-radius-lg);
-    background: var(--art-bg);
-  }
-  .photo {
-    position: relative;
-    overflow: hidden;
-    aspect-ratio: 16 / 9;
-    background: var(--art-bg);
-  }
-  .photo img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 50% 40%;
-  }
-  .panel {
-    position: relative;
-    margin-top: -1.5rem;
-    padding: 3rem var(--dp-space-4) var(--dp-space-5);
-    background: var(--dp-color-accent);
-    color: var(--on-gruen);
-    clip-path: polygon(0 1.5rem, 100% 0, 100% 100%, 0 100%);
-  }
-  .panel h1 {
-    font-size: var(--dp-text-2xl);
-    line-height: 0.96;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--dp-space-3);
-    margin-top: var(--dp-space-5);
-  }
-  .panel .dp-button--primary {
-    background-color: var(--weiss-fix);
-    color: var(--on-gruen);
-    border-color: var(--on-gruen);
-  }
-  .panel .dp-button--secondary {
-    background-color: transparent;
-    color: var(--on-gruen);
-    border-color: var(--on-gruen);
-  }
-  .panel .dp-button:hover {
-    background-color: var(--on-gruen);
-    color: var(--weiss-fix);
-    border-color: var(--on-gruen);
-  }
-  .panel .dp-button:focus-visible {
-    outline-color: var(--on-gruen);
-  }
-  @media (min-width: 760px) {
-    .band {
-      display: block;
-      height: clamp(26rem, 37.5vw, 28rem);
-    }
-    .photo {
-      position: absolute;
-      inset: 0 0 0 38%;
-      aspect-ratio: auto;
-    }
-    .photo img {
-      object-position: 0% 40%;
-      transform: scaleX(-1);
-    }
-    .panel {
-      position: absolute;
-      inset: 0 auto 0 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      width: 62%;
-      margin: 0;
-      padding: var(--dp-space-5) 9rem var(--dp-space-5) var(--dp-space-6);
-      clip-path: polygon(0 0, 100% 0, calc(100% - 8rem) 100%, 0 100%);
-    }
-  }
-  @media (min-width: 1100px) {
-    .panel {
-      padding-left: 3rem;
-    }
-  }
-  .highlight {
-    margin-top: var(--dp-space-5);
-  }
-  .highlight .cap {
-    margin-bottom: var(--dp-space-2);
-    font-size: 1.15rem;
-  }
-  .teams {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--dp-space-3);
-  }
-  @media (min-width: 760px) {
-    .teams {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: var(--dp-space-4);
-    }
-  }
-  @media (max-width: 439.98px) {
-    .teams {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  .join {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--dp-space-4);
-    padding: var(--dp-space-5);
-    border-left: 10px solid var(--dp-color-accent);
-    border-radius: var(--dp-radius-md);
-    background: var(--tint);
-  }
-  .join h2 {
-    font-size: var(--dp-text-xl);
-  }
-  .join p {
-    max-width: 58ch;
-  }
-  .join .row {
-    margin-top: 0;
-  }
-  @media (min-width: 760px) {
-    .join {
-      padding: var(--dp-space-6);
-    }
-  }
-  .sponsors {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--dp-space-3);
-    list-style: none;
-    padding: 0;
-  }
-  @media (min-width: 760px) {
-    .sponsors {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-  }
-  .sponsors li {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 4.5rem;
-    padding: var(--dp-space-3);
-    border: 1px dashed var(--dp-color-border-strong);
-    border-radius: var(--dp-radius-md);
-    background: var(--weiss-fix);
-  }
-  .sponsors img {
-    max-height: 3rem;
-    width: auto;
-    object-fit: contain;
-  }
-</style>

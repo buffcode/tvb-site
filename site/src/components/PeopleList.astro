@@ -1,11 +1,31 @@
 ---
 import type { ResolvedRole } from '../lib/views.ts';
+import { telHref } from '../lib/site.ts';
 
 interface Props {
   roles: ResolvedRole[];
 }
 
-const names = Astro.props.roles.flatMap((resolved) => resolved.people.map((person) => person.name));
+const people = Astro.props.roles.flatMap((resolved) => resolved.people);
 ---
 
-{names.length === 0 ? <span>noch offen</span> : <span>{names.join(', ')}</span>}
+{
+  people.length === 0 ? (
+    <span>noch offen</span>
+  ) : (
+    <span>
+      {people.map((person, index) => (
+        <>
+          {index > 0 && ', '}
+          {person.name}
+          {person.phone && (
+            <>
+              {' '}
+              Tel. <a class="dp-link" href={telHref(person.phone)}>{person.phone}</a>
+            </>
+          )}
+        </>
+      ))}
+    </span>
+  )
+}

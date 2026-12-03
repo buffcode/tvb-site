@@ -1,0 +1,17 @@
+main:
+  - label: Handball
+    children:
+      - { label: Mannschaften, target: 'area:mannschaften' }
+      - { label: Probetraining, target: 'area:trainingszeiten#probetraining' }
+      - { label: Geschichte, target: 'page:geschichte' }
+  - label: Termine
+    target: 'area:termine'
+  - label: Verein
+    children:
+      - { label: Vorstand, target: 'area:vorstand' }
+      - { label: Mitglied werden, target: 'page:mitglied-werden' }
+  - label: Vereinsshop
+    target: 'https://shop.example.org/'
+footer:
+  - { label: Kontakt, target: 'area:kontakt' }
+  - { label: Fanshop, target: 'https://shop.example.org/fans/' }

@@ -2,19 +2,27 @@ import { emptyStore, eventSchema, teamSchema, type ContentStore } from '@tvb/sch
 import { describe, expect, it } from 'vitest';
 import { addHeadingAnchors } from '../src/lib/headings.ts';
 import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from '../src/lib/images.ts';
-import { formatDateRange, formatWeekdayDate } from '../src/lib/site.ts';
+import { formatDateRange, formatWeekdayDate, telHref, today } from '../src/lib/site.ts';
 import {
   ageGroup,
   ageLabel,
+  eventBadge,
   eventMonths,
+  eventStatusLabel,
   eventTime,
+  eventTimeLabel,
   newsExcerpt,
   trainingDays,
   upcomingEvents,
 } from '../src/lib/views.ts';
 
-const event = (id: string, start: string, end = start, extra: Record<string, unknown> = {}) => ({
-  ...eventSchema.parse({ title: id, start, end, venue: 'halle', ...extra }),
+const event = (
+  id: string,
+  start: string,
+  end: string | undefined = start,
+  extra: Record<string, unknown> = {},
+) => ({
+  ...eventSchema.parse({ title: id, start, ...(end ? { end } : {}), venue: 'halle', ...extra }),
   id,
 });
 const team = (data: Record<string, unknown>) => ({
@@ -61,6 +69,14 @@ describe('upcomingEvents', () => {
   });
 });
 
+describe('upcomingEvents without end date', () => {
+  const s = store({ events: [event('eintag', '2026-12-05', undefined)] });
+  it('keeps the event on its start day and drops it the day after', () => {
+    expect(upcomingEvents(s, '2026-12-05').map((e) => e.id)).toEqual(['eintag']);
+    expect(upcomingEvents(s, '2026-12-06')).toEqual([]);
+  });
+});
+
 describe('eventMonths', () => {
   it('groups by start month and keeps empty months between filled ones', () => {
     const months = eventMonths([
@@ -94,6 +110,73 @@ describe('eventTime', () => {
 
   it('is undefined without a schedule on the start day', () => {
     expect(eventTime(event('t', '2027-06-12'))).toBeUndefined();
+  });
+
+  it('prefers the time of the event over the schedule', () => {
+    const e = event('t', '2027-06-12', '2027-06-12', {
+      time: '18:00',
+      schedule: [{ date: '2027-06-12', time: '09:00', label: 'Anpfiff' }],
+    });
+    expect(eventTime(e)).toBe('18:00');
+  });
+});
+
+describe('eventTimeLabel', () => {
+  it('shows the start time, optionally with the end time', () => {
+    expect(eventTimeLabel(event('t', '2027-06-12', '2027-06-12', { time: '18:00' }))).toBe(
+      '18:00 Uhr',
+    );
+    expect(
+      eventTimeLabel(event('t', '2027-06-12', '2027-06-12', { time: '18:00', endTime: '22:00' })),
+    ).toBe('18:00–22:00 Uhr');
+  });
+
+  it('prefixes "ab" on request, only without an end time', () => {
+    const from = { from: true };
+    expect(eventTimeLabel(event('t', '2027-06-12', '2027-06-12', { time: '18:00' }), from)).toBe(
+      'ab 18:00 Uhr',
+    );
+    expect(
+      eventTimeLabel(
+        event('t', '2027-06-12', '2027-06-12', { time: '18:00', endTime: '22:00' }),
+        from,
+      ),
+    ).toBe('18:00–22:00 Uhr');
+  });
+
+  it('is undefined without a time', () => {
+    expect(eventTimeLabel(event('t', '2027-06-12'))).toBeUndefined();
+  });
+
+  it('falls back to the first schedule entry', () => {
+    const e = event('t', '2027-06-12', '2027-06-12', {
+      schedule: [{ date: '2027-06-12', time: '09:00', label: 'Anpfiff' }],
+    });
+    expect(eventTimeLabel(e)).toBe('09:00 Uhr');
+  });
+});
+
+describe('eventStatusLabel and eventBadge', () => {
+  it('labels cancelled and postponed events only', () => {
+    expect(eventStatusLabel(event('t', '2027-06-12', '2027-06-12', { status: 'cancelled' }))).toBe(
+      'Abgesagt',
+    );
+    expect(eventStatusLabel(event('t', '2027-06-12', '2027-06-12', { status: 'postponed' }))).toBe(
+      'Verschoben',
+    );
+    expect(eventStatusLabel(event('t', '2027-06-12'))).toBeUndefined();
+  });
+
+  it('maps the status to a badge tone', () => {
+    expect(eventBadge(event('t', '2027-06-12', '2027-06-12', { status: 'cancelled' }))).toEqual({
+      label: 'Abgesagt',
+      tone: 'danger',
+    });
+    expect(eventBadge(event('t', '2027-06-12', '2027-06-12', { status: 'postponed' }))).toEqual({
+      label: 'Verschoben',
+      tone: 'warning',
+    });
+    expect(eventBadge(event('t', '2027-06-12'))).toBeUndefined();
   });
 });
 
@@ -173,5 +256,25 @@ describe('ageGroup', () => {
     expect(ageGroup('D')).toBe('jugend');
     expect(ageGroup('A')).toBe('jugend');
     expect(ageGroup('senior')).toBe('erwachsene');
+  });
+});
+
+describe('today', () => {
+  it('uses the calendar date in Berlin, not in UTC', () => {
+    expect(today(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
+    expect(today(new Date('2026-07-10T22:30:00Z'))).toBe('2026-07-11');
+    expect(today(new Date('2026-07-10T12:00:00Z'))).toBe('2026-07-10');
+  });
+});
+
+describe('telHref', () => {
+  it('keeps only digits and a leading plus', () => {
+    expect(telHref('0261 123 45-6')).toBe('tel:0261123456');
+    expect(telHref('+49 (261) 12/34')).toBe('tel:+492611234');
+  });
+
+  it('drops the (0) after a country code', () => {
+    expect(telHref('+49 (0)2234 12')).toBe('tel:+49223412');
+    expect(telHref('+49(0) 261 12')).toBe('tel:+4926112');
   });
 });

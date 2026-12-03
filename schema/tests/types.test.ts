@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COLLECTION_NAMES, emptyStore } from '../src/registry.ts';
 import {
+  eventEnd,
   eventSchema,
   newsSchema,
   pageSchema,
@@ -78,5 +79,54 @@ describe('content types', () => {
     for (const name of COLLECTION_NAMES) expect(store[name]).toEqual([]);
     expect(store.media).toEqual([]);
     expect(COLLECTION_NAMES).toHaveLength(11);
+  });
+});
+
+describe('eventSchema times and status', () => {
+  const base = { title: 'Turnier', start: '2026-07-12', venue: 'halle' };
+  const issue = (data: Record<string, unknown>) => {
+    const result = eventSchema.safeParse({ ...base, ...data });
+    return result.success ? undefined : result.error.issues[0];
+  };
+
+  it('accepts an event without end and eventEnd falls back to start', () => {
+    const result = eventSchema.safeParse(base);
+    expect(result.success).toBe(true);
+    expect(eventEnd({ start: '2026-07-12' })).toBe('2026-07-12');
+    expect(eventEnd({ start: '2026-07-12', end: '2026-07-13' })).toBe('2026-07-13');
+  });
+
+  it('defaults status to scheduled and refuses unknown statuses', () => {
+    expect(eventSchema.parse(base).status).toBe('scheduled');
+    expect(eventSchema.parse({ ...base, status: 'cancelled' }).status).toBe('cancelled');
+    expect(eventSchema.safeParse({ ...base, status: 'maybe' }).success).toBe(false);
+  });
+
+  it('refuses endTime without time', () => {
+    expect(issue({ endTime: '20:00' })).toMatchObject({
+      message: 'Endzeit nur zusammen mit Beginn (time) angeben',
+      path: ['endTime'],
+    });
+  });
+
+  it('refuses a one-day endTime that is not after time', () => {
+    for (const endTime of ['18:00', '17:00']) {
+      expect(issue({ time: '18:00', endTime })).toMatchObject({
+        message: 'Endzeit liegt vor dem Beginn',
+        path: ['endTime'],
+      });
+    }
+    expect(issue({ time: '18:00', endTime: '22:00' })).toBeUndefined();
+  });
+
+  it('allows an earlier endTime on a multi-day event', () => {
+    expect(issue({ end: '2026-07-13', time: '18:00', endTime: '10:00' })).toBeUndefined();
+  });
+
+  it('still refuses an end before the start', () => {
+    expect(issue({ end: '2026-07-11' })).toMatchObject({
+      message: 'Ende liegt vor dem Beginn',
+      path: ['end'],
+    });
   });
 });

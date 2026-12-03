@@ -107,12 +107,23 @@ export type News = z.infer<typeof newsSchema>;
 
 const labelSchema = z.string().min(1).max(160);
 
+export const EVENT_STATUSES = ['scheduled', 'cancelled', 'postponed'] as const;
+export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+/** Last day of an event; an event without `end` lasts one day. */
+export function eventEnd(event: { start: string; end?: string | undefined }): string {
+  return event.end ?? event.start;
+}
+
 export const eventSchema = z
   .strictObject({
     title: titleSchema,
     series: idSchema.optional(),
     start: dateSchema,
-    end: dateSchema,
+    end: dateSchema.optional(),
+    time: timeSchema.optional(),
+    endTime: timeSchema.optional(),
+    status: z.enum(EVENT_STATUSES).default('scheduled'),
     venue: idSchema,
     description: markdownSchema.optional(),
     ageClasses: z.array(z.string().min(1).max(60)).default([]),
@@ -137,9 +148,20 @@ export const eventSchema = z
     helperSignupUrl: httpsUrlSchema.optional(),
     archived: archivedSchema,
   })
-  .refine((event) => event.end >= event.start, {
-    message: 'Ende liegt vor dem Beginn',
-    path: ['end'],
+  .superRefine((event, ctx) => {
+    if (event.end !== undefined && event.end < event.start) {
+      ctx.addIssue({ code: 'custom', message: 'Ende liegt vor dem Beginn', path: ['end'] });
+    }
+    if (event.endTime === undefined) return;
+    if (event.time === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Endzeit nur zusammen mit Beginn (time) angeben',
+        path: ['endTime'],
+      });
+    } else if (eventEnd(event) === event.start && event.endTime <= event.time) {
+      ctx.addIssue({ code: 'custom', message: 'Endzeit liegt vor dem Beginn', path: ['endTime'] });
+    }
   });
 export type ClubEvent = z.infer<typeof eventSchema>;
 

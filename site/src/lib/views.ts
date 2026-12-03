@@ -1,4 +1,5 @@
 import {
+  eventEnd,
   WEEKDAYS,
   type AgeClass,
   type ClubEvent,
@@ -218,7 +219,7 @@ export function upcomingEvents(
   limit = Number.POSITIVE_INFINITY,
 ): Entry<ClubEvent>[] {
   return active(store.events)
-    .filter((event) => event.end >= today)
+    .filter((event) => eventEnd(event) >= today)
     .toSorted((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, 'de'))
     .slice(0, limit);
 }
@@ -251,12 +252,52 @@ export function eventMonths(events: readonly Entry<ClubEvent>[]): EventMonth[] {
   return months;
 }
 
-/** Start time of an event: the earliest schedule entry on its first day. */
+/** Start time of an event: its own `time`, else the earliest schedule entry on its first day. */
 export function eventTime(event: ClubEvent): string | undefined {
-  return event.schedule
-    .filter((item) => item.date === event.start)
-    .map((item) => item.time)
-    .toSorted()[0];
+  return (
+    event.time ??
+    event.schedule
+      .filter((item) => item.date === event.start)
+      .map((item) => item.time)
+      .toSorted()[0]
+  );
+}
+
+/**
+ * Time of an event for display: `18:00 Uhr` or `18:00–22:00 Uhr`; with `from`, an open-ended
+ * time reads `ab 18:00 Uhr`.
+ */
+export function eventTimeLabel(
+  event: ClubEvent,
+  { from = false }: { from?: boolean } = {},
+): string | undefined {
+  const time = eventTime(event);
+  if (time === undefined) return undefined;
+  if (event.endTime) return `${time}–${event.endTime} Uhr`;
+  return `${from ? 'ab ' : ''}${time} Uhr`;
+}
+
+const STATUS_LABELS: Partial<Record<ClubEvent['status'], string>> = {
+  cancelled: 'Abgesagt',
+  postponed: 'Verschoben',
+};
+
+/** Label of a cancelled or postponed event; undefined for a regular one. */
+export function eventStatusLabel(event: ClubEvent): string | undefined {
+  return STATUS_LABELS[event.status];
+}
+
+export interface StatusBadge {
+  label: string;
+  tone: 'danger' | 'warning';
+}
+
+/** Badge of a cancelled or postponed event, for the `badge` prop of ContentItem. */
+export function eventBadge(event: ClubEvent): StatusBadge | undefined {
+  const label = eventStatusLabel(event);
+  return label === undefined
+    ? undefined
+    : { label, tone: event.status === 'cancelled' ? 'danger' : 'warning' };
 }
 
 /** Plain-text teaser from a Markdown body, cut at a word boundary. */

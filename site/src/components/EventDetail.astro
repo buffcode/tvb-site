@@ -1,9 +1,10 @@
 ---
-import type { ClubEvent, ContentDocument, Entry, Sponsor, Venue } from '@tvb/schema';
+import { eventEnd, type ClubEvent, type ContentDocument, type Entry, type Sponsor, type Venue } from '@tvb/schema';
 import type { Crumb } from '../layouts/Base.astro';
 import TextPage from '../layouts/TextPage.astro';
-import { SITE_PICTURES } from '../lib/picture.ts';
+import { eventPicture } from '../lib/picture.ts';
 import { formatDate, formatEuro, mediaUrl } from '../lib/site.ts';
+import { eventBadge, eventTimeLabel } from '../lib/views.ts';
 import Markdown from './Markdown.astro';
 import VenueCard from './VenueCard.astro';
 
@@ -16,10 +17,11 @@ interface Props {
 }
 
 const { event, venue, documents, sponsors, crumbs } = Astro.props;
-const dates =
-  event.start === event.end ? formatDate(event.start) : `${formatDate(event.start)} bis ${formatDate(event.end)}`;
-// Events have no image field; the tournament shows the site's tournament photo.
-const picture = event.series === 'jugendturnier' ? SITE_PICTURES.tournament : undefined;
+const end = eventEnd(event);
+const dates = event.start === end ? formatDate(event.start) : `${formatDate(event.start)} bis ${formatDate(end)}`;
+const timeLabel = eventTimeLabel(event);
+const badge = eventBadge(event);
+const picture = eventPicture(event.series);
 const sections = [
   { id: 'ueberblick', text: 'Überblick', show: true },
   { id: 'kosten', text: 'Kosten und Fristen', show: event.fees.length > 0 || event.deadlines.length > 0 },
@@ -35,6 +37,8 @@ const outline = sections.filter((section) => section.show).map(({ id, text }) =>
 <TextPage title={event.title} crumbs={crumbs} eyebrow="Termin" outline={outline}>
   <p class="when" slot="head">
     <span class="dp-badge"><time datetime={event.start}>{dates}</time></span>
+    {badge && <span class={`dp-badge dp-badge--${badge.tone}`}>{badge.label}</span>}
+    {timeLabel && <span class="cap">{timeLabel}</span>}
     {venue && <span class="cap">{venue.name}</span>}
   </p>
 

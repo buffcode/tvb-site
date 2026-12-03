@@ -79,4 +79,19 @@ describe('reference integrity', () => {
       { file: 'pages/praevention.md', path: '', message: 'Pflichtseite fehlt' },
     ]);
   });
+
+  it('reports a mail alias that two roles share', async () => {
+    const issues = await issuesFor({
+      'roles/jugendleitung.yaml': 'title: Jugendleitung\nkind: board\nmailAlias: jugend\n',
+      'roles/jugendwart.yaml': 'title: Jugendwart\nkind: board\nmailAlias: jugend\n',
+      'roles/vorsitz.yaml': 'title: Vorsitz\nkind: board\nmailAlias: vorstand\n',
+    });
+    expect(issues).toEqual([
+      {
+        file: 'roles/jugendwart.yaml',
+        path: 'mailAlias',
+        message: 'Mailadresse „jugend“ ist schon der Rolle „Jugendleitung“ zugeordnet',
+      },
+    ]);
+  });
 });

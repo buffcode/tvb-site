@@ -1,0 +1,44 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { eventMeta, eventsForSection } from '../../lib/home.ts';
+import { eventBadge } from '../../lib/views.ts';
+import { today } from '../../lib/site.ts';
+import ContentItem from '../ContentItem.astro';
+import SectionHeading from '../SectionHeading.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'events' }>;
+  store: ContentStore;
+  exclude: ReadonlySet<string>;
+}
+
+const { section, store, exclude } = Astro.props;
+const events = eventsForSection(store, section, today(), exclude);
+const venueName = (id: string) => store.venues.find((venue) => venue.id === id)?.name;
+const cards = section.variant === 'cards';
+---
+
+<section class="sec" aria-labelledby="termine-title">
+  <SectionHeading id="termine-title">Nächste Termine</SectionHeading>
+  {
+    events.length > 0 ? (
+      <ul class:list={cards ? 'ci-grid ci-grid--3' : 'ci-list'}>
+        {events.map((event) => (
+          <li class="slot">
+            <ContentItem
+              type="event"
+              layout={cards ? 'tile' : 'row'}
+              title={event.title}
+              meta={eventMeta(event, venueName(event.venue))}
+              badge={eventBadge(event)}
+              action={{ href: `/termine/${event.id}/`, label: 'Zum Termin' }}
+            />
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="dp-empty">Derzeit stehen keine weiteren Termine an.</p>
+    )
+  }
+  <p class="more"><a class="dp-link" href="/termine/">Alle Termine</a></p>
+</section>

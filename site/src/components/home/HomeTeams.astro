@@ -1,0 +1,58 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { teamsForSection } from '../../lib/home.ts';
+import { ageLabel, trainingDays } from '../../lib/views.ts';
+import ContentItem from '../ContentItem.astro';
+import SectionHeading from '../SectionHeading.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'teams' }>;
+  store: ContentStore;
+}
+
+const { section, store } = Astro.props;
+const teams = teamsForSection(store, section);
+---
+
+{
+  teams.length > 0 && (
+    <section class="sec" aria-labelledby="mannschaften-title">
+      <SectionHeading id="mannschaften-title">Mannschaften</SectionHeading>
+      <ul class="ci-grid teams">
+        {teams.map((team) => (
+          <li class="slot">
+            <ContentItem
+              type="team"
+              layout="tile"
+              title={team.name}
+              meta={[ageLabel(team)]}
+              text={team.trainingSlots.length > 0 ? `Training: ${trainingDays(team.trainingSlots)}` : undefined}
+              action={{ href: `/mannschaften/${team.id}/`, label: 'Ansehen' }}
+            />
+          </li>
+        ))}
+      </ul>
+      <p class="more">
+        <a class="dp-link" href="/mannschaften/">Zur Mannschaftsseite</a>
+      </p>
+    </section>
+  )
+}
+
+<style>
+  .teams {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--dp-space-3);
+  }
+  @media (min-width: 760px) {
+    .teams {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--dp-space-4);
+    }
+  }
+  @media (max-width: 439.98px) {
+    .teams {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

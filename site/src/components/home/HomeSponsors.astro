@@ -1,0 +1,62 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { sponsorsForSection } from '../../lib/home.ts';
+import { mediaUrl } from '../../lib/site.ts';
+import SectionHeading from '../SectionHeading.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'sponsors' }>;
+  store: ContentStore;
+}
+
+const { section, store } = Astro.props;
+const sponsors = sponsorsForSection(store, section);
+---
+
+{
+  sponsors.length > 0 && (
+    <section class="sec" aria-labelledby="sponsoren-title">
+      <SectionHeading id="sponsoren-title">Sponsoren</SectionHeading>
+      <ul class="sponsors">
+        {sponsors.map((sponsor) => (
+          <li>
+            <img src={mediaUrl(sponsor.logo)} alt={sponsor.name} loading="lazy" decoding="async" />
+          </li>
+        ))}
+      </ul>
+      <p class="more">
+        <a class="dp-link" href="/sponsoren/">Alle Sponsoren</a>
+      </p>
+    </section>
+  )
+}
+
+<style>
+  .sponsors {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--dp-space-3);
+    list-style: none;
+    padding: 0;
+  }
+  @media (min-width: 760px) {
+    .sponsors {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  .sponsors li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 4.5rem;
+    padding: var(--dp-space-3);
+    border: 1px dashed var(--dp-color-border-strong);
+    border-radius: var(--dp-radius-md);
+    background: var(--weiss-fix);
+  }
+  .sponsors img {
+    max-height: 3rem;
+    width: auto;
+    object-fit: contain;
+  }
+</style>

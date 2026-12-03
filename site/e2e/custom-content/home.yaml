@@ -1,0 +1,44 @@
+sections:
+  - type: notice
+    title: Halle geschlossen
+    text: Vom 23.12. bis 6.1. findet **kein** Training statt.
+    tone: warning
+    visibleFrom: 2020-01-01
+    visibleUntil: 2099-12-31
+  - type: hero
+    title: Handball und mehr in Biefang
+    text: Seit 1912 spielen wir zusammen.
+    image: { file: media/haende-ball.webp, alt: Hände am Handball }
+    button: { label: Probetraining, target: 'area:trainingszeiten#probetraining' }
+    secondaryButton: { label: Vereinsshop, target: 'https://shop.example.org/' }
+    variant: image
+  - type: highlight
+    target: news:2026-11-01-saisonstart
+    variant: large
+  - type: text-image
+    title: Wer wir sind
+    text: Ein Verein für alle Altersklassen.
+    image:
+      { file: media/zweikampf.webp, alt: Zweikampf um den Ball, caption: Zweikampf im Training }
+    imagePosition: left
+    button: { label: Geschichte, target: 'page:geschichte' }
+  - type: events
+    count: 2
+    variant: cards
+  - type: news
+    count: 2
+    variant: list
+  - type: teams
+    group: youth
+  - type: series
+    series: jugendturnier
+  - type: join
+    title: Mitmachen
+    text: Komm zum Probetraining.
+    button: { label: Trainingszeiten, target: 'area:trainingszeiten' }
+  - type: sponsors
+    levels: main
+  - type: notice
+    title: Abgelaufener Hinweis
+    text: Dieser Hinweis ist nicht mehr sichtbar.
+    visibleUntil: 2020-12-31

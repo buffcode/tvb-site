@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -38,6 +38,32 @@ describe('site build', () => {
       const run = build(dir);
       expect(run.status).not.toBe(0);
       expect(`${run.stdout}${run.stderr}`).toContain('Symbolische Links sind nicht erlaubt');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('writes dist/_redirects when the content has redirects', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tvb-redirects-'));
+    const distFile = join(process.cwd(), 'site', 'dist', '_redirects');
+    try {
+      await cp('content-template', dir, { recursive: true });
+      await writeFile(join(dir, 'redirects.yaml'), '- from: /alt/\n  to: /kontakt/\n');
+      const run = build(dir);
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+      expect(await readFile(distFile, 'utf8')).toBe('/alt/ /kontakt/ 301\n');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('builds without redirects.yaml and writes no _redirects', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tvb-noredirects-'));
+    try {
+      await cp('content-template', dir, { recursive: true });
+      const run = build(dir);
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+      await expect(readFile(join(process.cwd(), 'site', 'dist', '_redirects'))).rejects.toThrow();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

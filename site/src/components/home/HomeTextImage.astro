@@ -1,0 +1,82 @@
+---
+import type { ContentStore, Section } from '@tvb/schema';
+import { resolveButton } from '../../lib/home.ts';
+import { contentPicture } from '../../lib/picture.ts';
+import Markdown from '../Markdown.astro';
+import HomeButton from './HomeButton.astro';
+
+interface Props {
+  section: Extract<Section, { type: 'text-image' }>;
+  store: ContentStore;
+  index: number;
+}
+
+const { section, store, index } = Astro.props;
+const picture = contentPicture(section.image);
+const button = resolveButton(store, section.button);
+---
+
+<section class="sec" aria-labelledby={`text-image-${index}`}>
+  <div class:list={['text-image', `text-image--${section.imagePosition}`]}>
+    <figure>
+      <img
+        src={picture.src}
+        srcset={picture.srcset}
+        sizes="(min-width: 760px) 50vw, 100vw"
+        alt={picture.alt}
+        loading="lazy"
+        decoding="async"
+      />
+      {section.image.caption && <figcaption>{section.image.caption}</figcaption>}
+    </figure>
+    <div class="body">
+      <h2 id={`text-image-${index}`}>{section.title}</h2>
+      <Markdown text={section.text} />
+      {button && <p class="action"><HomeButton button={button} kind="secondary" /></p>}
+    </div>
+  </div>
+</section>
+
+<style>
+  .text-image {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--dp-space-4);
+    align-items: center;
+  }
+  .text-image figure {
+    margin: 0;
+  }
+  .text-image img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--dp-radius-lg);
+    background: var(--art-bg);
+  }
+  figcaption {
+    margin-top: var(--dp-space-2);
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+  .body h2 {
+    margin-bottom: var(--dp-space-3);
+    font-size: var(--dp-text-xl);
+  }
+  .action {
+    margin-top: var(--dp-space-4);
+  }
+  @media (min-width: 760px) {
+    .text-image {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--dp-space-6);
+    }
+    .text-image--left figure {
+      order: -1;
+    }
+    .text-image--right figure {
+      order: 1;
+    }
+  }
+</style>
