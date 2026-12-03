@@ -54,6 +54,11 @@ export interface MediaOptions {
   stem?: string;
   /** Shared lookup of {@link mediaOwners}, so one save scans the draft only once. */
   owners?: OwnersLookup;
+  /**
+   * Files the same owner keeps using elsewhere (another field, the body). A new upload never
+   * takes their name, so it neither overwrites nor deletes them.
+   */
+  kept?: readonly string[];
 }
 
 /** Lazily scans the draft for media references, at most once per lookup. */
@@ -219,8 +224,13 @@ export async function resolveMedia(
   if (!allowed(options.kinds, upload.ext)) {
     return { ok: false, message: `${options.field}: ${kindMessage(options.kinds)}` };
   }
-  const name =
+  const kept = new Set(options.kept ?? []);
+  const usedElsewhere = (stem: string) =>
+    KNOWN_EXTENSIONS.some((ext) => kept.has(`media/${stem}.${ext}`));
+  const base =
     options.stem ?? (options.main ? options.entryId : `${options.entryId}-${options.field}`);
+  let name = base;
+  for (let n = 2; usedElsewhere(name); n += 1) name = `${base}-${n}`;
   const ref = `media/${name}.${upload.ext}`;
   // `media/<name>.*` may already be referenced by another entry whose file happens to have this
   // name (same id, or a file named after something else); replacing or deleting it would break it.

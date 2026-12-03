@@ -130,7 +130,7 @@ describe('save_news gallery', () => {
     ]);
   });
 
-  it('replaces a photo whose number another extension had, keeping the other photos', async () => {
+  it('replaces a photo with a new number, deletes the dropped file and keeps the others', async () => {
     const { ctx, repo, pocDir } = await createTestPoc();
     const dir = repo.draftDir;
     const jpg = await receiveUpload(ctx, pocDir, 'alt', 'jpg');
@@ -152,10 +152,11 @@ describe('save_news gallery', () => {
     });
     expect(result.isError, text(result)).toBeUndefined();
     expect((await galleryOf(dir, 'news', ID))?.map((photo) => photo.file)).toEqual([
-      `media/${ID}-gallery-1.webp`,
+      `media/${ID}-gallery-3.webp`,
       `media/${ID}-gallery-2.webp`,
     ]);
     expect(await exists(join(dir, `media/${ID}-gallery-1.jpg`))).toBe(false);
+    expect(await readFile(join(dir, `media/${ID}-gallery-3.webp`), 'utf8')).toBe('neu');
     expect(await readFile(join(dir, `media/${ID}-gallery-2.webp`), 'utf8')).toBe('zwei');
     expect(await git(dir, ['status', '--porcelain'])).toBe('');
   });
@@ -337,5 +338,63 @@ describe('save_page image and gallery', () => {
     });
     expect(refused.isError).toBe(true);
     await client.close();
+  });
+});
+
+describe('photos shared between image and gallery of one entry', () => {
+  it('never overwrites the title image with a new gallery upload, nor reuses a dropped number', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const dir = repo.draftDir;
+    const first = await receiveUpload(ctx, pocDir, 'eins');
+    const second = await receiveUpload(ctx, pocDir, 'zwei');
+    await saveNews(ctx, {
+      ...NEWS,
+      gallery: [
+        { uploadId: first, alt: 'Eins' },
+        { uploadId: second, alt: 'Zwei' },
+      ],
+    });
+    const one = `media/${ID}-gallery-1.webp`;
+    const two = `media/${ID}-gallery-2.webp`;
+    await saveNews(ctx, { id: ID, image: { file: one, alt: 'Titel' } });
+
+    const third = await receiveUpload(ctx, pocDir, 'drei');
+    const saved = await saveNews(ctx, {
+      id: ID,
+      gallery: [
+        { uploadId: third, alt: 'Drei' },
+        { file: two, alt: 'Zwei' },
+      ],
+    });
+    expect(saved.isError, text(saved)).toBeUndefined();
+    expect(await readFile(join(dir, one), 'utf8')).toBe('eins');
+    const gallery = await galleryOf(dir, 'news', ID);
+    expect(gallery?.[0]?.file).not.toBe(one);
+    expect(await readFile(join(dir, gallery?.[0]?.file ?? ''), 'utf8')).toBe('drei');
+  });
+
+  it('gives a new title image its own file while the gallery still shows the old one', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const dir = repo.draftDir;
+    const title = await receiveUpload(ctx, pocDir, 'alt');
+    await saveNews(ctx, { ...NEWS, image: { uploadId: title, alt: 'Titel' } });
+    const main = `media/${ID}.webp`;
+    const other = await receiveUpload(ctx, pocDir, 'anderes');
+    await saveNews(ctx, {
+      id: ID,
+      gallery: [
+        { file: main, alt: 'Titel in der Galerie' },
+        { uploadId: other, alt: 'Anderes' },
+      ],
+    });
+
+    const replacement = await receiveUpload(ctx, pocDir, 'neu');
+    const saved = await saveNews(ctx, { id: ID, image: { uploadId: replacement, alt: 'Neu' } });
+    expect(saved.isError, text(saved)).toBeUndefined();
+    expect(await readFile(join(dir, main), 'utf8')).toBe('alt');
+    const image = (await readEntry(dir, 'news', ID))?.data.image as Photo;
+    expect(image.file).not.toBe(main);
+    expect(await readFile(join(dir, image.file), 'utf8')).toBe('neu');
+    expect((await galleryOf(dir, 'news', ID))?.[0]?.file).toBe(main);
   });
 });

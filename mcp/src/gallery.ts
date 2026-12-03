@@ -10,6 +10,12 @@ export interface GalleryOptions {
   input: unknown;
   /** Shared media scan of the save; one is made for the gallery when missing. */
   owners?: OwnersLookup;
+  /**
+   * Files the entry referenced before the save (its other fields, body and the old gallery). A new
+   * upload never takes their number, so it cannot overwrite a photo still in use or one a later
+   * undo brings back.
+   */
+  kept?: readonly string[];
 }
 
 export type ResolvedGallery =
@@ -69,9 +75,10 @@ export async function resolveGallery(
       first.set(value, index + 1);
     }
   }
-  const taken = new Set(
-    items.flatMap((item) => (typeof item.file === 'string' ? [stemOf(item.file)] : [])),
-  );
+  const taken = new Set([
+    ...items.flatMap((item) => (typeof item.file === 'string' ? [stemOf(item.file)] : [])),
+    ...(options.kept ?? []).map(stemOf),
+  ]);
   const photos: { file: string; alt: unknown; caption?: unknown }[] = [];
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];
@@ -94,6 +101,7 @@ export async function resolveGallery(
       kinds: ['image'],
       stem,
       owners,
+      kept: options.kept,
     });
     if (!resolved.ok) return resolved;
     extraFiles.push(...resolved.extraFiles);

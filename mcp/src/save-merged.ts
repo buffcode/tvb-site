@@ -132,6 +132,14 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const uploads: { id: string; ref: string }[] = [];
   const dropped: string[] = [];
   const owners = ownersLookup(dir);
+  /** Files the stored entry references outside `field` (all of them for `field` undefined). */
+  const storedRefsBesides = (field?: string): string[] => {
+    if (!existing) return [];
+    const { [field ?? '']: _replaced, ...rest } = existing.data;
+    return mediaRefs(
+      `${JSON.stringify(field === undefined ? existing.data : rest)}\n${existing.body}`,
+    );
+  };
   for (const media of request.media ?? []) {
     if (media.input === undefined) continue;
     if (media.gallery) {
@@ -146,6 +154,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
         field: media.field,
         input: media.input,
         owners,
+        kept: storedRefsBesides(),
       });
       if (!gallery.ok) return fail(gallery.message);
       extraFiles.push(...gallery.extraFiles);
@@ -171,6 +180,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
       kinds: media.kinds,
       main: media.main,
       owners,
+      kept: storedRefsBesides(media.field),
     });
     if (!resolved.ok) return fail(resolved.message);
     extraFiles.push(...resolved.extraFiles);
