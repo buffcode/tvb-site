@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -24,6 +24,9 @@ const PROCESS_ALLOWED = new Set([
   'save-entry.ts',
   'tools/history.ts',
 ]);
+// Reachable from build-server.ts but owned by phase 4a, which moves their `process.stderr` to `log`;
+// remove these entries once it has landed.
+const BUILD_SERVER_PENDING = new Set(['save-entry.ts: process.', 'tools/history.ts: process.']);
 const DIRECTORY_SOURCE_ALLOWED = new Set(['snapshot-dir.ts']);
 
 /** Module specifiers a text imports: static and dynamic imports, re-exports and `require`. */
@@ -67,6 +70,44 @@ const importsPackage = (text: string, other: 'mcp' | 'poc'): boolean =>
       spec.startsWith(`@tvb/${other}/`) ||
       new RegExp(`^(?:\\.\\.\\/)+${other}(?:\\/|$)`).test(spec),
   );
+
+/** Specifiers that load code at run time: `import type` and `export type` lines are erased. */
+const runtimeSpecifiers = (text: string): string[] =>
+  specifiers(
+    text
+      .split('\n')
+      .filter((line) => !/^\s*(?:import|export)\s+type\b/.test(line))
+      .join('\n'),
+  );
+
+/** What a Worker cannot load: Node built-ins, `git.ts`, the schema's Node entry, or `process`. */
+function nodeOnlyReasons(text: string): string[] {
+  const reasons = runtimeSpecifiers(text).filter(
+    (spec) =>
+      spec.startsWith('node:') ||
+      /^(?:fs|fs\/promises|child_process|path|os)$/.test(spec) ||
+      spec === '@tvb/schema/node' ||
+      /^\.{1,2}\/(?:\.\.\/)*(?:[\w-]+\/)*git\.ts$/.test(spec),
+  );
+  return usesProcess(text) ? [...reasons, 'process.'] : reasons;
+}
+
+/** Every file reachable from `entry` through relative runtime imports, with what makes it Node-only. */
+function nodeOnlyReachable(entry: string): string[] {
+  const seen = new Set<string>();
+  const offenders: string[] = [];
+  const visit = (path: string) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const text = readFileSync(path, 'utf8');
+    for (const reason of nodeOnlyReasons(text)) offenders.push(`${relative(SRC, path)}: ${reason}`);
+    for (const spec of runtimeSpecifiers(text)) {
+      if (spec.startsWith('.')) visit(resolve(dirname(path), spec));
+    }
+  };
+  visit(entry);
+  return offenders;
+}
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -153,6 +194,23 @@ describe('storage boundary matchers', () => {
     );
   });
 
+  it('ignore type-only imports, which are erased', () => {
+    expect(runtimeSpecifiers(`import type { Config } from './config.ts';`)).toEqual([]);
+    expect(runtimeSpecifiers(`import { type Config, load } from './config.ts';`)).toEqual([
+      './config.ts',
+    ]);
+  });
+
+  it('name what only Node can load', () => {
+    expect(nodeOnlyReasons(`import { join } from 'node:path';`)).toEqual(['node:path']);
+    expect(nodeOnlyReasons(`import { directorySource } from '@tvb/schema/node';`)).toEqual([
+      '@tvb/schema/node',
+    ]);
+    expect(nodeOnlyReasons(`import { git } from '../git.ts';`)).toEqual(['../git.ts']);
+    expect(nodeOnlyReasons(`const home = process.env.HOME;`)).toEqual(['process.']);
+    expect(nodeOnlyReasons(`import { z } from 'zod';`)).toEqual([]);
+  });
+
   it('find imports between mcp and poc', () => {
     expect(importsPackage(`import { x } from '../../poc/src/git.ts';`, 'poc')).toBe(true);
     expect(importsPackage(`import { x } from "@tvb/poc";`, 'poc')).toBe(true);
@@ -198,6 +256,13 @@ describe('storage boundary', () => {
 
   it('loads content only from snapshots, never from a path', () => {
     expect(files.filter((f) => loadsContentFromPath(f.text)).map((f) => f.name)).toEqual([]);
+  });
+
+  it('builds the server without anything only Node can load', () => {
+    const offenders = nodeOnlyReachable(join(SRC, 'build-server.ts')).filter(
+      (offender) => !BUILD_SERVER_PENDING.has(offender),
+    );
+    expect(offenders).toEqual([]);
   });
 
   it('keeps mcp and poc apart', () => {

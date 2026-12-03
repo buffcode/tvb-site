@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { buildInstructions } from '../src/instructions.ts';
-import { buildServer, createServer } from '../src/server.ts';
+import { buildServer } from '../src/build-server.ts';
+import { createServer } from '../src/server.ts';
 import { createTestPoc, TEMPLATE_DIR } from './helpers.ts';
 
 const TOOLS = [
