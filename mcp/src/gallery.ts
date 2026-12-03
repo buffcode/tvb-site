@@ -1,5 +1,5 @@
 import type { ToolContext } from './context.ts';
-import { resolveMedia } from './media.ts';
+import { ownersLookup, resolveMedia, type OwnersLookup } from './media.ts';
 
 export interface GalleryOptions {
   /** Who stores the references, see `mediaOwner`. */
@@ -8,6 +8,8 @@ export interface GalleryOptions {
   field: string;
   /** The list the caller sent: photo inputs `{ uploadId | file, alt, caption? }`. */
   input: unknown;
+  /** Shared media scan of the save; one is made for the gallery when missing. */
+  owners?: OwnersLookup;
 }
 
 export type ResolvedGallery =
@@ -42,6 +44,7 @@ export async function resolveGallery(
   options: GalleryOptions,
 ): Promise<ResolvedGallery> {
   const { owner, entryId, field, input } = options;
+  const owners = options.owners ?? ownersLookup(dir);
   if (!Array.isArray(input)) {
     return { ok: false, message: `${field}: bitte eine Liste von Fotos oder null angeben.` };
   }
@@ -90,6 +93,7 @@ export async function resolveGallery(
       input: source,
       kinds: ['image'],
       stem,
+      owners,
     });
     if (!resolved.ok) return resolved;
     extraFiles.push(...resolved.extraFiles);

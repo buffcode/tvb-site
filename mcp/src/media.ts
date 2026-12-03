@@ -52,6 +52,20 @@ export interface MediaOptions {
   main?: boolean;
   /** Exact file name without extension, e.g. `<id>-gallery-3`; overrides `main`. */
   stem?: string;
+  /** Shared lookup of {@link mediaOwners}, so one save scans the draft only once. */
+  owners?: OwnersLookup;
+}
+
+/** Lazily scans the draft for media references, at most once per lookup. */
+export type OwnersLookup = () => Promise<Map<string, Set<string>>>;
+
+/**
+ * One scan of `dir` shared by all media of a save. The draft does not change before the save
+ * commits, so the result stays valid for its whole duration.
+ */
+export function ownersLookup(dir: string): OwnersLookup {
+  let scan: Promise<Map<string, Set<string>>> | undefined;
+  return () => (scan ??= mediaOwners(dir));
 }
 
 export type ResolvedMedia =
@@ -129,11 +143,12 @@ export async function unusedMedia(
   owner: string,
   candidates: readonly string[],
   kept: readonly string[],
+  owners: OwnersLookup = ownersLookup(dir),
 ): Promise<string[]> {
-  const owners = await mediaOwners(dir);
+  const known = await owners();
   const unused: string[] = [];
   for (const path of new Set(candidates)) {
-    if (kept.includes(path) || otherOwner(owners, path, owner)) continue;
+    if (kept.includes(path) || otherOwner(known, path, owner)) continue;
     if (await exists(join(dir, path))) unused.push(path);
   }
   return unused;
@@ -209,7 +224,7 @@ export async function resolveMedia(
   const ref = `media/${name}.${upload.ext}`;
   // `media/<name>.*` may already be referenced by another entry whose file happens to have this
   // name (same id, or a file named after something else); replacing or deleting it would break it.
-  const owners = await mediaOwners(dir);
+  const owners = await (options.owners ?? ownersLookup(dir))();
   for (const ext of KNOWN_EXTENSIONS) {
     const path = `media/${name}.${ext}`;
     const other = otherOwner(owners, path, options.owner);

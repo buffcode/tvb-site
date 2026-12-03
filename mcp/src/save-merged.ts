@@ -9,7 +9,14 @@ import { readEntry, readRedirects } from './content-files.ts';
 import type { ToolContext } from './context.ts';
 import { galleryFiles, resolveGallery } from './gallery.ts';
 import { withoutRedirect } from './redirects.ts';
-import { mediaOwner, mediaRefs, resolveMedia, unusedMedia, type MediaKind } from './media.ts';
+import {
+  mediaOwner,
+  mediaRefs,
+  ownersLookup,
+  resolveMedia,
+  unusedMedia,
+  type MediaKind,
+} from './media.ts';
 import { fail, withNote, type ToolResult } from './result.ts';
 import { saveEntry } from './save-entry.ts';
 import { scheduledLinkNotes } from './scheduled-links.ts';
@@ -124,6 +131,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const dropped: string[] = [];
+  const owners = ownersLookup(dir);
   for (const media of request.media ?? []) {
     if (media.input === undefined) continue;
     if (media.gallery) {
@@ -137,6 +145,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
         entryId: id,
         field: media.field,
         input: media.input,
+        owners,
       });
       if (!gallery.ok) return fail(gallery.message);
       extraFiles.push(...gallery.extraFiles);
@@ -161,6 +170,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
       input: source,
       kinds: media.kinds,
       main: media.main,
+      owners,
     });
     if (!resolved.ok) return fail(resolved.message);
     extraFiles.push(...resolved.extraFiles);
@@ -176,7 +186,9 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const body = request.body ?? existing?.body ?? '';
   if (dropped.length > 0) {
     const kept = mediaRefs(`${JSON.stringify(data)}\n${body}`);
-    removeFiles.push(...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept)));
+    removeFiles.push(
+      ...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept, owners)),
+    );
   }
 
   // A new entry takes over its address: an old redirect from there would hide it.

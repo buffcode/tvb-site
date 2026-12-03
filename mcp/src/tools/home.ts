@@ -3,7 +3,7 @@ import { stringify } from 'yaml';
 import { z } from 'zod';
 import { readRootFile } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
-import { mediaRefs, photoInputSchema, resolveMedia, unusedMedia } from '../media.ts';
+import { mediaRefs, ownersLookup, photoInputSchema, resolveMedia, unusedMedia } from '../media.ts';
 import { currentHome, describeTarget, homeRemovals } from '../root-content.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
@@ -114,6 +114,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const sections: Record<string, unknown>[] = [];
+  const owners = ownersLookup(dir);
   for (const [index, section] of input.sections.entries()) {
     const { image, ...rest } = section;
     if (image === undefined || image === null) {
@@ -128,6 +129,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
       field: uploadId ? `${String(section.type)}-${uploadId.slice(0, 8)}` : String(section.type),
       input: source,
       kinds: ['image'],
+      owners,
     });
     if (!resolved.ok) {
       return fail(`Abschnitt ${index + 1} (${String(section.type)}): ${resolved.message}`);
@@ -141,7 +143,13 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
     });
   }
 
-  const unused = await unusedMedia(dir, HOME_FILE, storedRefs, mediaRefs(JSON.stringify(sections)));
+  const unused = await unusedMedia(
+    dir,
+    HOME_FILE,
+    storedRefs,
+    mediaRefs(JSON.stringify(sections)),
+    owners,
+  );
   removeFiles.push(...unused.filter((path) => !removeFiles.includes(path)));
 
   const notes = homeRemovals(before, { sections: sections as unknown as Section[] });
