@@ -20,6 +20,8 @@ Angaben nach § 5 Digitale-Dienste-Gesetz (DDG) und § 18 Medienstaatsvertrag (M
 
 **Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV:** Dirk Donnerstag und Rolf Hollenberg, Dienstraße 8, 46149 Oberhausen
 
+**Aufteilung der Verantwortung:** Musterangaben aus der Vorlage – vom Vorstand zu ergänzen: eine verantwortliche Person nennen oder angeben, wer für welchen Teil der Website verantwortlich ist.
+
 ## Förderverein Jugendhandball TV Biefang 1912 e.V.
 
 **Anschrift:** Dienstraße 8, 46149 Oberhausen
@@ -28,7 +30,11 @@ Angaben nach § 5 Digitale-Dienste-Gesetz (DDG) und § 18 Medienstaatsvertrag (M
 
 **Vertretungsberechtigter Vorstand:** Jörg Roll und Hans Alberts
 
+**Registergericht und Registernummer:** Musterangaben aus der Vorlage – vom Vorstand zu ergänzen.
+
 **Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV:** Dirk Donnerstag und Rolf Hollenberg, Dienstraße 8, 46149 Oberhausen
+
+**Aufteilung der Verantwortung:** Musterangaben aus der Vorlage – vom Vorstand zu ergänzen: eine verantwortliche Person nennen oder angeben, wer für welchen Teil der Website verantwortlich ist.
 
 ## Haftung für Inhalte
 

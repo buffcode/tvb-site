@@ -6,15 +6,22 @@ export const TEMPLATE_MARKER = 'Musterangaben aus der Vorlage';
 
 /** Required pages that still contain the template marker in the commit `head` of the draft. */
 export async function pagesWithPlaceholders(draftDir: string, head: string): Promise<string[]> {
+  // Fails (and so refuses the publish) when `head` is not a commit; only a missing page is skipped.
+  await git(draftDir, ['cat-file', '-e', `${head}^{commit}`]);
   const found: string[] = [];
   for (const id of REQUIRED_PAGE_IDS) {
-    let text: string;
-    try {
-      text = await git(draftDir, ['show', `${head}:pages/${id}.md`]);
-    } catch {
-      continue; // a missing required page is reported by the content check, not here
-    }
-    if (text.includes(TEMPLATE_MARKER)) found.push(id);
+    const path = `${head}:pages/${id}.md`;
+    if (!(await exists(draftDir, path))) continue; // reported by the content check, not here
+    if ((await git(draftDir, ['show', path])).includes(TEMPLATE_MARKER)) found.push(id);
   }
   return found;
+}
+
+async function exists(draftDir: string, object: string): Promise<boolean> {
+  try {
+    await git(draftDir, ['cat-file', '-e', object]);
+    return true;
+  } catch {
+    return false;
+  }
 }
