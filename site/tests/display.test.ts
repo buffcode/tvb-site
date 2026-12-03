@@ -131,6 +131,19 @@ describe('eventTimeLabel', () => {
     ).toBe('18:00–22:00 Uhr');
   });
 
+  it('prefixes "ab" on request, only without an end time', () => {
+    const from = { from: true };
+    expect(eventTimeLabel(event('t', '2027-06-12', '2027-06-12', { time: '18:00' }), from)).toBe(
+      'ab 18:00 Uhr',
+    );
+    expect(
+      eventTimeLabel(
+        event('t', '2027-06-12', '2027-06-12', { time: '18:00', endTime: '22:00' }),
+        from,
+      ),
+    ).toBe('18:00–22:00 Uhr');
+  });
+
   it('is undefined without a time', () => {
     expect(eventTimeLabel(event('t', '2027-06-12'))).toBeUndefined();
   });
@@ -258,5 +271,10 @@ describe('telHref', () => {
   it('keeps only digits and a leading plus', () => {
     expect(telHref('0261 123 45-6')).toBe('tel:0261123456');
     expect(telHref('+49 (261) 12/34')).toBe('tel:+492611234');
+  });
+
+  it('drops the (0) after a country code', () => {
+    expect(telHref('+49 (0)2234 12')).toBe('tel:+49223412');
+    expect(telHref('+49(0) 261 12')).toBe('tel:+4926112');
   });
 });

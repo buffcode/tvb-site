@@ -15,12 +15,12 @@ const months = eventMonths(events);
 const tournament = currentEvent(store, 'jugendturnier');
 const highlight = tournament && eventEnd(tournament) >= now ? tournament : undefined;
 const venueName = (id: string) => store.venues.find((venue) => venue.id === id)?.name;
-const meta = (event: ClubEvent, timePrefix = '') => {
-  const time = eventTimeLabel(event);
+const meta = (event: ClubEvent, from = false) => {
+  const time = eventTimeLabel(event, { from });
   const venue = venueName(event.venue);
   return [
     { date: event.start, label: formatDateRange(event.start, eventEnd(event)) },
-    ...(time ? [`${timePrefix}${time}`] : []),
+    ...(time ? [time] : []),
     ...(venue ? [venue] : []),
     ...event.ageClasses.slice(0, 1),
   ];
@@ -52,7 +52,7 @@ const meta = (event: ClubEvent, timePrefix = '') => {
               layout="feature"
               title={highlight.title}
               titleLevel={2}
-              meta={meta(highlight, 'ab ')}
+              meta={meta(highlight, true)}
               badge={eventBadge(highlight)}
               text={highlight.description && newsExcerpt(highlight.description)}
               picture={SITE_PICTURES.tournament}

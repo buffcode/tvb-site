@@ -33,6 +33,8 @@ export interface MergeRequest {
   updateRedirects?: (list: Redirect[]) => Redirect[];
   /** Kind of entry for messages, e.g. "Beitrag"; defaults to "Eintrag". */
   noun?: string;
+  /** Extra changes derived from the stored entry, applied like sent fields (`null` removes). */
+  derive?: (stored: Record<string, unknown> | undefined) => Record<string, unknown>;
 }
 
 const MISSING_NAME = {
@@ -40,6 +42,7 @@ const MISSING_NAME = {
   title: 'Ein neuer Eintrag braucht einen Titel.',
 };
 
+/** Sent fields without the ones left out; `null` stays and removes the stored value. */
 function defined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
@@ -107,7 +110,9 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     const missing = missingFor();
     if (missing.length > 0) return fail(needs(missing));
   }
-  const data: Record<string, unknown> = { ...existing?.data, ...defined(request.fields) };
+  const sent = { ...defined(request.fields), ...request.derive?.(existing?.data) };
+  const data: Record<string, unknown> = { ...existing?.data, ...sent };
+  for (const [key, value] of Object.entries(sent)) if (value === null) delete data[key];
 
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];

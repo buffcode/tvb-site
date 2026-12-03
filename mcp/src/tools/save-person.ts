@@ -13,9 +13,10 @@ export const savePersonShape = {
     ),
   ...patchShape(personSchema),
   phone: phoneSchema
+    .nullable()
     .optional()
     .describe(
-      'Telefonnummer; wird öffentlich neben der Person angezeigt (Kontakt-, Mannschafts-, Vorstands-, Abteilungs- und Trainerseite). Nur auf eigenen Wunsch der Person speichern',
+      'Telefonnummer; wird öffentlich neben der Person angezeigt (Kontakt-, Mannschafts-, Vorstands-, Abteilungs- und Trainerseite). Nur auf eigenen Wunsch der Person speichern; null entfernt sie',
     ),
   photo: photoInputSchema.optional(),
 };

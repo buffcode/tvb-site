@@ -7,8 +7,9 @@ export const MAIL_DOMAIN = 'tvbiefang1912.de';
 export const PREVENTION_ALIAS = 'kummerkasten';
 
 export const mailAddress = (alias: string): string => `${alias}@${MAIL_DOMAIN}`;
-/** `tel:` link of a stored phone number: digits and a leading plus only. */
-export const telHref = (phone: string): string => `tel:${phone.replace(/(?!^\+)\D/g, '')}`;
+/** `tel:` link of a stored phone number: digits and a leading plus only, no `(0)` after `+49`. */
+export const telHref = (phone: string): string =>
+  `tel:${phone.replace(/^(\+\d+)\s*\(0\)/, '$1').replace(/(?!^\+)\D/g, '')}`;
 export const mediaUrl = (ref: string): string => `/${ref}`;
 
 export const WEEKDAY_LABELS: Record<Weekday, string> = {

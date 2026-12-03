@@ -39,6 +39,12 @@ const {
   class: className,
 } = Astro.props;
 const Title = `h${titleLevel}` as const;
+// The status badge follows the first meta item (an event's date), as on the event page.
+const metaLine: (Meta | StatusBadge)[] = [
+  ...meta.slice(0, 1),
+  ...(badge ? [badge] : []),
+  ...meta.slice(1),
+];
 const defaultSizes = {
   row: '(min-width: 1024px) 120px, 25vw',
   tile: '(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw',
@@ -63,12 +69,17 @@ const defaultSizes = {
     )
   }
   {
-    (meta.length > 0 || badge) && (
+    metaLine.length > 0 && (
       <p class="dp-content-item__meta">
-        {meta.map((item) =>
-          typeof item === 'string' ? <span>{item}</span> : <time datetime={item.date}>{item.label}</time>,
+        {metaLine.map((item) =>
+          typeof item === 'string' ? (
+            <span>{item}</span>
+          ) : 'tone' in item ? (
+            <span class={`dp-badge dp-badge--${item.tone}`}>{item.label}</span>
+          ) : (
+            <time datetime={item.date}>{item.label}</time>
+          ),
         )}
-        {badge && <span class={`dp-badge dp-badge--${badge.tone}`}>{badge.label}</span>}
       </p>
     )
   }

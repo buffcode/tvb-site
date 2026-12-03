@@ -10,6 +10,11 @@ export const collectionSchema = z
   .enum(COLLECTION_NAMES as [CollectionName, ...CollectionName[]])
   .describe('Inhaltsart, z. B. news, events, teams, venues, people, roles, pages');
 
+const EVENT_STATUS_NOTES: Record<string, string> = {
+  cancelled: ' (abgesagt)',
+  postponed: ' (verschoben)',
+};
+
 export const listContentShape = { collection: collectionSchema };
 export const getContentShape = { collection: collectionSchema, id: z.string() };
 
@@ -25,7 +30,10 @@ export async function listContent(
       const entry = await readEntry(dir, input.collection, id);
       const label = entry?.data.title ?? entry?.data.name;
       const archived = entry?.data.archived === true ? ' (archiviert)' : '';
-      return typeof label === 'string' ? `- ${id}: ${label}${archived}` : `- ${id}${archived}`;
+      const status =
+        input.collection === 'events' ? EVENT_STATUS_NOTES[String(entry?.data.status)] : undefined;
+      const notes = `${status ?? ''}${archived}`;
+      return typeof label === 'string' ? `- ${id}: ${label}${notes}` : `- ${id}${notes}`;
     }),
   );
   return ok(lines.join('\n'));

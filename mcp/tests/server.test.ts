@@ -105,6 +105,15 @@ describe('MCP server', () => {
     expect(phoneSchema?.description).toContain('öffentlich');
     expect(phoneSchema?.description).toContain('eigenen Wunsch');
     expect(client.getInstructions()).toContain('Telefonnummer');
+    expect(client.getInstructions()).toContain('Ein optionales Feld entfernst du mit null.');
+    const eventTool = tools.find((tool) => tool.name === 'save_event');
+    const eventField = (key: string) =>
+      (eventTool?.inputSchema.properties?.[key] as { description?: string } | undefined)
+        ?.description;
+    expect(eventField('status')).toContain('Titel nicht ändern');
+    expect(eventField('time')).toContain('HH:MM');
+    expect(eventField('endTime')).toContain('letzten Tag');
+    expect(eventField('end')).toContain('mehrtägigen');
     expect(byName('revert_change')?.destructiveHint).toBe(true);
     expect(byName('remove_redirect')?.destructiveHint).toBe(true);
     expect(byName('save_redirect')?.destructiveHint).toBe(false);
@@ -175,6 +184,49 @@ describe('MCP server', () => {
     const message = (result.content as { text: string }[])[0]?.text ?? '';
     expect(message).not.toMatch(/Invalid input|expected|received/);
     expect(message).toMatch(/Ungültige Eingabe|erwartet/);
+    await client.close();
+  });
+
+  it('accepts null for optional fields without default and refuses it for the others in German', async () => {
+    const { client, repo } = await connect();
+    const created = await client.callTool({
+      name: 'save_event',
+      arguments: {
+        title: 'Spielabend',
+        start: '2026-12-19',
+        time: '18:00',
+        endTime: '21:00',
+        venue: 'sporthalle-beispiel',
+      },
+    });
+    expect(created.isError).toBeFalsy();
+    const cleared = await client.callTool({
+      name: 'save_event',
+      arguments: { id: 'spielabend', endTime: null, description: null },
+    });
+    expect(cleared.isError).toBeFalsy();
+    const phone = await client.callTool({
+      name: 'save_person',
+      arguments: { id: 'erika-mustermann', phone: null },
+    });
+    expect(phone.isError).toBeFalsy();
+    const changes = await repo.changes();
+    for (const args of [{ title: null }, { status: null }, { ageClasses: null }]) {
+      const refused = await client.callTool({
+        name: 'save_event',
+        arguments: { id: 'spielabend', ...args },
+      });
+      expect(refused.isError, JSON.stringify(args)).toBe(true);
+      const message = (refused.content as { text: string }[])[0]?.text ?? '';
+      expect(message).not.toMatch(/Invalid input|expected|received/);
+      expect(message).toMatch(/Ungültige Eingabe|erwartet/);
+    }
+    const photo = await client.callTool({
+      name: 'save_person',
+      arguments: { id: 'erika-mustermann', photo: null },
+    });
+    expect(photo.isError).toBe(true);
+    expect(await repo.changes()).toEqual(changes);
     await client.close();
   });
 

@@ -263,11 +263,18 @@ export function eventTime(event: ClubEvent): string | undefined {
   );
 }
 
-/** Time of an event for display: `18:00 Uhr` or `18:00–22:00 Uhr`. */
-export function eventTimeLabel(event: ClubEvent): string | undefined {
+/**
+ * Time of an event for display: `18:00 Uhr` or `18:00–22:00 Uhr`; with `from`, an open-ended
+ * time reads `ab 18:00 Uhr`.
+ */
+export function eventTimeLabel(
+  event: ClubEvent,
+  { from = false }: { from?: boolean } = {},
+): string | undefined {
   const time = eventTime(event);
   if (time === undefined) return undefined;
-  return `${event.endTime ? `${time}–${event.endTime}` : time} Uhr`;
+  if (event.endTime) return `${time}–${event.endTime} Uhr`;
+  return `${from ? 'ab ' : ''}${time} Uhr`;
 }
 
 const STATUS_LABELS: Partial<Record<ClubEvent['status'], string>> = {

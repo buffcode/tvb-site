@@ -81,6 +81,15 @@ describe('save_person', () => {
     const bad = await savePerson(ctx, { id: 'erika-mustermann', name: '' });
     expect(bad.isError).toBe(true);
   });
+  it('removes the phone number when sent as null', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await savePerson(ctx, { id: 'erika-mustermann', phone: '0261 12345' });
+    const result = await savePerson(ctx, { id: 'erika-mustermann', phone: null });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'people', 'erika-mustermann');
+    expect(entry?.data).not.toHaveProperty('phone');
+    expect(entry?.data.name).toBeTruthy();
+  });
 });
 
 describe('assign_role', () => {

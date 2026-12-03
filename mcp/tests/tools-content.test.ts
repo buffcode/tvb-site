@@ -231,6 +231,55 @@ describe('save_event', () => {
     });
   });
 
+  it('keeps a moved one-day event on one day', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveEvent(ctx, {
+      title: 'Weihnachtsfeier',
+      start: '2026-12-20',
+      end: '2026-12-20',
+      venue: 'sporthalle-beispiel',
+    });
+    const result = await saveEvent(ctx, { id: 'weihnachtsfeier', start: '2026-12-18' });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'events', 'weihnachtsfeier');
+    expect(entry?.data.start).toBe('2026-12-18');
+    expect(entry?.data).not.toHaveProperty('end');
+  });
+
+  it('keeps the end of a multi-day event when only the start moves', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveEvent(ctx, { id: 'jugendturnier-2026', start: '2026-07-10' });
+    const entry = await readEntry(repo.draftDir, 'events', 'jugendturnier-2026');
+    expect(entry?.data).toMatchObject({ start: '2026-07-10', end: '2026-07-12' });
+  });
+
+  it('removes an optional field sent as null', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveEvent(ctx, {
+      title: 'Spielabend',
+      start: '2026-12-19',
+      time: '18:00',
+      endTime: '21:00',
+      venue: 'sporthalle-beispiel',
+    });
+    const result = await saveEvent(ctx, { id: 'spielabend', endTime: null });
+    expect(result.isError).toBeUndefined();
+    const entry = await readEntry(repo.draftDir, 'events', 'spielabend');
+    expect(entry?.data).not.toHaveProperty('endTime');
+    expect(entry?.data.time).toBe('18:00');
+  });
+
+  it('marks cancelled and postponed events in the list', async () => {
+    const { ctx } = await createTestPoc();
+    const base = { start: '2026-12-19', venue: 'sporthalle-beispiel' };
+    await saveEvent(ctx, { ...base, title: 'Spielabend', status: 'cancelled' });
+    await saveEvent(ctx, { ...base, title: 'Grillfest', status: 'postponed' });
+    const list = text(await listContent(ctx, { collection: 'events' }));
+    expect(list).toContain('- spielabend: Spielabend (abgesagt)');
+    expect(list).toContain('- grillfest: Grillfest (verschoben)');
+    expect(list).toMatch(/- jugendturnier-2026: Jugendturnier 2026$/m);
+  });
+
   it('rejects ids that are not plain slugs', async () => {
     const { ctx } = await createTestPoc();
     const result = await saveEvent(ctx, { id: '../x', start: '2026-12-19', end: '2026-12-19' });
