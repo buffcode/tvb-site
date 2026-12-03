@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -26,9 +27,13 @@ describe('scheduled posts', () => {
     });
     expect(saved.isError).toBeUndefined();
     const id = '2099-12-24-weihnachtsgruss';
-    expect((await readEntry(repo.draftDir, 'news', id))?.data.publishAt).toBe('2099-12-24');
+    expect((await readEntry(directorySource(repo.draftDir), 'news', id))?.data.publishAt).toBe(
+      '2099-12-24',
+    );
     await saveNews(ctx, { id, publishAt: null });
-    expect((await readEntry(repo.draftDir, 'news', id))?.data).not.toHaveProperty('publishAt');
+    expect((await readEntry(directorySource(repo.draftDir), 'news', id))?.data).not.toHaveProperty(
+      'publishAt',
+    );
   });
 
   it('lists scheduled posts with their date in get_preview, also after publishing', async () => {
@@ -72,7 +77,9 @@ describe('scheduled posts', () => {
       publishAt: '2099-12-24',
       text: 'Frohe Weihnachten',
     });
-    expect(await describeTarget(repo.draftDir, 'news:2099-12-24-weihnachtsgruss')).toBe(
+    expect(
+      await describeTarget(directorySource(repo.draftDir), 'news:2099-12-24-weihnachtsgruss'),
+    ).toBe(
       '/aktuelles/2099-12-24-weihnachtsgruss/ (GEPLANT: erst ab 24.12.2099 sichtbar, bis dahin zeigt die Website den Punkt nicht)',
     );
   });
@@ -88,9 +95,9 @@ describe('fee tables valid from a date', () => {
       replaces: 'beitraege',
     });
     expect(saved.isError).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'fees', 'mitgliedsbeitraege-2027'))?.data).toMatchObject(
-      { validFrom: '2027-01-01', replaces: 'beitraege' },
-    );
+    expect(
+      (await readEntry(directorySource(repo.draftDir), 'fees', 'mitgliedsbeitraege-2027'))?.data,
+    ).toMatchObject({ validFrom: '2027-01-01', replaces: 'beitraege' });
     const unknown = await saveFees(ctx, {
       id: 'mitgliedsbeitraege-2027',
       replaces: 'gibt-es-nicht',
@@ -114,7 +121,7 @@ describe('fee tables valid from a date', () => {
       newId: 'mitgliedsbeitraege',
     });
     expect(result.isError).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'fees', 'neu'))?.data.replaces).toBe(
+    expect((await readEntry(directorySource(repo.draftDir), 'fees', 'neu'))?.data.replaces).toBe(
       'mitgliedsbeitraege',
     );
   });

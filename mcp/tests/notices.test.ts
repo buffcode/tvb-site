@@ -1,4 +1,4 @@
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
@@ -27,7 +27,7 @@ describe('save_notice', () => {
     const result = await saveNotice(ctx, closure);
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('sporthalle-gesperrt');
-    const entry = await readEntry(repo.draftDir, 'notices', 'sporthalle-gesperrt');
+    const entry = await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt');
     expect(entry?.data).toMatchObject(closure);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
     expect((await repo.changes())[0]).toBe('Hinweis: Sporthalle gesperrt (sporthalle-gesperrt)');
@@ -42,7 +42,7 @@ describe('save_notice', () => {
       scope: { teams: ['damen-1'] },
     });
     expect(changed.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'notices', 'sporthalle-gesperrt');
+    const entry = await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt');
     expect(entry?.data).toMatchObject({
       title: closure.title,
       text: closure.text,
@@ -75,7 +75,9 @@ describe('save_notice', () => {
     expect(text(archived)).toContain('Verweis ins Leere: Mannschaft "kiga" ist archiviert');
     const backwards = await saveNotice(ctx, { ...closure, from: '2027-01-07' });
     expect(text(backwards)).toContain('Ende (to) liegt vor dem Beginn (from)');
-    expect(await readEntry(repo.draftDir, 'notices', 'sporthalle-gesperrt')).toBeUndefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt'),
+    ).toBeUndefined();
   });
 });
 
@@ -97,7 +99,9 @@ describe('notices in the generic tools', () => {
     expect(text(await listContent(ctx, { collection: 'notices' }))).toContain('(archiviert)');
     const discarded = await discardEntry(ctx, { collection: 'notices', id: 'sporthalle-gesperrt' });
     expect(discarded.isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'notices', 'sporthalle-gesperrt')).toBeUndefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt'),
+    ).toBeUndefined();
   });
 
   it('renames a notice without a redirect', async () => {
@@ -109,7 +113,9 @@ describe('notices in the generic tools', () => {
       newId: 'hallensperrung',
     });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'notices', 'hallensperrung')).toBeDefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'notices', 'hallensperrung'),
+    ).toBeDefined();
     expect(text(result)).toContain('keine eigene Seite');
   });
 });
@@ -136,7 +142,9 @@ describe('notice references on rename and archive', () => {
       const result = await renameContent(ctx, { collection, id, newId });
       expect(result.isError, text(result)).toBeUndefined();
     }
-    expect((await readEntry(repo.draftDir, 'notices', 'alles-zu'))?.data.scope).toEqual({
+    expect(
+      (await readEntry(directorySource(repo.draftDir), 'notices', 'alles-zu'))?.data.scope,
+    ).toEqual({
       teams: ['damen-eins'],
       departments: ['tt'],
       venues: ['halle-biefang'],

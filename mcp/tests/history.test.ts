@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { getHistory, revertChange } from '../src/tools/history.ts';
@@ -86,7 +86,9 @@ describe('revert_change', () => {
     const result = await revertChange(ctx, { commit: id });
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('publish_draft');
-    expect((await readEntry(repo.draftDir, 'teams', 'kiga'))?.data.name).toBe('KiGa-Liga');
+    expect((await readEntry(directorySource(repo.draftDir), 'teams', 'kiga'))?.data.name).toBe(
+      'KiGa-Liga',
+    );
     expect(await git(poc.contentDir, ['rev-parse', 'main'])).toBe(liveBefore);
     expect(await git(repo.draftDir, ['log', '-1', '--format=%an <%ae>'])).toBe(
       'Erika Muster <erika@example.org>',
@@ -103,8 +105,10 @@ describe('revert_change', () => {
     const id = await shortId(poc, 'ID geschichte');
     const result = await revertChange(poc.ctx, { commit: id });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(poc.repo.draftDir, 'pages', 'geschichte')).toBeDefined();
-    expect(await readEntry(poc.repo.draftDir, 'pages', 'chronik')).toBeUndefined();
+    expect(
+      await readEntry(directorySource(poc.repo.draftDir), 'pages', 'geschichte'),
+    ).toBeDefined();
+    expect(await readEntry(directorySource(poc.repo.draftDir), 'pages', 'chronik')).toBeUndefined();
     expect((await loadContent(poc.repo.draftDir)).ok).toBe(true);
   });
 
@@ -121,7 +125,9 @@ describe('revert_change', () => {
     expect(text(result)).toContain('Konflikt');
     expect(await poc.repo.head()).toBe(before);
     expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await readEntry(poc.repo.draftDir, 'teams', 'kiga'))?.data.name).toBe('Zwei');
+    expect((await readEntry(directorySource(poc.repo.draftDir), 'teams', 'kiga'))?.data.name).toBe(
+      'Zwei',
+    );
   });
 
   it('aborts cleanly when the result is invalid', async () => {

@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -36,7 +37,9 @@ describe('saveMerged', () => {
     expect(text(again)).toBe(
       '„Sporthalle Nord“ gibt es schon (ID sporthalle-nord). Zum Ändern die id angeben; für einen zweiten Eintrag eine eigene id wählen.',
     );
-    expect(await readEntry(repo.draftDir, 'venues', 'sporthalle-nord-2')).toBeUndefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'venues', 'sporthalle-nord-2'),
+    ).toBeUndefined();
     expect(await repo.changes()).toHaveLength(1);
     const chosen = await saveMerged(ctx, { ...request, id: 'sporthalle-nord-zwei' });
     expect(chosen.isError).toBeUndefined();
@@ -60,7 +63,9 @@ describe('saveMerged', () => {
       fields: { trainingSlots: [] },
     });
     expect(text(again)).not.toContain('Hinweis');
-    expect((await readEntry(repo.draftDir, 'teams', 'damen-1'))?.data.trainingSlots).toEqual([]);
+    expect(
+      (await readEntry(directorySource(repo.draftDir), 'teams', 'damen-1'))?.data.trainingSlots,
+    ).toEqual([]);
   });
 
   it('refuses a new entry without a name', async () => {
@@ -72,7 +77,7 @@ describe('saveMerged', () => {
 
   it('merges into an existing entry, keeps unsent fields and replaces lists whole', async () => {
     const { ctx, repo } = await createTestPoc();
-    const before = await readEntry(await repo.ensureDraft(), 'teams', 'damen-1');
+    const before = await readEntry(directorySource(await repo.ensureDraft()), 'teams', 'damen-1');
     const trainingSlots = [
       { weekday: 'wed', start: '18:00', end: '19:30', venue: 'sporthalle-beispiel' },
     ];
@@ -83,7 +88,7 @@ describe('saveMerged', () => {
       fields: { trainingSlots, league: undefined },
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'teams', 'damen-1');
+    const entry = await readEntry(directorySource(repo.draftDir), 'teams', 'damen-1');
     expect(entry?.data.trainingSlots).toEqual(trainingSlots);
     expect(entry?.data.league).toBe(before?.data.league);
     expect(entry?.data.name).toBe('1. Damen');
@@ -98,7 +103,7 @@ describe('saveMerged', () => {
       fields: venue,
     });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'venues', 'halle-x')).toBeDefined();
+    expect(await readEntry(directorySource(repo.draftDir), 'venues', 'halle-x')).toBeDefined();
   });
 
   it('refuses an invalid id before touching any file', async () => {
@@ -129,7 +134,7 @@ describe('saveMerged', () => {
       nameField: 'title',
       fields: { title: 'Neue Seite' },
     });
-    const entry = await readEntry(repo.draftDir, 'pages', 'testseite');
+    const entry = await readEntry(directorySource(repo.draftDir), 'pages', 'testseite');
     expect(entry?.data.title).toBe('Neue Seite');
     expect(entry?.body).toBe('Erster Text\n');
   });
@@ -153,7 +158,7 @@ describe('saveMerged', () => {
       ],
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'teams', 'damen-1');
+    const entry = await readEntry(directorySource(repo.draftDir), 'teams', 'damen-1');
     expect(entry?.data.photo).toEqual({ file: 'media/damen-1.webp', alt: 'Team' });
     const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${uploadId}.json`), 'utf8'));
     expect(record.usedAt).toBeTruthy();

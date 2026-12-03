@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { renameContent } from '../src/tools/rename.ts';
@@ -33,19 +33,19 @@ describe('rename_content', () => {
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('sporthalle-biefang');
     const dir = repo.draftDir;
-    expect(await readEntry(dir, 'venues', 'sporthalle-beispiel')).toBeUndefined();
-    expect((await readEntry(dir, 'venues', 'sporthalle-biefang'))?.data.name).toBe(
+    expect(await readEntry(directorySource(dir), 'venues', 'sporthalle-beispiel')).toBeUndefined();
+    expect((await readEntry(directorySource(dir), 'venues', 'sporthalle-biefang'))?.data.name).toBe(
       'Sporthalle Biefang',
     );
-    const team = await readEntry(dir, 'teams', 'damen-1');
+    const team = await readEntry(directorySource(dir), 'teams', 'damen-1');
     const slots = team?.data.trainingSlots as { venue: string }[];
     expect(slots.map((s) => s.venue)).toEqual(['sporthalle-biefang', 'sporthalle-biefang']);
-    expect((await readEntry(dir, 'events', 'jugendturnier-2026'))?.data.venue).toBe(
-      'sporthalle-biefang',
-    );
-    expect((await readEntry(dir, 'departments', 'tischtennis'))?.data.trainingSlots).toEqual(
-      expect.arrayContaining([expect.objectContaining({ venue: 'schule-beispiel' })]),
-    );
+    expect(
+      (await readEntry(directorySource(dir), 'events', 'jugendturnier-2026'))?.data.venue,
+    ).toBe('sporthalle-biefang');
+    expect(
+      (await readEntry(directorySource(dir), 'departments', 'tischtennis'))?.data.trainingSlots,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ venue: 'schule-beispiel' })]));
     expect((await loadContent(dir)).ok).toBe(true);
     expect(Number(await count(dir))).toBe(Number(before) + 1);
     expect((await repo.changes())[0]).toBe('Ort: ID sporthalle-beispiel → sporthalle-biefang');
@@ -60,10 +60,12 @@ describe('rename_content', () => {
       newId: 'grundschule',
     });
     const dir = repo.draftDir;
-    expect(JSON.stringify((await readEntry(dir, 'departments', 'tischtennis'))?.data)).toContain(
-      'grundschule',
-    );
-    expect(JSON.stringify((await readEntry(dir, 'teams', 'kiga'))?.data)).toContain('grundschule');
+    expect(
+      JSON.stringify((await readEntry(directorySource(dir), 'departments', 'tischtennis'))?.data),
+    ).toContain('grundschule');
+    expect(
+      JSON.stringify((await readEntry(directorySource(dir), 'teams', 'kiga'))?.data),
+    ).toContain('grundschule');
     expect((await loadContent(dir)).ok).toBe(true);
   });
 
@@ -80,10 +82,10 @@ describe('rename_content', () => {
       newId: 'tischtennis-leitung',
     });
     const dir = repo.draftDir;
-    expect((await readEntry(dir, 'teams', 'damen-1'))?.data.coaches).toEqual([
+    expect((await readEntry(directorySource(dir), 'teams', 'damen-1'))?.data.coaches).toEqual([
       'trainerteam-damen-1',
     ]);
-    expect((await readEntry(dir, 'departments', 'tischtennis'))?.data.leader).toBe(
+    expect((await readEntry(directorySource(dir), 'departments', 'tischtennis'))?.data.leader).toBe(
       'tischtennis-leitung',
     );
     expect((await loadContent(dir)).ok).toBe(true);
@@ -94,9 +96,15 @@ describe('rename_content', () => {
     await savePerson(ctx, { id: 'max-mustermann', name: 'Max Muster' });
     await renameContent(ctx, { collection: 'people', id: 'max-mustermann' });
     const dir = repo.draftDir;
-    expect((await readEntry(dir, 'roles', 'kasse'))?.data.people).toEqual(['max-muster']);
-    expect((await readEntry(dir, 'roles', 'trainer-damen-1'))?.data.people).toEqual(['max-muster']);
-    expect((await readEntry(dir, 'roles', 'vorsitz'))?.data.people).toEqual(['erika-mustermann']);
+    expect((await readEntry(directorySource(dir), 'roles', 'kasse'))?.data.people).toEqual([
+      'max-muster',
+    ]);
+    expect(
+      (await readEntry(directorySource(dir), 'roles', 'trainer-damen-1'))?.data.people,
+    ).toEqual(['max-muster']);
+    expect((await readEntry(directorySource(dir), 'roles', 'vorsitz'))?.data.people).toEqual([
+      'erika-mustermann',
+    ]);
     expect((await loadContent(dir)).ok).toBe(true);
   });
 
@@ -118,7 +126,8 @@ describe('rename_content', () => {
       id: 'sporthalle-beispiel',
       newId: 'sporthalle-biefang',
     });
-    const body = (await readEntry(repo.draftDir, 'pages', 'geschichte'))?.body ?? '';
+    const body =
+      (await readEntry(directorySource(repo.draftDir), 'pages', 'geschichte'))?.body ?? '';
     expect(body).toContain('(/hallen/#sporthalle-biefang)');
     expect(body).toContain('(/mannschaften/damen-eins/#termine)');
     expect(body).toContain('(/mannschaften/damen-10/)');
@@ -136,16 +145,19 @@ describe('rename_content', () => {
       id: 'sporthalle-beispiel',
       newId: 'halle',
     });
-    expect((await readEntry(repo.draftDir, 'venues', 'schule-beispiel'))?.data.directions).toBe(
-      'Siehe [Halle](/hallen/#halle).',
-    );
+    expect(
+      (await readEntry(directorySource(repo.draftDir), 'venues', 'schule-beispiel'))?.data
+        .directions,
+    ).toBe('Siehe [Halle](/hallen/#halle).');
     await savePage(ctx, { id: 'geschichte', text: '[Ich](/geschichte/)' });
     await renameContent(ctx, {
       collection: 'pages',
       id: 'geschichte',
       newId: 'chronik',
     });
-    expect((await readEntry(repo.draftDir, 'pages', 'chronik'))?.body).toContain('(/chronik/)');
+    expect((await readEntry(directorySource(repo.draftDir), 'pages', 'chronik'))?.body).toContain(
+      '(/chronik/)',
+    );
   });
 
   it('refuses bad requests and leaves no commit and a clean tree', async () => {
@@ -200,8 +212,8 @@ describe('rename_content', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Nicht gespeichert');
     await expectUntouched(repo, before);
-    expect(await readEntry(repo.draftDir, 'pages', 'geschichte')).toBeDefined();
-    expect(await readEntry(repo.draftDir, 'pages', 'termine')).toBeUndefined();
+    expect(await readEntry(directorySource(repo.draftDir), 'pages', 'geschichte')).toBeDefined();
+    expect(await readEntry(directorySource(repo.draftDir), 'pages', 'termine')).toBeUndefined();
   });
 
   it('defaults a news id to date and title like save_news', async () => {
@@ -217,7 +229,9 @@ describe('rename_content', () => {
       id: '2026-11-01-saisonstart',
     });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'news', '2026-11-01-saisonauftakt')).toBeDefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'news', '2026-11-01-saisonauftakt'),
+    ).toBeDefined();
   });
 
   it('answers normally when the id already matches the name', async () => {

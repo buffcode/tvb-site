@@ -1,10 +1,11 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   REDIRECTS_FILE,
   collections,
   splitFrontmatter,
   type CollectionName,
+  type ContentSource,
   type Redirect,
 } from '@tvb/schema';
 import { parse, stringify } from 'yaml';
@@ -35,17 +36,12 @@ export function serializeEntry(collection: CollectionName, entry: RawEntry): str
 }
 
 export async function readEntry(
-  dir: string,
+  source: ContentSource,
   collection: CollectionName,
   id: string,
 ): Promise<RawEntry | undefined> {
-  let text: string;
-  try {
-    text = await readFile(join(dir, entryPath(collection, id)), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
+  const text = await source.readText(entryPath(collection, id));
+  if (text === undefined) return undefined;
   if (collections[collection].format === 'yaml') return { data: parseData(text), body: '' };
   const parts = splitFrontmatter(text);
   if (!parts) return { data: {}, body: text };
@@ -65,29 +61,22 @@ export async function writeEntry(
   return path;
 }
 
-export async function listIds(dir: string, collection: CollectionName): Promise<string[]> {
+export async function listIds(
+  source: ContentSource,
+  collection: CollectionName,
+): Promise<string[]> {
   const ext = extension(collection);
-  try {
-    const names = await readdir(join(dir, collection));
-    return names
-      .filter((name) => name.endsWith(ext))
-      .map((name) => name.slice(0, -ext.length))
-      .toSorted();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+  const entries = (await source.list(collection)) ?? [];
+  return entries
+    .filter((entry) => entry.kind === 'file' && entry.name.endsWith(ext))
+    .map((entry) => entry.name.slice(0, -ext.length))
+    .toSorted();
 }
 
 /** The redirects stored in `redirects.yaml`; none if the file is absent or not a list. */
-export async function readRedirects(dir: string): Promise<Redirect[]> {
-  let text: string;
-  try {
-    text = await readFile(join(dir, REDIRECTS_FILE), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+export async function readRedirects(source: ContentSource): Promise<Redirect[]> {
+  const text = await source.readText(REDIRECTS_FILE);
+  if (text === undefined) return [];
   const value: unknown = parse(text);
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): Redirect[] => {
@@ -97,15 +86,9 @@ export async function readRedirects(dir: string): Promise<Redirect[]> {
 }
 
 /** A YAML file of the content root (`navigation.yaml`, `home.yaml`); undefined when it is absent. */
-export async function readRootFile(dir: string, file: string): Promise<unknown> {
-  let text: string;
-  try {
-    text = await readFile(join(dir, file), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
-  return parse(text);
+export async function readRootFile(source: ContentSource, file: string): Promise<unknown> {
+  const text = await source.readText(file);
+  return text === undefined ? undefined : parse(text);
 }
 
 /** Writes a YAML file of the content root and returns its path. */

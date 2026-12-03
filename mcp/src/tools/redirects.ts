@@ -1,7 +1,7 @@
 import { normalizeAddress } from '@tvb/schema';
 import { z } from 'zod';
 import { readRedirects } from '../content-files.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { withRedirect, withoutRedirect } from '../redirects.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
@@ -29,7 +29,7 @@ export interface RemoveRedirectInput {
 }
 
 export async function listRedirects(ctx: ToolContext): Promise<ToolResult> {
-  const list = await readRedirects(await readDir(ctx));
+  const list = await readRedirects(await readSource(ctx));
   if (list.length === 0) return ok('Keine Weiterleitungen angelegt.');
   return ok(
     `${list.length} Weiterleitung${list.length === 1 ? '' : 'en'} (alte Adresse → neue Adresse):\n` +
@@ -62,7 +62,7 @@ export async function removeRedirect(
   input: RemoveRedirectInput,
 ): Promise<ToolResult> {
   const { from } = input;
-  const list = await readRedirects(await readDir(ctx));
+  const list = await readRedirects(await readSource(ctx));
   const found = list.find((item) => normalizeAddress(item.from) === normalizeAddress(from));
   if (!found) {
     return fail(`Für ${from} gibt es keine Weiterleitung. Mit list_redirects siehst du alle.`);

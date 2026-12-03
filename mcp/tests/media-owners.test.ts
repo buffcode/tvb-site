@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { readEntry, readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
@@ -86,7 +86,7 @@ describe('media files of other entries', () => {
       ],
     });
     expect(home.isError).toBeUndefined();
-    const stored = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const stored = (await readRootFile(directorySource(repo.draftDir), 'home.yaml')) as {
       sections: { image: { file: string } }[];
     };
     const file = stored.sections[0]!.image.file;
@@ -150,7 +150,7 @@ describe('rename_content and media files', () => {
     const dir = repo.draftDir;
     expect(await exists(join(dir, 'media', 'kiga.webp'))).toBe(false);
     expect(await readFile(join(dir, 'media', 'minis.webp'), 'utf8')).toBe('kiga-foto');
-    expect((await readEntry(dir, 'teams', 'minis'))?.data.photo).toEqual({
+    expect((await readEntry(directorySource(dir), 'teams', 'minis'))?.data.photo).toEqual({
       file: 'media/minis.webp',
       alt: 'Kinder',
     });
@@ -178,7 +178,7 @@ describe('rename_content and media files', () => {
     const dir = repo.draftDir;
     expect(await exists(join(dir, 'media', 'kiga.webp'))).toBe(true);
     expect(await exists(join(dir, 'media', 'minis.webp'))).toBe(false);
-    expect((await readEntry(dir, 'teams', 'minis'))?.data.photo).toMatchObject({
+    expect((await readEntry(directorySource(dir), 'teams', 'minis'))?.data.photo).toMatchObject({
       file: 'media/kiga.webp',
     });
     expect((await loadContent(dir)).ok).toBe(true);

@@ -15,6 +15,7 @@ import {
   navigationSchema,
   parseTarget,
   type ContentIssue,
+  type ContentSource,
   type Home,
   type NavItem,
   type NavLink,
@@ -45,13 +46,13 @@ function problemOf(file: string, error: { issues: { path: PropertyKey[]; message
 }
 
 async function readValid<T>(
-  dir: string,
+  source: ContentSource,
   file: string,
   schema: ZodType<T>,
 ): Promise<{ data?: T; problem?: string; exists: boolean }> {
   let raw: unknown;
   try {
-    raw = await readRootFile(dir, file);
+    raw = await readRootFile(source, file);
   } catch (error) {
     return { exists: true, problem: `${file} ist nicht lesbar: ${(error as Error).message}` };
   }
@@ -63,17 +64,17 @@ async function readValid<T>(
 }
 
 /** The menu as stored, or the default menu of the site when there is no `navigation.yaml`. */
-export async function currentNavigation(dir: string): Promise<Current<Navigation>> {
-  const read = await readValid(dir, NAVIGATION_FILE, navigationSchema);
+export async function currentNavigation(source: ContentSource): Promise<Current<Navigation>> {
+  const read = await readValid(source, NAVIGATION_FILE, navigationSchema);
   if (read.data) return { value: read.data, isDefault: false };
-  const loaded = await loadContent(dir);
+  const loaded = await loadContent(source);
   const value = loaded.ok ? defaultNavigation(loaded.store) : DEFAULT_NAVIGATION;
   return { value, isDefault: !read.exists, ...(read.problem ? { problem: read.problem } : {}) };
 }
 
 /** The home page as stored, or today's home page when there is no `home.yaml`. */
-export async function currentHome(dir: string): Promise<Current<Home>> {
-  const read = await readValid(dir, HOME_FILE, homeSchema);
+export async function currentHome(source: ContentSource): Promise<Current<Home>> {
+  const read = await readValid(source, HOME_FILE, homeSchema);
   if (read.data) return { value: read.data, isDefault: false };
   return {
     value: DEFAULT_HOME,
@@ -83,14 +84,14 @@ export async function currentHome(dir: string): Promise<Current<Home>> {
 }
 
 /** Where a target leads, or what is wrong with it, in German words. */
-export async function describeTarget(dir: string, target: string): Promise<string> {
+export async function describeTarget(source: ContentSource, target: string): Promise<string> {
   const parsed = parseTarget(target);
   if (!parsed) return 'FEHLT: ungültiges Ziel';
   if (parsed.kind === 'external') return parsed.url;
   const anchor = parsed.fragment ? `#${parsed.fragment}` : '';
   if (parsed.kind === 'area') return `${AREA_ADDRESSES[parsed.key]}${anchor}`;
   const { label } = collections[parsed.collection];
-  const entry = await readEntry(dir, parsed.collection, parsed.id);
+  const entry = await readEntry(source, parsed.collection, parsed.id);
   if (!entry) return `FEHLT: ${label} "${parsed.id}" gibt es nicht`;
   const address = entryAddress(parsed.collection, parsed.id);
   const where = address === undefined ? '' : `${address}${anchor}`;
@@ -164,9 +165,12 @@ export function homeRemovals(before: Home, after: Home): string[] {
  * Hint that the default menu (no `navigation.yaml`) leaves out club pages, naming them; with
  * `pageId`, only when that page is one of them. Undefined when there is nothing to say.
  */
-export async function clubMenuHint(dir: string, pageId?: string): Promise<string | undefined> {
-  if ((await readRootFile(dir, NAVIGATION_FILE)) !== undefined) return undefined;
-  const loaded = await loadContent(dir);
+export async function clubMenuHint(
+  source: ContentSource,
+  pageId?: string,
+): Promise<string | undefined> {
+  if ((await readRootFile(source, NAVIGATION_FILE)) !== undefined) return undefined;
+  const loaded = await loadContent(source);
   if (!loaded.ok) return undefined;
   const left = clubPagesOutsideDefaultMenu(loaded.store);
   if (left.length === 0 || (pageId !== undefined && !left.some((page) => page.id === pageId))) {

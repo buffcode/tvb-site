@@ -1,4 +1,10 @@
-import { COLLECTION_NAMES, collections, isScheduled, type CollectionName } from '@tvb/schema';
+import {
+  COLLECTION_NAMES,
+  collections,
+  isScheduled,
+  type CollectionName,
+  type ContentSource,
+} from '@tvb/schema';
 import { listIds, readEntry, type RawEntry } from './content-files.ts';
 import { berlinToday, germanDate } from './dates.ts';
 
@@ -27,7 +33,7 @@ const note = (label: string, postId: string, date: string): string =>
 
 /** Notes for links in `text` (labelled `label`) to posts that are still scheduled. */
 export async function scheduledLinkNotesIn(
-  dir: string,
+  source: ContentSource,
   label: string,
   text: string,
 ): Promise<string[]> {
@@ -35,7 +41,7 @@ export async function scheduledLinkNotesIn(
   const notes: string[] = [];
   const ids = new Set([...text.matchAll(POST_LINK)].flatMap((match) => match[1] ?? []));
   for (const postId of ids) {
-    const date = scheduledDate(await readEntry(dir, 'news', postId), today);
+    const date = scheduledDate(await readEntry(source, 'news', postId), today);
     if (date) notes.push(note(label, postId, date));
   }
   return notes;
@@ -46,25 +52,25 @@ export async function scheduledLinkNotesIn(
  * saved entry to scheduled posts and, for a scheduled post, links of other entries to it.
  */
 export async function scheduledLinkNotes(
-  dir: string,
+  source: ContentSource,
   collection: CollectionName,
   id: string,
 ): Promise<string[]> {
-  const entry = await readEntry(dir, collection, id);
+  const entry = await readEntry(source, collection, id);
   if (!entry) return [];
   const today = berlinToday();
   const notes: string[] = [];
   for (const postId of linkedPosts(entry)) {
     if (collection === 'news' && postId === id) continue;
-    const date = scheduledDate(await readEntry(dir, 'news', postId), today);
+    const date = scheduledDate(await readEntry(source, 'news', postId), today);
     if (date) notes.push(note(entryLabel(collection, id, entry), postId, date));
   }
   const ownDate = collection === 'news' ? scheduledDate(entry, today) : undefined;
   if (ownDate === undefined) return notes;
   for (const other of COLLECTION_NAMES) {
-    for (const otherId of await listIds(dir, other)) {
+    for (const otherId of await listIds(source, other)) {
       if (other === collection && otherId === id) continue;
-      const linking = await readEntry(dir, other, otherId);
+      const linking = await readEntry(source, other, otherId);
       if (linking && linkedPosts(linking).has(id))
         notes.push(note(entryLabel(other, otherId, linking), id, ownDate));
     }

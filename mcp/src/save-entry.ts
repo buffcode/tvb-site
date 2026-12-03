@@ -5,6 +5,7 @@ import {
   collections,
   formatIssues,
   loadContent,
+  directorySource,
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
@@ -73,7 +74,7 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
     }
 
     if (request.updateRedirects) {
-      const current = await readRedirects(dir);
+      const current = await readRedirects(directorySource(dir));
       const next = request.updateRedirects(current);
       if (JSON.stringify(next) !== JSON.stringify(current)) {
         touched.push(REDIRECTS_FILE);

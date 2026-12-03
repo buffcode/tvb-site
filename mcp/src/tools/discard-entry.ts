@@ -1,4 +1,4 @@
-import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
+import { collections, ID_PATTERN, type CollectionName, directorySource } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath } from '../content-files.ts';
 import { join } from 'node:path';
@@ -59,7 +59,7 @@ export async function discardEntry(
   // The entry's media are the files its live and draft versions reference, not files that merely
   // carry its id in the name: another collection may have an entry with the same id. Files that
   // another entry, the menu or the home page of the draft still uses are left alone.
-  const owners = await mediaOwners(dir);
+  const owners = await mediaOwners(directorySource(dir));
   const self = mediaOwner(collection, id);
   const media = new Set<string>();
   // Every version on the draft counts: an upload replaced later in the draft is still its file.

@@ -2,6 +2,7 @@ import {
   ID_PATTERN,
   entryAddress,
   normalizeAddress,
+  directorySource,
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
@@ -100,6 +101,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
       .map(({ label }) => label);
   const needs = (labels: string[]) => `Ein neuer ${noun} braucht ${labels.join(', ')}.`;
 
+  const draft = directorySource(dir);
   let id = request.id;
   const derived = !id;
   if (!id) {
@@ -112,7 +114,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
       if (!id) return fail(MISSING_NAME[nameField]);
     }
   }
-  const existing = await readEntry(dir, collection, id);
+  const existing = await readEntry(draft, collection, id);
   if (derived && existing) {
     const name = String(request.fields[nameField] ?? id);
     return fail(
@@ -131,7 +133,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const dropped: string[] = [];
-  const owners = ownersLookup(dir);
+  const owners = ownersLookup(draft);
   /** Files the stored entry references outside `field` (all of them for `field` undefined). */
   const storedRefsBesides = (field?: string): string[] => {
     if (!existing) return [];
@@ -197,7 +199,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   if (dropped.length > 0) {
     const kept = mediaRefs(`${JSON.stringify(data)}\n${body}`);
     removeFiles.push(
-      ...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept, owners)),
+      ...(await unusedMedia(draft, mediaOwner(collection, id), dropped, kept, owners)),
     );
   }
 
@@ -205,7 +207,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const address = existing ? undefined : entryAddress(collection, id);
   const freed =
     address !== undefined &&
-    (await readRedirects(dir)).some(
+    (await readRedirects(draft)).some(
       (redirect) => normalizeAddress(redirect.from) === normalizeAddress(address),
     )
       ? address
@@ -227,7 +229,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   });
   if (result.isError) return result;
   for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
-  const linkNotes = await scheduledLinkNotes(dir, collection, id);
+  const linkNotes = await scheduledLinkNotes(draft, collection, id);
   const saved = withNote(
     withEmptiedNotes(result, existing?.data, data),
     linkNotes.length > 0 ? linkNotes.join('\n') : undefined,

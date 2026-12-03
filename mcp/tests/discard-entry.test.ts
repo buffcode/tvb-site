@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { access, copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -44,7 +45,9 @@ describe('discard_entry', () => {
     expect(await readFile(join(repo.draftDir, 'teams/damen-1.yaml'), 'utf8')).toBe(
       await readFile(join(contentDir, 'teams/damen-1.yaml'), 'utf8'),
     );
-    expect((await readEntry(repo.draftDir, 'teams', 'kiga'))?.data.league).toBe('Kreisliga');
+    expect((await readEntry(directorySource(repo.draftDir), 'teams', 'kiga'))?.data.league).toBe(
+      'Kreisliga',
+    );
     expect(await git(repo.draftDir, ['log', '-1', '--format=%s'])).toBe(
       'Mannschaft: Änderung an damen-1 zurückgenommen',
     );
@@ -67,7 +70,7 @@ describe('discard_entry', () => {
     expect(await exists(join(repo.draftDir, `media/${id}.webp`))).toBe(true);
     const result = await discardEntry(ctx, { collection: 'news', id });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'news', id)).toBeUndefined();
+    expect(await readEntry(directorySource(repo.draftDir), 'news', id)).toBeUndefined();
     expect(await exists(join(repo.draftDir, `media/${id}.webp`))).toBe(false);
     expect(await repo.changes()).toHaveLength(2);
     expect(await git(repo.draftDir, ['diff', '--name-only', 'main', 'HEAD'])).toBe('');
@@ -101,7 +104,8 @@ describe('discard_entry', () => {
 
   it('does not touch media of another entry whose id starts with the same words', async () => {
     const { ctx, repo, pocDir } = await createTestPoc();
-    const data = (await readEntry(await repo.ensureDraft(), 'teams', 'kiga'))?.data ?? {};
+    const data =
+      (await readEntry(directorySource(await repo.ensureDraft()), 'teams', 'kiga'))?.data ?? {};
     const upload = await receiveUpload(ctx, pocDir, 'webp');
     const created = await saveTeam(ctx, {
       ...data,
@@ -115,7 +119,7 @@ describe('discard_entry', () => {
     const result = await discardEntry(ctx, { collection: 'teams', id: 'kiga' });
     expect(result.isError).toBeUndefined();
     expect(await exists(join(repo.draftDir, 'media/kiga-extra.webp'))).toBe(true);
-    expect(await readEntry(repo.draftDir, 'teams', 'kiga-extra')).toBeDefined();
+    expect(await readEntry(directorySource(repo.draftDir), 'teams', 'kiga-extra')).toBeDefined();
   });
 
   it('refuses when nothing differs from live', async () => {
@@ -141,12 +145,16 @@ describe('discard_entry', () => {
     const { ctx, repo } = await createTestPoc();
     await saveVenue(ctx, { id: 'sporthalle-beispiel', name: 'Sporthalle Biefang' });
     await renameContent(ctx, { collection: 'venues', id: 'sporthalle-beispiel' });
-    expect(await readEntry(repo.draftDir, 'venues', 'sporthalle-beispiel')).toBeUndefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'venues', 'sporthalle-beispiel'),
+    ).toBeUndefined();
     const result = await discardEntry(ctx, { collection: 'venues', id: 'sporthalle-beispiel' });
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('umbenannt');
     expect(text(result)).toContain('nicht automatisch');
-    expect(await readEntry(repo.draftDir, 'venues', 'sporthalle-beispiel')).toBeDefined();
+    expect(
+      await readEntry(directorySource(repo.draftDir), 'venues', 'sporthalle-beispiel'),
+    ).toBeDefined();
   });
 
   it('keeps the draft untouched when the result would not validate', async () => {
@@ -171,7 +179,7 @@ describe('discard_entry', () => {
     expect(text(result)).toContain('Verweis ins Leere');
     expect(await repo.head()).toBe(before);
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect(await readEntry(repo.draftDir, 'venues', 'neue-halle')).toBeDefined();
+    expect(await readEntry(directorySource(repo.draftDir), 'venues', 'neue-halle')).toBeDefined();
   });
 
   it('points to rename_content when a rename in the draft makes the restore invalid', async () => {

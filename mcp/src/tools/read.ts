@@ -1,9 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { COLLECTION_NAMES, collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry } from '../content-files.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 
 export const collectionSchema = z
@@ -22,12 +20,12 @@ export async function listContent(
   ctx: ToolContext,
   input: { collection: CollectionName },
 ): Promise<ToolResult> {
-  const dir = await readDir(ctx);
-  const ids = await listIds(dir, input.collection);
+  const source = await readSource(ctx);
+  const ids = await listIds(source, input.collection);
   if (ids.length === 0) return ok(`Keine Einträge vom Typ ${collections[input.collection].label}.`);
   const lines = await Promise.all(
     ids.map(async (id) => {
-      const entry = await readEntry(dir, input.collection, id);
+      const entry = await readEntry(source, input.collection, id);
       const label = entry?.data.title ?? entry?.data.name;
       const archived = entry?.data.archived === true ? ' (archiviert)' : '';
       const status =
@@ -46,9 +44,8 @@ export async function getContent(
   const missing = `${collections[input.collection].label} "${input.id}" gibt es nicht.`;
   if (!ID_PATTERN.test(input.id)) return fail(missing);
   try {
-    return ok(
-      await readFile(join(await readDir(ctx), entryPath(input.collection, input.id)), 'utf8'),
-    );
+    const text = await (await readSource(ctx)).readText(entryPath(input.collection, input.id));
+    return text === undefined ? fail(missing) : ok(text);
   } catch {
     return fail(missing);
   }

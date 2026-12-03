@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { directorySource } from '@tvb/schema';
 
 const WORKFLOW = `Du hilfst dabei, die Webseite des TV Biefang 1912 e.V. zu pflegen. Antworte auf Deutsch.
 
@@ -49,12 +48,10 @@ Lehnt ein Werkzeug eine Eingabe ab, die Fehlerliste lesen, korrigieren und erneu
 /** Server instructions: workflow plus the editorial rules of the content repo (spec 5.4). */
 export async function buildInstructions(contentDir: string): Promise<string> {
   try {
-    const rules = await readFile(join(contentDir, 'AGENTS.md'), 'utf8');
-    return `${WORKFLOW}\n\n${rules.trim()}`;
+    const rules = await directorySource(contentDir).readText('AGENTS.md');
+    return rules === undefined ? WORKFLOW : `${WORKFLOW}\n\n${rules.trim()}`;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      process.stderr.write(`AGENTS.md konnte nicht gelesen werden: ${String(error)}\n`);
-    }
+    process.stderr.write(`AGENTS.md konnte nicht gelesen werden: ${String(error)}\n`);
     return WORKFLOW;
   }
 }

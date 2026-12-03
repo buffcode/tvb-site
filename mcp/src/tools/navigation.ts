@@ -1,6 +1,12 @@
-import { NAVIGATION_FILE, navigationSchema, type NavItem, type NavLink } from '@tvb/schema';
+import {
+  NAVIGATION_FILE,
+  navigationSchema,
+  type NavItem,
+  type NavLink,
+  type ContentSource,
+} from '@tvb/schema';
 import { stringify } from 'yaml';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import {
   clubMenuHint,
   currentNavigation,
@@ -32,14 +38,17 @@ export interface SaveNavigationInput {
 const TARGET_HELP =
   'Ziele (target): area:<Bereich> (aktuelles, termine, mannschaften, trainingszeiten, trainer, altersklassen, abteilungen, vorstand, beitraege, hallen, downloads, sponsoren, kontakt, jugendturnier), page:<id>, team:<id>, department:<id>, event:<id>, news:<id> oder ein https-Link.';
 
-async function line(dir: string, link: { label: string; target: string }): Promise<string> {
-  return `${link.label}: ${link.target} → ${await describeTarget(dir, link.target)}`;
+async function line(
+  source: ContentSource,
+  link: { label: string; target: string },
+): Promise<string> {
+  return `${link.label}: ${link.target} → ${await describeTarget(source, link.target)}`;
 }
 
 /** The menu as it is now, with the address of every target and a mark on broken ones. */
 export async function getNavigation(ctx: ToolContext): Promise<ToolResult> {
-  const dir = await readDir(ctx);
-  const current = await currentNavigation(dir);
+  const source = await readSource(ctx);
+  const current = await currentNavigation(source);
   if (current.problem) {
     return fail(
       `${NAVIGATION_FILE} ist ungültig und muss ersetzt werden (save_navigation):\n${current.problem}`,
@@ -55,10 +64,10 @@ export async function getNavigation(ctx: ToolContext): Promise<ToolResult> {
   lines.push('', 'Hauptmenü:');
   for (const item of main) {
     if (item.target !== undefined)
-      lines.push(`- ${await line(dir, { ...item, target: item.target })}`);
+      lines.push(`- ${await line(source, { ...item, target: item.target })}`);
     else {
       lines.push(`- ${item.label} (Untermenü)`);
-      for (const child of item.children ?? []) lines.push(`  - ${await line(dir, child)}`);
+      for (const child of item.children ?? []) lines.push(`  - ${await line(source, child)}`);
     }
   }
   lines.push(
@@ -66,8 +75,8 @@ export async function getNavigation(ctx: ToolContext): Promise<ToolResult> {
     'Zusätzliche Links im Fuß (Impressum, Datenschutz und Prävention stehen immer dort):',
   );
   if (footer.length === 0) lines.push('- keine');
-  for (const link of footer) lines.push(`- ${await line(dir, link)}`);
-  const hint = current.isDefault ? await clubMenuHint(dir) : undefined;
+  for (const link of footer) lines.push(`- ${await line(source, link)}`);
+  const hint = current.isDefault ? await clubMenuHint(source) : undefined;
   if (hint) lines.push('', hint);
   lines.push(
     '',
@@ -86,7 +95,7 @@ export async function saveNavigation(
   if (input.main === undefined && input.footer === undefined) {
     return fail('Bitte main (Hauptmenü) und/oder footer (Links im Fuß) angeben.');
   }
-  const before = (await currentNavigation(await readDir(ctx))).value;
+  const before = (await currentNavigation(await readSource(ctx))).value;
   const next = { main: input.main ?? before.main, footer: input.footer ?? before.footer };
   const notes = navigationRemovals(before, { ...before, ...next });
   return saveChanges(ctx, {

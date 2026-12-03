@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { readRedirects } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { archiveContent } from '../src/tools/archive.ts';
@@ -23,7 +23,7 @@ describe('save_redirect, list_redirects, remove_redirect', () => {
 
     const saved = await saveRedirect(ctx, { from: '/index.php/verein', to: '/geschichte/' });
     expect(saved.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/index.php/verein', to: '/geschichte/' },
     ]);
     expect((await repo.changes())[0]).toContain('/index.php/verein');
@@ -31,14 +31,14 @@ describe('save_redirect, list_redirects, remove_redirect', () => {
     expect(text(await listRedirects(ctx))).toContain('/index.php/verein → /geschichte/');
 
     await saveRedirect(ctx, { from: '/index.php/verein', to: '/mitglied-werden/' });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/index.php/verein', to: '/mitglied-werden/' },
     ]);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
 
     const removed = await removeRedirect(ctx, { from: '/index.php/verein' });
     expect(removed.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([]);
     const again = await removeRedirect(ctx, { from: '/index.php/verein' });
     expect(again.isError).toBe(true);
     expect(text(again)).toContain('list_redirects');
@@ -62,7 +62,7 @@ describe('save_redirect, list_redirects, remove_redirect', () => {
     const { ctx, repo } = await createTestPoc();
     await saveRedirect(ctx, { from: '/x/', to: '/alt/' });
     await saveRedirect(ctx, { from: '/alt/', to: '/geschichte/' });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/x/', to: '/geschichte/' },
       { from: '/alt/', to: '/geschichte/' },
     ]);
@@ -80,7 +80,7 @@ describe('automatic redirects', () => {
     });
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('leitet');
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/joomla/damen/', to: '/mannschaften/damen-eins/' },
       { from: '/mannschaften/damen-1/', to: '/mannschaften/damen-eins/' },
     ]);
@@ -91,14 +91,18 @@ describe('automatic redirects', () => {
   it('rename of a page redirects /<id>/; renaming back drops the stale redirect', async () => {
     const { ctx, repo } = await createTestPoc();
     await renameContent(ctx, { collection: 'pages', id: 'geschichte', newId: 'chronik' });
-    expect(await readRedirects(repo.draftDir)).toEqual([{ from: '/geschichte/', to: '/chronik/' }]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
+      { from: '/geschichte/', to: '/chronik/' },
+    ]);
     const back = await renameContent(ctx, {
       collection: 'pages',
       id: 'chronik',
       newId: 'geschichte',
     });
     expect(back.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toEqual([{ from: '/chronik/', to: '/geschichte/' }]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
+      { from: '/chronik/', to: '/geschichte/' },
+    ]);
   });
 
   it('rename of a venue adds no redirect', async () => {
@@ -111,30 +115,35 @@ describe('automatic redirects', () => {
       city: 'Ort',
     });
     await renameContent(ctx, { collection: 'venues', id: 'alte-halle', newId: 'neue-halle' });
-    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([]);
   });
 
   it('archive redirects to the overview; restoring removes the entry again', async () => {
     const { ctx, repo } = await createTestPoc();
     const archived = await archiveContent(ctx, { collection: 'teams', id: 'kiga' });
     expect(archived.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
     ]);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
     const page = await archiveContent(ctx, { collection: 'pages', id: 'geschichte' });
     expect(page.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toContainEqual({ from: '/geschichte/', to: '/' });
+    expect(await readRedirects(directorySource(repo.draftDir))).toContainEqual({
+      from: '/geschichte/',
+      to: '/',
+    });
 
     await archiveContent(ctx, { collection: 'teams', id: 'kiga', archived: false });
-    expect(await readRedirects(repo.draftDir)).toEqual([{ from: '/geschichte/', to: '/' }]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
+      { from: '/geschichte/', to: '/' },
+    ]);
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('archive of a venue adds no redirect', async () => {
     const { ctx, repo } = await createTestPoc();
     await archiveContent(ctx, { collection: 'venues', id: 'schule-beispiel' });
-    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([]);
   });
 });
 
@@ -149,7 +158,7 @@ describe('redirects with a #fragment', () => {
       newId: 'damen-eins',
     });
     expect(text(result)).toContain('ID geändert');
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/x/', to: '/mannschaften/damen-eins/#training' },
       { from: '/mannschaften/damen-1/', to: '/mannschaften/damen-eins/' },
     ]);
@@ -161,7 +170,7 @@ describe('redirects with a #fragment', () => {
     await saveRedirect(ctx, { from: '/x/', to: '/mannschaften/kiga/#training' });
     const result = await archiveContent(ctx, { collection: 'teams', id: 'kiga' });
     expect(result.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/x/', to: '/mannschaften/#training' },
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
     ]);
@@ -180,7 +189,7 @@ describe('renaming an archived entry', () => {
     expect(text(result)).toContain('archived false');
     expect(await git(repo.draftDir, ['rev-parse', 'HEAD'])).toBe(before);
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
     ]);
   });
@@ -191,7 +200,7 @@ describe('redirects of former ids', () => {
     const { ctx, repo } = await createTestPoc();
     await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
     await archiveContent(ctx, { collection: 'teams', id: 'minis' });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
       { from: '/mannschaften/minis/', to: '/mannschaften/' },
     ]);
@@ -201,7 +210,7 @@ describe('redirects of former ids', () => {
       archived: false,
     });
     expect(restored.isError).toBeUndefined();
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/minis/' },
     ]);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
@@ -221,7 +230,7 @@ describe('redirects of former ids', () => {
     await renameContent(ctx, { collection: 'teams', id: 'minis', newId: 'zwerge' });
     await archiveContent(ctx, { collection: 'teams', id: 'zwerge' });
     await archiveContent(ctx, { collection: 'teams', id: 'zwerge', archived: false });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/zwerge/' },
       { from: '/mannschaften/minis/', to: '/mannschaften/zwerge/' },
     ]);
@@ -237,7 +246,7 @@ describe('redirects of former ids', () => {
     await archiveContent(ctx, { collection: 'teams', id: 'minis', archived: false });
     await archiveContent(ctx, { collection: 'teams', id: 'wd-a', archived: false });
     await archiveContent(ctx, { collection: 'teams', id: 'wd-a' });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/wd-jugend/', to: '/mannschaften/' },
       { from: '/mannschaften/kiga/', to: '/trainingszeiten/' },
       { from: '/mannschaften/wd-a/', to: '/mannschaften/' },
@@ -254,7 +263,9 @@ describe('redirects of former ids', () => {
     // The new page's own archive redirect must not be taken for one of chronik's former ids.
     await archiveContent(ctx, { collection: 'pages', id: 'geschichte' });
     await archiveContent(ctx, { collection: 'pages', id: 'chronik', archived: false });
-    expect(await readRedirects(repo.draftDir)).toEqual([{ from: '/geschichte/', to: '/' }]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
+      { from: '/geschichte/', to: '/' },
+    ]);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
   });
 
@@ -262,7 +273,7 @@ describe('redirects of former ids', () => {
     const { ctx, repo } = await createTestPoc();
     await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
     await renameContent(ctx, { collection: 'teams', id: 'minis', newId: 'kiga' });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/mannschaften/minis/', to: '/mannschaften/kiga/' },
     ]);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
@@ -274,7 +285,7 @@ describe('redirects of former ids', () => {
     await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
     await renameContent(ctx, { collection: 'teams', id: 'minis', newId: 'zwerge' });
     await renameContent(ctx, { collection: 'teams', id: 'zwerge', newId: 'knirpse' });
-    expect(await readRedirects(repo.draftDir)).toEqual([
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([
       { from: '/x/', to: '/mannschaften/knirpse/' },
       { from: '/mannschaften/kiga/', to: '/mannschaften/knirpse/' },
       { from: '/mannschaften/minis/', to: '/mannschaften/knirpse/' },
@@ -293,7 +304,7 @@ describe('creating an entry at an address that redirects', () => {
     expect(text(created)).toContain(
       'Weiterleitung von /geschichte/ entfernt, die Adresse gehört jetzt dem neuen Eintrag.',
     );
-    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect(await readRedirects(directorySource(repo.draftDir))).toEqual([]);
     expect(await git(repo.draftDir, ['show', '--name-only', '--format=', 'HEAD'])).toBe(
       'pages/geschichte.md\nredirects.yaml',
     );

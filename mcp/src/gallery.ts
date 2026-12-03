@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import type { ToolContext } from './context.ts';
 import { ownersLookup, resolveMedia, type OwnersLookup } from './media.ts';
 
@@ -50,7 +51,7 @@ export async function resolveGallery(
   options: GalleryOptions,
 ): Promise<ResolvedGallery> {
   const { owner, entryId, field, input } = options;
-  const owners = options.owners ?? ownersLookup(dir);
+  const owners = options.owners ?? ownersLookup(directorySource(dir));
   if (!Array.isArray(input)) {
     return { ok: false, message: `${field}: bitte eine Liste von Fotos oder null angeben.` };
   }

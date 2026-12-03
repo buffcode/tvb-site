@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -37,7 +38,7 @@ const NEWS = { title: 'Turnier', date: '2026-12-01', text: 'Bericht vom Turnier.
 
 type Photo = { file: string; alt: string; caption?: string };
 const galleryOf = async (dir: string, collection: 'news' | 'pages', id: string) =>
-  (await readEntry(dir, collection, id))?.data.gallery as Photo[] | undefined;
+  (await readEntry(directorySource(dir), collection, id))?.data.gallery as Photo[] | undefined;
 const lastCommitFiles = (dir: string) =>
   git(dir, ['show', '--no-renames', '--name-only', '--format=', 'HEAD']);
 
@@ -277,7 +278,7 @@ describe('save_page image and gallery', () => {
       ],
     });
     expect(result.isError, text(result)).toBeUndefined();
-    const page = (await readEntry(dir, 'pages', 'geschichte'))?.data;
+    const page = (await readEntry(directorySource(dir), 'pages', 'geschichte'))?.data;
     expect(page?.image).toEqual({ file: 'media/geschichte.webp', alt: 'Vereinsheim' });
     expect(page?.gallery).toEqual([
       { file: 'media/geschichte-gallery-1.webp', alt: 'Eins' },
@@ -287,7 +288,7 @@ describe('save_page image and gallery', () => {
 
     const removed = await savePage(ctx, { id: 'geschichte', image: null, gallery: null });
     expect(removed.isError, text(removed)).toBeUndefined();
-    const after = (await readEntry(dir, 'pages', 'geschichte'))?.data;
+    const after = (await readEntry(directorySource(dir), 'pages', 'geschichte'))?.data;
     expect(after).not.toHaveProperty('image');
     expect(after).not.toHaveProperty('gallery');
     expect(await exists(join(dir, 'media/geschichte.webp'))).toBe(false);
@@ -392,7 +393,7 @@ describe('photos shared between image and gallery of one entry', () => {
     const saved = await saveNews(ctx, { id: ID, image: { uploadId: replacement, alt: 'Neu' } });
     expect(saved.isError, text(saved)).toBeUndefined();
     expect(await readFile(join(dir, main), 'utf8')).toBe('alt');
-    const image = (await readEntry(dir, 'news', ID))?.data.image as Photo;
+    const image = (await readEntry(directorySource(dir), 'news', ID))?.data.image as Photo;
     expect(image.file).not.toBe(main);
     expect(await readFile(join(dir, image.file), 'utf8')).toBe('neu');
     expect((await galleryOf(dir, 'news', ID))?.[0]?.file).toBe(main);

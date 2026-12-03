@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { describe, expect, it } from 'vitest';
 import { saveHome } from '../src/tools/home.ts';
 import { saveEvent } from '../src/tools/save-event.ts';
@@ -30,7 +31,9 @@ describe('archive_content', () => {
       id: 'alte-halle',
     });
     expect(archived.isError).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'venues', 'alte-halle'))?.data.archived).toBe(true);
+    expect(
+      (await readEntry(directorySource(repo.draftDir), 'venues', 'alte-halle'))?.data.archived,
+    ).toBe(true);
     expect((await repo.changes())[0]).toContain('Alte Halle');
     expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
 
@@ -39,7 +42,9 @@ describe('archive_content', () => {
       id: 'alte-halle',
       archived: false,
     });
-    expect((await readEntry(repo.draftDir, 'venues', 'alte-halle'))?.data.archived).toBe(false);
+    expect(
+      (await readEntry(directorySource(repo.draftDir), 'venues', 'alte-halle'))?.data.archived,
+    ).toBe(false);
   });
 
   it('keeps the markdown body when archiving a post', async () => {
@@ -47,7 +52,7 @@ describe('archive_content', () => {
     await saveNews(ctx, { title: 'Alt', date: '2026-12-01', text: 'Bleibt' });
     const id = (await repo.changes())[0]?.match(/\((.+)\)/)?.[1] ?? '';
     await archiveContent(ctx, { collection: 'news', id });
-    expect((await readEntry(repo.draftDir, 'news', id))?.body).toContain('Bleibt');
+    expect((await readEntry(directorySource(repo.draftDir), 'news', id))?.body).toContain('Bleibt');
   });
 
   it('refuses an unknown id without creating anything', async () => {

@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -301,7 +302,7 @@ describe('MCP server', () => {
       },
     });
     expect(result.isError).toBeFalsy();
-    const entry = await readEntry(repo.draftDir, 'notices', 'halle-zu');
+    const entry = await readEntry(directorySource(repo.draftDir), 'notices', 'halle-zu');
     expect(entry?.data.scope).toEqual({
       global: false,
       teams: [],

@@ -1,8 +1,8 @@
-import { isScheduled } from '@tvb/schema';
+import { isScheduled, directorySource, type ContentSource } from '@tvb/schema';
 import { describeChanges } from '../changes.ts';
 import { listIds, readEntry } from '../content-files.ts';
 import { PublishError } from '../content-repo.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { berlinToday, germanDate } from '../dates.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { readStatus } from '../status.ts';
@@ -20,14 +20,14 @@ async function buildState(ctx: ToolContext, head: string) {
 }
 
 /**
- * Posts of `dir` that the live site does not show yet (publishAt after today in Berlin), earliest
+ * Posts of `source` that the live site does not show yet (publishAt after today in Berlin), earliest
  * first, as a paragraph; empty without any.
  */
-async function scheduledPosts(dir: string): Promise<string> {
+async function scheduledPosts(source: ContentSource): Promise<string> {
   const today = berlinToday();
   const posts: { id: string; title: string; publishAt: string }[] = [];
-  for (const id of await listIds(dir, 'news')) {
-    const entry = await readEntry(dir, 'news', id);
+  for (const id of await listIds(source, 'news')) {
+    const entry = await readEntry(source, 'news', id);
     const publishAt = entry?.data.publishAt;
     if (!entry || entry.data.archived === true || typeof publishAt !== 'string') continue;
     if (isScheduled({ publishAt }, today))
@@ -42,7 +42,7 @@ async function scheduledPosts(dir: string): Promise<string> {
 
 export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
   if (!(await ctx.repo.hasDraft()))
-    return ok(`${NO_DRAFT}${await scheduledPosts(await readDir(ctx))}`);
+    return ok(`${NO_DRAFT}${await scheduledPosts(await readSource(ctx))}`);
   const changes = await describeChanges(ctx);
   const list = changes.length
     ? `Offene Änderungen gegenüber Live:\n${changes.join('\n')}`
@@ -59,7 +59,9 @@ export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
   const sync = ctx.repo.syncError
     ? '\n\nHinweis: Die Online-Vorschau ist nicht aktuell, die Übertragung zu GitHub ist fehlgeschlagen. Sie wird bei der nächsten Änderung nachgeholt.'
     : '';
-  return ok(`${state}${sync}\n\n${list}${await scheduledPosts(ctx.repo.draftDir)}`);
+  return ok(
+    `${state}${sync}\n\n${list}${await scheduledPosts(directorySource(ctx.repo.draftDir))}`,
+  );
 }
 
 export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {

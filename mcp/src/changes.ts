@@ -1,4 +1,4 @@
-import { COLLECTION_NAMES, collections, type CollectionName } from '@tvb/schema';
+import { COLLECTION_NAMES, collections, directorySource, type CollectionName } from '@tvb/schema';
 import type { ChangedFile } from './content-repo.ts';
 import { readEntry } from './content-files.ts';
 import type { ToolContext } from './context.ts';
@@ -32,11 +32,15 @@ export function parseEntry(path: string): { collection: CollectionName; id: stri
 async function titleOf(ctx: ToolContext, change: EntryChange): Promise<string> {
   const deleted = change.file.status === 'D';
   const dir = deleted ? ctx.repo.contentDir : ctx.repo.draftDir;
-  let entry = await readEntry(dir, change.collection, change.id).catch(() => undefined);
+  let entry = await readEntry(directorySource(dir), change.collection, change.id).catch(
+    () => undefined,
+  );
   if (!entry && change.file.status === 'R' && change.oldId) {
-    entry = await readEntry(ctx.repo.contentDir, change.collection, change.oldId).catch(
-      () => undefined,
-    );
+    entry = await readEntry(
+      directorySource(ctx.repo.contentDir),
+      change.collection,
+      change.oldId,
+    ).catch(() => undefined);
   }
   const title = entry?.data.title ?? entry?.data.name;
   return typeof title === 'string' ? title : change.id;

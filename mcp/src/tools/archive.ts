@@ -4,13 +4,15 @@ import {
   collections,
   ID_PATTERN,
   type CollectionName,
+  directorySource,
+  type ContentSource,
 } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile } from '../content-files.ts';
 import { berlinToday, germanDate } from '../dates.ts';
 import { git } from '../git.ts';
 import { targetUsages } from '../references.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import type { ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { archiveRedirects } from '../redirects.ts';
 import { saveMerged } from '../save-merged.ts';
@@ -36,6 +38,7 @@ export interface ArchiveContentInput {
  * belong to an existing entry again are left out.
  */
 async function formerIds(dir: string, collection: CollectionName, id: string): Promise<string[]> {
+  const source = directorySource(dir);
   const path = entryPath(collection, id);
   const out = await git(dir, ['log', '--follow', '--name-only', '--format=', '--', path]);
   const ids: string[] = [];
@@ -43,7 +46,7 @@ async function formerIds(dir: string, collection: CollectionName, id: string): P
     const match = /^([a-z-]+)\/([a-z0-9-]+)\.(?:yaml|md)$/.exec(line.trim());
     const former = match?.[2];
     if (match?.[1] !== collection || !former || former === id || ids.includes(former)) continue;
-    if (await readEntry(dir, collection, former)) continue;
+    if (await readEntry(source, collection, former)) continue;
     ids.push(former);
   }
   return ids;
@@ -53,9 +56,13 @@ async function formerIds(dir: string, collection: CollectionName, id: string): P
  * Sections of the stored home page that show `series` when event `id` is the last active
  * event of that series, as „Abschnitt N (type)“; empty when archiving it leaves the page valid.
  */
-async function lastOfSeriesUsages(dir: string, id: string, series: unknown): Promise<string[]> {
+async function lastOfSeriesUsages(
+  source: ContentSource,
+  id: string,
+  series: unknown,
+): Promise<string[]> {
   if (typeof series !== 'string') return [];
-  const home = (await readRootFile(dir, HOME_FILE)) as { sections?: unknown } | undefined;
+  const home = (await readRootFile(source, HOME_FILE)) as { sections?: unknown } | undefined;
   const sections = Array.isArray(home?.sections)
     ? (home.sections as Record<string, unknown>[])
     : [];
@@ -65,9 +72,9 @@ async function lastOfSeriesUsages(dir: string, id: string, series: unknown): Pro
       : [],
   );
   if (usages.length === 0) return [];
-  for (const other of await listIds(dir, 'events')) {
+  for (const other of await listIds(source, 'events')) {
     if (other === id) continue;
-    const entry = await readEntry(dir, 'events', other);
+    const entry = await readEntry(source, 'events', other);
     if (entry?.data.series === series && entry.data.archived !== true) return [];
   }
   return usages;
@@ -86,15 +93,15 @@ interface NoticeUsage {
  * „Hinweis „title“ (id)“; a notice past its `to` (Berlin date, as the site decides) is marked.
  */
 async function noticeUsages(
-  dir: string,
+  source: ContentSource,
   collection: CollectionName,
   id: string,
 ): Promise<NoticeUsage[]> {
   if (!NOTICE_SCOPES.includes(collection)) return [];
   const today = berlinToday();
   const usages: NoticeUsage[] = [];
-  for (const noticeId of await listIds(dir, 'notices')) {
-    const notice = await readEntry(dir, 'notices', noticeId);
+  for (const noticeId of await listIds(source, 'notices')) {
+    const notice = await readEntry(source, 'notices', noticeId);
     if (!notice || notice.data.archived === true) continue;
     const scope = notice.data.scope as Record<string, unknown> | undefined;
     const ids = scope?.[collection];
@@ -116,13 +123,14 @@ export async function archiveContent(
 ): Promise<ToolResult> {
   const { collection, id } = input;
   if (!ID_PATTERN.test(id)) return fail('Ungültige ID.');
-  const dir = await readDir(ctx);
-  const existing = await readEntry(dir, collection, id);
+  const dir = (await ctx.repo.hasDraft()) ? ctx.repo.draftDir : ctx.repo.contentDir;
+  const source = directorySource(dir);
+  const existing = await readEntry(source, collection, id);
   if (!existing) return fail(`${collections[collection].label} "${id}" gibt es nicht.`);
   if (input.archived !== false) {
     const usages = targetUsages(
-      await readRootFile(dir, NAVIGATION_FILE),
-      await readRootFile(dir, HOME_FILE),
+      await readRootFile(source, NAVIGATION_FILE),
+      await readRootFile(source, HOME_FILE),
       collection,
       id,
     );
@@ -136,7 +144,7 @@ export async function archiveContent(
   }
   const archived = input.archived ?? true;
   if (archived) {
-    const notices = await noticeUsages(dir, collection, id);
+    const notices = await noticeUsages(source, collection, id);
     if (notices.length > 0) {
       return fail(
         `${collections[collection].label} "${id}" kann noch nicht archiviert werden, diese nicht archivierten Hinweise zeigen noch darauf:\n` +
@@ -150,7 +158,7 @@ export async function archiveContent(
   }
   if (archived && collection === 'events') {
     const series = existing.data.series;
-    const usages = await lastOfSeriesUsages(dir, id, series);
+    const usages = await lastOfSeriesUsages(source, id, series);
     if (usages.length > 0) {
       return fail(
         `Termin "${id}" ist der letzte aktive Termin der Reihe „${String(series)}“, die die Startseite noch zeigt: ${usages.join(', ')}.\n` +

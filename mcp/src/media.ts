@@ -1,4 +1,3 @@
-import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   COLLECTION_NAMES,
@@ -6,6 +5,8 @@ import {
   NAVIGATION_FILE,
   collections,
   type CollectionName,
+  type ContentSource,
+  directorySource,
 } from '@tvb/schema';
 import { z } from 'zod';
 import { listIds, readEntry, readRootFile } from './content-files.ts';
@@ -65,12 +66,12 @@ export interface MediaOptions {
 export type OwnersLookup = () => Promise<Map<string, Set<string>>>;
 
 /**
- * One scan of `dir` shared by all media of a save. The draft does not change before the save
+ * One scan of the content shared by all media of a save. The draft does not change before the save
  * commits, so the result stays valid for its whole duration.
  */
-export function ownersLookup(dir: string): OwnersLookup {
+export function ownersLookup(source: ContentSource): OwnersLookup {
   let scan: Promise<Map<string, Set<string>>> | undefined;
-  return () => (scan ??= mediaOwners(dir));
+  return () => (scan ??= mediaOwners(source));
 }
 
 export type ResolvedMedia =
@@ -107,7 +108,7 @@ export function ownerLabel(owner: string): string {
  * Every `media/...` file referenced in the draft, with the owners that reference it: entries of all
  * collections (fields and Markdown body) and the root files `home.yaml` and `navigation.yaml`.
  */
-export async function mediaOwners(dir: string): Promise<Map<string, Set<string>>> {
+export async function mediaOwners(source: ContentSource): Promise<Map<string, Set<string>>> {
   const owners = new Map<string, Set<string>>();
   const collect = (owner: string, text: string): void => {
     for (const path of mediaRefs(text)) {
@@ -117,14 +118,14 @@ export async function mediaOwners(dir: string): Promise<Map<string, Set<string>>
     }
   };
   for (const collection of COLLECTION_NAMES) {
-    for (const id of await listIds(dir, collection)) {
-      const entry = await readEntry(dir, collection, id);
+    for (const id of await listIds(source, collection)) {
+      const entry = await readEntry(source, collection, id);
       if (entry)
         collect(mediaOwner(collection, id), `${JSON.stringify(entry.data)}\n${entry.body}`);
     }
   }
   for (const file of [HOME_FILE, NAVIGATION_FILE]) {
-    const data = await readRootFile(dir, file);
+    const data = await readRootFile(source, file);
     if (data !== undefined) collect(file, JSON.stringify(data));
   }
   return owners;
@@ -144,17 +145,17 @@ export function otherOwner(
  * longer names them (`kept`), and no other entry, menu or home page references them.
  */
 export async function unusedMedia(
-  dir: string,
+  source: ContentSource,
   owner: string,
   candidates: readonly string[],
   kept: readonly string[],
-  owners: OwnersLookup = ownersLookup(dir),
+  owners: OwnersLookup = ownersLookup(source),
 ): Promise<string[]> {
   const known = await owners();
   const unused: string[] = [];
   for (const path of new Set(candidates)) {
     if (kept.includes(path) || otherOwner(known, path, owner)) continue;
-    if (await exists(join(dir, path))) unused.push(path);
+    if (await exists(source, path)) unused.push(path);
   }
   return unused;
 }
@@ -164,11 +165,8 @@ export function takenMessage(path: string, other: string): string {
   return `Die Datei ${path} gehört schon zu ${ownerLabel(other)} und wird nicht überschrieben. Bitte für diesen Eintrag eine andere ID wählen (beim Anlegen id angeben, sonst rename_content).`;
 }
 
-const exists = (path: string) =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
+const exists = async (source: ContentSource, path: string): Promise<boolean> =>
+  (await source.size(path)) !== undefined;
 
 /** Whether `path` is a file of live (`main`). */
 async function existsOnLive(dir: string, path: string): Promise<boolean> {
@@ -193,6 +191,7 @@ export async function resolveMedia(
   dir: string,
   options: MediaOptions,
 ): Promise<ResolvedMedia> {
+  const source = directorySource(dir);
   const parsed = mediaInputSchema.safeParse(options.input);
   if (!parsed.success)
     return { ok: false, message: `${options.field}: bitte uploadId oder file angeben.` };
@@ -207,7 +206,7 @@ export async function resolveMedia(
     // A live file the draft deleted (an image a save dropped) comes back from live, so sending the
     // earlier structure again undoes the change.
     const restore =
-      !(await exists(join(dir, file))) && (await existsOnLive(dir, file))
+      !(await exists(source, file)) && (await existsOnLive(dir, file))
         ? [{ path: file, source: join(ctx.repo.contentDir, file) }]
         : [];
     return { ok: true, ref: file, extraFiles: restore, removeFiles: [] };
@@ -215,7 +214,7 @@ export async function resolveMedia(
 
   const upload = await resolveUpload(ctx.config.pocDir, uploadId ?? '', ctx.config.editor);
   if (!upload.ok) {
-    if (upload.usedAs && (await exists(join(dir, upload.usedAs)))) {
+    if (upload.usedAs && (await exists(source, upload.usedAs))) {
       const note = `Die Datei liegt schon im Entwurf als ${upload.usedAs}; verwende file: "${upload.usedAs}".`;
       return { ok: false, message: `${upload.message} ${note}` };
     }
@@ -234,7 +233,7 @@ export async function resolveMedia(
   const ref = `media/${name}.${upload.ext}`;
   // `media/<name>.*` may already be referenced by another entry whose file happens to have this
   // name (same id, or a file named after something else); replacing or deleting it would break it.
-  const owners = await (options.owners ?? ownersLookup(dir))();
+  const owners = await (options.owners ?? ownersLookup(source))();
   for (const ext of KNOWN_EXTENSIONS) {
     const path = `media/${name}.${ext}`;
     const other = otherOwner(owners, path, options.owner);
@@ -248,7 +247,7 @@ export async function resolveMedia(
   const removeFiles: string[] = [];
   for (const ext of KNOWN_EXTENSIONS) {
     const other = `media/${name}.${ext}`;
-    if (other !== ref && (await exists(join(dir, other)))) removeFiles.push(other);
+    if (other !== ref && (await exists(source, other))) removeFiles.push(other);
   }
   return {
     ok: true,
@@ -269,12 +268,12 @@ export type MediaMoves =
  * name. Refused when the new name is referenced by another entry.
  */
 export async function planMediaRename(
-  dir: string,
+  source: ContentSource,
   collection: CollectionName,
   id: string,
   newId: string,
 ): Promise<MediaMoves> {
-  const owners = await mediaOwners(dir);
+  const owners = await mediaOwners(source);
   const self = mediaOwner(collection, id);
   const moves: { from: string; to: string }[] = [];
   for (const [path, set] of [...owners].toSorted(([a], [b]) => a.localeCompare(b))) {
@@ -282,7 +281,7 @@ export async function planMediaRename(
     const match = /^media\/([a-z0-9-]+)\.([a-z]+)$/.exec(path);
     const stem = match?.[1] ?? '';
     if (stem !== id && !stem.startsWith(`${id}-`)) continue;
-    if (!(await exists(join(dir, path)))) continue;
+    if (!(await exists(source, path))) continue;
     const to = `media/${newId}${stem.slice(id.length)}.${match?.[2] ?? ''}`;
     const other = otherOwner(owners, to, self);
     if (other) {

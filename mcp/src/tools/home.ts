@@ -1,8 +1,16 @@
-import { HOME_FILE, MAX_SECTIONS, SECTION_TYPES, sectionSchema, type Section } from '@tvb/schema';
+import {
+  HOME_FILE,
+  MAX_SECTIONS,
+  SECTION_TYPES,
+  sectionSchema,
+  type Section,
+  directorySource,
+  type ContentSource,
+} from '@tvb/schema';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import { readRootFile } from '../content-files.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { mediaRefs, ownersLookup, photoInputSchema, resolveMedia, unusedMedia } from '../media.ts';
 import { currentHome, describeTarget, homeRemovals } from '../root-content.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
@@ -51,7 +59,7 @@ export interface SaveHomeInput {
 
 const FIELD_HIDDEN = new Set(['type', 'title', 'text', 'image', 'button', 'secondaryButton']);
 
-async function describe(dir: string, section: Section, index: number): Promise<string[]> {
+async function describe(source: ContentSource, section: Section, index: number): Promise<string[]> {
   const record = section as Record<string, unknown>;
   const title = typeof record.title === 'string' ? ` „${record.title}“` : '';
   const options = Object.entries(record)
@@ -61,7 +69,7 @@ async function describe(dir: string, section: Section, index: number): Promise<s
     `${index + 1}. ${section.type}${title}${options.length > 0 ? ` (${options.join(', ')})` : ''}`,
   ];
   if (section.type === 'highlight') {
-    lines[0] += ` → ${await describeTarget(dir, section.target)}`;
+    lines[0] += ` → ${await describeTarget(source, section.target)}`;
   }
   if ('image' in section && section.image) lines.push(`   Bild: ${section.image.file}`);
   for (const key of ['button', 'secondaryButton'] as const) {
@@ -70,7 +78,7 @@ async function describe(dir: string, section: Section, index: number): Promise<s
     )[key];
     if (button) {
       lines.push(
-        `   ${key === 'button' ? 'Button' : 'Zweiter Button'} „${button.label}“: ${button.target} → ${await describeTarget(dir, button.target)}`,
+        `   ${key === 'button' ? 'Button' : 'Zweiter Button'} „${button.label}“: ${button.target} → ${await describeTarget(source, button.target)}`,
       );
     }
   }
@@ -79,8 +87,8 @@ async function describe(dir: string, section: Section, index: number): Promise<s
 
 /** The home page as it is now: numbered sections plus the structure to send back. */
 export async function getHome(ctx: ToolContext): Promise<ToolResult> {
-  const dir = await readDir(ctx);
-  const current = await currentHome(dir);
+  const source = await readSource(ctx);
+  const current = await currentHome(source);
   if (current.problem) {
     return fail(
       `${HOME_FILE} ist ungültig und muss ersetzt werden (save_home):\n${current.problem}`,
@@ -93,7 +101,7 @@ export async function getHome(ctx: ToolContext): Promise<ToolResult> {
     '',
   ];
   for (const [index, section] of current.value.sections.entries()) {
-    lines.push(...(await describe(dir, section, index)));
+    lines.push(...(await describe(source, section, index)));
   }
   lines.push(
     '',
@@ -106,15 +114,16 @@ export async function getHome(ctx: ToolContext): Promise<ToolResult> {
 /** Replaces the section list, validates and commits. */
 export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<ToolResult> {
   const dir = await ctx.repo.ensureDraft();
-  const before = (await currentHome(dir)).value;
+  const draft = directorySource(dir);
+  const before = (await currentHome(draft)).value;
   // Files the stored home page names; the defaults of the site have no images of their own.
-  const storedRefs = mediaRefs(JSON.stringify((await readRootFile(dir, HOME_FILE)) ?? null));
+  const storedRefs = mediaRefs(JSON.stringify((await readRootFile(draft, HOME_FILE)) ?? null));
 
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const sections: Record<string, unknown>[] = [];
-  const owners = ownersLookup(dir);
+  const owners = ownersLookup(draft);
   for (const [index, section] of input.sections.entries()) {
     const { image, ...rest } = section;
     if (image === undefined || image === null) {
@@ -144,7 +153,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
   }
 
   const unused = await unusedMedia(
-    dir,
+    draft,
     HOME_FILE,
     storedRefs,
     mediaRefs(JSON.stringify(sections)),

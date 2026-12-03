@@ -1,3 +1,4 @@
+import { directorySource, type ContentSource } from '@tvb/schema';
 import type { Config } from './config.ts';
 import type { ContentRepo } from './content-repo.ts';
 
@@ -7,6 +8,6 @@ export interface ToolContext {
 }
 
 /** Where reads happen: the editor's draft if it exists, else live. */
-export async function readDir(ctx: ToolContext): Promise<string> {
-  return (await ctx.repo.hasDraft()) ? ctx.repo.draftDir : ctx.repo.contentDir;
+export async function readSource(ctx: ToolContext): Promise<ContentSource> {
+  return directorySource((await ctx.repo.hasDraft()) ? ctx.repo.draftDir : ctx.repo.contentDir);
 }
