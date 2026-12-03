@@ -1,4 +1,4 @@
-import { access, mkdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { SourceEntry } from '@tvb/schema';
 import {
@@ -109,6 +109,20 @@ export class LocalGitBackend implements ContentBackend {
     }
   }
 
+  /**
+   * Full id of the commit a caller-supplied revision names; throws when there is none. Later git
+   * calls get this id, so a revision can never be read as an option (`--output=…`).
+   */
+  private rev(revision: string): Promise<string> {
+    return git(this.contentDir, [
+      'rev-parse',
+      '--verify',
+      '-q',
+      '--end-of-options',
+      `${revision}^{commit}`,
+    ]);
+  }
+
   async head(branch: string): Promise<string | undefined> {
     try {
       return await git(this.contentDir, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
@@ -127,7 +141,7 @@ export class LocalGitBackend implements ContentBackend {
 
   async snapshotAt(commit: string): Promise<Snapshot> {
     const cwd = this.contentDir;
-    const id = await git(cwd, ['rev-parse', '--verify', '-q', `${commit}^{commit}`]);
+    const id = await this.rev(commit);
     /** Whether `path` is a file (blob) at the commit; folders and missing paths are not. */
     const isFile = async (path: string): Promise<boolean> => {
       try {
@@ -173,25 +187,45 @@ export class LocalGitBackend implements ContentBackend {
       this.contentDir,
       existing
         ? ['worktree', 'add', '-q', dir, name]
-        : ['worktree', 'add', '-q', '-b', name, dir, from],
+        : ['worktree', 'add', '-q', '-b', name, dir, await this.rev(from)],
     );
   }
 
   async resetBranch(name: string, to: string): Promise<void> {
     const dir = this.draftDir(name);
-    await git(dir, ['reset', '--hard', '-q', to]);
+    await git(dir, ['reset', '--hard', '-q', await this.rev(to)]);
     await git(dir, ['clean', '-fdq']);
     await this.pushDraft(name);
   }
 
-  /** `path` inside `dir`; refuses absolute paths and paths that leave it. */
+  /** `path` inside `dir`; refuses absolute paths, paths that leave it and anything in `.git`. */
   private static inside(dir: string, path: string): string {
     const target = resolve(dir, path);
     const rel = relative(dir, target);
-    if (!rel || rel.startsWith(`..${sep}`) || rel === '..' || isAbsolute(rel)) {
+    if (
+      !rel ||
+      rel.startsWith(`..${sep}`) ||
+      rel === '..' ||
+      isAbsolute(rel) ||
+      rel.split(sep).some((segment) => segment.toLowerCase() === '.git')
+    ) {
       throw new Error(`Ungültiger Pfad: ${path}`);
     }
     return target;
+  }
+
+  /** Removes the folders above `targets` that are empty now, up to (never including) `dir`. */
+  private static async pruneEmptyFolders(dir: string, targets: string[]): Promise<void> {
+    for (const target of targets) {
+      for (let folder = dirname(target); folder !== dir && folder.startsWith(dir + sep);) {
+        try {
+          await rmdir(folder);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') break;
+        }
+        folder = dirname(folder);
+      }
+    }
   }
 
   async commit(input: CommitInput): Promise<string> {
@@ -210,7 +244,9 @@ export class LocalGitBackend implements ContentBackend {
         await mkdir(dirname(target), { recursive: true });
         await writeFile(target, write.content);
       }
-      for (const target of targets.slice(input.writes.length)) await rm(target, { force: true });
+      const deleted = targets.slice(input.writes.length);
+      for (const target of deleted) await rm(target, { force: true });
+      await LocalGitBackend.pruneEmptyFolders(dir, deleted);
       // A delete of a file git does not know matches nothing, and `git add` refuses such a path.
       const tracked = input.deletes.length
         ? nulFields(await git(dir, ['ls-files', '-z', '--', ...input.deletes]))
@@ -227,8 +263,16 @@ export class LocalGitBackend implements ContentBackend {
       const author = `${input.author.name} <${input.author.email}>`;
       await git(dir, ['commit', '-q', '-m', input.message, '--author', author]);
     } catch (error) {
-      await git(dir, ['reset', '--hard', '-q', expectedParent]);
-      await git(dir, ['clean', '-fdq', '--', ...paths]);
+      try {
+        await git(dir, ['reset', '--hard', '-q', expectedParent]);
+        await git(dir, ['clean', '-fdq', '--', ...paths]);
+        await LocalGitBackend.pruneEmptyFolders(dir, targets);
+      } catch (rollbackError) {
+        const cause = (rollbackError as Partial<GitError>).stderr?.trim() || String(rollbackError);
+        process.stderr.write(
+          `Zurücksetzen von ${branch} fehlgeschlagen: ${redactCredentials(cause)}\n`,
+        );
+      }
       throw error;
     }
     if (branch !== 'main') await this.pushDraft(branch);
@@ -267,6 +311,7 @@ export class LocalGitBackend implements ContentBackend {
   }
 
   async branches(prefix: string, base: string): Promise<{ name: string; ahead: number }[]> {
+    const baseId = await this.rev(base);
     const out = await git(this.contentDir, [
       'for-each-ref',
       '--format=%(refname:short)',
@@ -276,7 +321,7 @@ export class LocalGitBackend implements ContentBackend {
     return Promise.all(
       names.map(async (name) => ({
         name,
-        ahead: Number(await git(this.contentDir, ['rev-list', '--count', `${base}..${name}`])),
+        ahead: Number(await git(this.contentDir, ['rev-list', '--count', `${baseId}..${name}`])),
       })),
     );
   }
@@ -286,21 +331,23 @@ export class LocalGitBackend implements ContentBackend {
    * `head` branched off, so a later change on `base` does not show up reversed.
    */
   async diff(base: string, head: string): Promise<ChangedFile[]> {
+    const [baseId, headId] = [await this.rev(base), await this.rev(head)];
     const out = await git(this.contentDir, [
       'diff',
       '-z',
       '--name-status',
       '-M',
-      `${base}...${head}`,
+      `${baseId}...${headId}`,
     ]);
     return parseNameStatus(nulFields(out));
   }
 
   async log(base: string, head: string, path?: string): Promise<{ id: string; subject: string }[]> {
+    const [baseId, headId] = [await this.rev(base), await this.rev(head)];
     const out = await git(this.contentDir, [
       'log',
       '--format=%H%x1f%s',
-      `${base}..${head}`,
+      `${baseId}..${headId}`,
       ...(path ? ['--', path] : []),
     ]);
     if (!out) return [];
@@ -372,6 +419,7 @@ export class LocalGitBackend implements ContentBackend {
   }
 
   async changesOf(commit: string): Promise<FileChange[]> {
+    const id = await this.rev(commit);
     const out = await git(this.contentDir, [
       'diff-tree',
       '-z',
@@ -380,10 +428,10 @@ export class LocalGitBackend implements ContentBackend {
       '-r',
       '--name-status',
       '--no-renames',
-      commit,
+      id,
     ]);
-    const at = await this.snapshotAt(commit);
-    const parent = await this.snapshotAt(`${commit}^`).catch(() => undefined);
+    const at = await this.snapshotAt(id);
+    const parent = await this.snapshotAt(`${id}^`).catch(() => undefined);
     return Promise.all(
       parseNameStatus(nulFields(out)).map(async ({ status, path }) => ({
         path,

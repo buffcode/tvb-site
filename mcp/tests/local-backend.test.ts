@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -140,6 +140,7 @@ describe('LocalGitBackend.commit', () => {
         writes: [
           { path: `teams/${team!.name}`, content: 'name: Geändert\n' },
           { path: 'teams/neu.yaml', content: 'name: Neu\n' },
+          { path: 'teams/neuer-ordner/tief/a.yaml', content: 'name: A\n' },
           // A folder below an existing file cannot be created.
           { path: `teams/${team!.name}/darunter.yaml`, content: 'x' },
         ],
@@ -148,6 +149,75 @@ describe('LocalGitBackend.commit', () => {
     ).rejects.toThrow();
     expect(await git(dir, ['status', '--porcelain'])).toBe('');
     expect(await readFile(join(dir, 'teams', team!.name), 'utf8')).toBe(before);
+    await expect(access(join(dir, 'teams', 'neuer-ordner'))).rejects.toThrow();
+    await expect(access(join(dir, 'teams'))).resolves.toBeUndefined();
+    expect(await backend.head('draft/erika')).toBe(main);
+  });
+
+  it('logs a failing rollback and rethrows the original error', async () => {
+    const { backend, main } = await withDraft();
+    const dir = backend.draftDir('draft/erika');
+    const [team] = (await (await backend.snapshot('draft/erika'))!.list('teams')) ?? [];
+    const lines = captureStderr();
+    // A lock file makes both `git add` and the rollback's `git reset` fail.
+    const gitDir = await git(dir, ['rev-parse', '--git-dir']);
+    await writeFile(join(gitDir, 'index.lock'), '');
+    const error = await backend
+      .commit({
+        branch: 'draft/erika',
+        expectedParent: main,
+        author: AUTHOR,
+        message: 'gesperrt',
+        writes: [{ path: `teams/${team!.name}`, content: 'name: X\n' }],
+        deletes: [],
+      })
+      .catch((e: unknown) => e);
+    expect((error as Error).message).toBe('git add fehlgeschlagen');
+    expect(lines.join('')).toContain('Zurücksetzen');
+  });
+
+  it('removes folders that a delete leaves empty', async () => {
+    const { backend, main } = await withDraft();
+    const input = { branch: 'draft/erika', author: AUTHOR, message: 'x' };
+    const added = await backend.commit({
+      ...input,
+      expectedParent: main,
+      writes: [{ path: 'teams/ordner/tief/x.yaml', content: 'name: X\n' }],
+      deletes: [],
+    });
+    await backend.commit({
+      ...input,
+      expectedParent: added,
+      writes: [],
+      deletes: ['teams/ordner/tief/x.yaml'],
+    });
+    const snapshot = (await backend.snapshot('draft/erika'))!;
+    expect(await snapshot.list('teams/ordner')).toBeUndefined();
+    expect(await snapshot.list('teams')).toBeDefined();
+  });
+
+  it.each([
+    { writes: [{ path: '.git', content: 'gitdir: /tmp/x\n' }], deletes: [] },
+    { writes: [{ path: '.GIT/config', content: 'x' }], deletes: [] },
+    { writes: [{ path: 'teams/.git/x', content: 'x' }], deletes: [] },
+    { writes: [], deletes: ['.git'] },
+    { writes: [], deletes: ['teams/.Git/x'] },
+  ])('refuses to touch .git (case %#)', async ({ writes, deletes }) => {
+    const { backend, main } = await withDraft();
+    const dir = backend.draftDir('draft/erika');
+    const before = await readFile(join(dir, '.git'), 'utf8');
+    await expect(
+      backend.commit({
+        branch: 'draft/erika',
+        expectedParent: main,
+        author: AUTHOR,
+        message: 'git',
+        writes,
+        deletes,
+      }),
+    ).rejects.toThrow('Ungültiger Pfad');
+    expect(await readFile(join(dir, '.git'), 'utf8')).toBe(before);
+    expect(await git(dir, ['status', '--porcelain'])).toBe('');
     expect(await backend.head('draft/erika')).toBe(main);
   });
 
@@ -201,6 +271,20 @@ describe('LocalGitBackend.commit', () => {
       }),
     ).rejects.toThrow();
     expect(await backend.head('draft/erika')).toBe(main);
+  });
+});
+
+describe('LocalGitBackend revisions', () => {
+  it('never reads a revision as an option', async () => {
+    const { backend } = await withDraft();
+    const out = join(await mkdtemp(join(tmpdir(), 'tvb-opt-')), 'x');
+    await expect(backend.changesOf(`--output=${out}`)).rejects.toThrow();
+    await expect(backend.diff(`--output=${out}`, 'main')).rejects.toThrow();
+    await expect(backend.log('main', `--output=${out}`)).rejects.toThrow();
+    await expect(backend.snapshotAt(`--output=${out}`)).rejects.toThrow();
+    await expect(backend.resetBranch('draft/erika', `--output=${out}`)).rejects.toThrow();
+    await expect(backend.createBranch('draft/neu', `--output=${out}`)).rejects.toThrow();
+    await expect(access(out)).rejects.toThrow();
   });
 });
 

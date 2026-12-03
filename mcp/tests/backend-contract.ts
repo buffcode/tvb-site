@@ -38,7 +38,7 @@ export function describeContentBackend(name: string, create: () => Promise<Conte
       const main = (await backend.head('main'))!;
       await backend.createBranch('draft/erika', 'main');
       const write = { path: 'teams/a.yaml', content: 'name: A\n' };
-      await backend.commit({
+      const head = await backend.commit({
         branch: 'draft/erika',
         expectedParent: main,
         author: AUTHOR,
@@ -56,6 +56,10 @@ export function describeContentBackend(name: string, create: () => Promise<Conte
           deletes: [],
         }),
       ).rejects.toBeInstanceOf(StaleBranchError);
+      expect(await backend.head('draft/erika')).toBe(head);
+      expect(
+        await (await backend.snapshot('draft/erika'))?.readText('teams/b.yaml'),
+      ).toBeUndefined();
     });
 
     it('returns the parent when a commit changes nothing, and deletes files', async () => {
