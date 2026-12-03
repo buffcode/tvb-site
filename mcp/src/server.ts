@@ -11,9 +11,10 @@ export async function createServer(config: Config): Promise<McpServer> {
   const backend = new LocalGitBackend(config.pocDir, { remote: config.contentRemote });
   const repo = new ContentRepo(backend, config.editor);
   const author = { name: config.editor.name, email: config.editor.email };
+  const main = await backend.snapshot('main');
   const server = new McpServer(
     { name: 'tvb-website', version: '0.1.0' },
-    { instructions: await buildInstructions(backend.contentDir) },
+    { instructions: await buildInstructions(main) },
   );
   registerTools(server, { config, repo, backend, author });
   return server;

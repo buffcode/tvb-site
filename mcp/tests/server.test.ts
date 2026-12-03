@@ -48,7 +48,7 @@ const TOOLS = [
 
 describe('instructions', () => {
   it('contain the workflow and every editorial rule from AGENTS.md', async () => {
-    const instructions = await buildInstructions(TEMPLATE_DIR);
+    const instructions = await buildInstructions(directorySource(TEMPLATE_DIR));
     expect(instructions).toContain('publish_draft');
     for (const name of TOOLS) expect(instructions).toContain(name);
     expect(instructions).toContain('ABGESAGT');
