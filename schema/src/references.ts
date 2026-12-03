@@ -45,6 +45,7 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
     sponsors: new Set(store.sponsors.map((e) => e.id)),
     fees: new Set(store.fees.map((e) => e.id)),
     pages: new Set(store.pages.map((e) => e.id)),
+    notices: new Set(store.notices.map((e) => e.id)),
     media: new Set(store.media),
   };
   const issues: ContentIssue[] = [];
@@ -98,6 +99,30 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
   }
   for (const s of store.sponsors) {
     check(`sponsors/${s.id}.yaml`, one('logo', 'media', s.logo));
+  }
+  const archived: Record<'teams' | 'departments' | 'venues', Set<string>> = {
+    teams: new Set(store.teams.filter((e) => e.archived).map((e) => e.id)),
+    departments: new Set(store.departments.filter((e) => e.archived).map((e) => e.id)),
+    venues: new Set(store.venues.filter((e) => e.archived).map((e) => e.id)),
+  };
+  for (const n of store.notices) {
+    const file = `notices/${n.id}.yaml`;
+    const references = (['teams', 'departments', 'venues'] as const).flatMap((target) =>
+      many(`scope.${target}`, target, n.scope[target]),
+    );
+    check(file, references);
+    // An active notice must not show on (or for) something that is hidden from the site.
+    if (n.archived) continue;
+    for (const ref of references) {
+      const target = ref.target as keyof typeof archived;
+      if (archived[target].has(ref.value)) {
+        issues.push({
+          file,
+          path: ref.path,
+          message: `Verweis ins Leere: ${labelOf(target)} "${ref.value}" ist archiviert`,
+        });
+      }
+    }
   }
   const aliasOwner = new Map<string, string>();
   for (const r of store.roles) {

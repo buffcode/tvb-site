@@ -72,6 +72,29 @@ async function lastOfSeriesUsages(dir: string, id: string, series: unknown): Pro
   return usages;
 }
 
+/** Collections an active notice may point to (its `scope` lists). */
+const NOTICE_SCOPES: readonly CollectionName[] = ['teams', 'departments', 'venues'];
+
+/** Active notices whose scope lists entry `id` of `collection`, as „Hinweis „title“ (id)“. */
+async function noticeUsages(
+  dir: string,
+  collection: CollectionName,
+  id: string,
+): Promise<string[]> {
+  if (!NOTICE_SCOPES.includes(collection)) return [];
+  const usages: string[] = [];
+  for (const noticeId of await listIds(dir, 'notices')) {
+    const notice = await readEntry(dir, 'notices', noticeId);
+    if (!notice || notice.data.archived === true) continue;
+    const scope = notice.data.scope as Record<string, unknown> | undefined;
+    const ids = scope?.[collection];
+    if (Array.isArray(ids) && ids.includes(id)) {
+      usages.push(`Hinweis „${String(notice.data.title)}“ (${noticeId})`);
+    }
+  }
+  return usages;
+}
+
 /** Hides an entry from the site (or restores it) without deleting anything. */
 export async function archiveContent(
   ctx: ToolContext,
@@ -98,6 +121,16 @@ export async function archiveContent(
     }
   }
   const archived = input.archived ?? true;
+  if (archived) {
+    const notices = await noticeUsages(dir, collection, id);
+    if (notices.length > 0) {
+      return fail(
+        `${collections[collection].label} "${id}" kann noch nicht archiviert werden, diese Hinweise zeigen noch darauf:\n` +
+          notices.map((usage) => `- ${usage}`).join('\n') +
+          '\nNimm den Eintrag zuerst aus dem Bereich (scope) des Hinweises (save_notice) oder archiviere den Hinweis (archive_content mit collection notices), dann archiviere den Eintrag.',
+      );
+    }
+  }
   if (archived && collection === 'events') {
     const series = existing.data.series;
     const usages = await lastOfSeriesUsages(dir, id, series);

@@ -1,12 +1,14 @@
 ---
 import ContentItem from '../components/ContentItem.astro';
+import Notices from '../components/Notices.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import TrainingTable from '../components/TrainingTable.astro';
 import VenueCard from '../components/VenueCard.astro';
 import Base from '../layouts/Base.astro';
 import { getStore } from '../lib/content.ts';
+import { visibleNotices } from '../lib/notices.ts';
 import { SITE_PICTURES } from '../lib/picture.ts';
-import { WEEKDAY_SHORT } from '../lib/site.ts';
+import { WEEKDAY_SHORT, today } from '../lib/site.ts';
 import { AGE_GROUP_LABELS, active, ageGroup, ageLabel, trainingTimes, type AgeGroup } from '../lib/views.ts';
 import { WEEKDAYS, type Venue } from '@tvb/schema';
 
@@ -42,6 +44,7 @@ const days = WEEKDAYS.filter((day) => rows.some((row) => row.weekday === day));
 const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[row.venue.id, row.venue]] : []))).values()]
   .filter((venue): venue is Venue & { id: string } => !venue.archived)
   .toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+const notices = visibleNotices(store, today(), { venues: venues.map((venue) => venue.id) });
 ---
 
 <Base title="Trainingszeiten" crumbs={[{ label: 'Training' }]}>
@@ -55,6 +58,13 @@ const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[
   <div class="wrap cols">
     <section class="sec" aria-labelledby="plan-title">
       <SectionHeading id="plan-title">Trainingsplan</SectionHeading>
+      {
+        notices.length > 0 && (
+          <div class="notices">
+            <Notices notices={notices} level={3} />
+          </div>
+        )
+      }
       {
         rows.length > 0 && (
           <form class="filter" id="training-filter" aria-label="Trainingszeiten filtern">
@@ -202,6 +212,9 @@ const venues = [...new Map(trainingTimes(store).flatMap((row) => (row.venue ? [[
   }
   .cols > .sec {
     padding-top: 0;
+  }
+  .notices {
+    margin-bottom: var(--dp-space-4);
   }
   .filter {
     display: none;

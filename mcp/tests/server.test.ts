@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
+import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { buildInstructions } from '../src/instructions.ts';
 import { createServer } from '../src/server.ts';
@@ -32,6 +33,7 @@ const TOOLS = [
   'save_home',
   'save_navigation',
   'save_news',
+  'save_notice',
   'save_page',
   'save_person',
   'save_redirect',
@@ -55,6 +57,11 @@ describe('instructions', () => {
     expect(instructions).not.toContain('rufe danach rename_content auf');
     expect(instructions).toContain('request_upload, warten, view_upload');
     expect(instructions).toContain('Erfinde nie eine Bildbeschreibung');
+    expect(instructions).toContain('gehören in save_notice, mit from und to');
+    expect(instructions).toContain('Nach to verschwindet der Hinweis von selbst');
+    expect(instructions).toContain(
+      'notes eines Ortes (save_venue) ist nur für dauerhafte Hinweise',
+    );
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));
@@ -91,7 +98,7 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(31);
+    expect(tools).toHaveLength(32);
     expect(byName('view_upload')?.readOnlyHint).toBe(true);
     expect(byName('discard_entry')?.destructiveHint).toBe(true);
     const rename = tools.find((tool) => tool.name === 'rename_content')?.description ?? '';
@@ -254,6 +261,33 @@ describe('MCP server', () => {
         'Unbekannte Felder „bonus“, „extra“',
       );
     }
+    await client.close();
+  });
+
+  it('saves a notice through the protocol with the scope defaults filled in', async () => {
+    const { client, repo } = await connect();
+    const result = await client.callTool({
+      name: 'save_notice',
+      arguments: {
+        title: 'Halle zu',
+        text: 'Kein Training.',
+        to: '2026-12-24',
+        scope: { venues: ['sporthalle-beispiel'] },
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    const entry = await readEntry(repo.draftDir, 'notices', 'halle-zu');
+    expect(entry?.data.scope).toEqual({
+      global: false,
+      teams: [],
+      departments: [],
+      venues: ['sporthalle-beispiel'],
+    });
+    const unknown = await client.callTool({
+      name: 'save_notice',
+      arguments: { id: 'halle-zu', scope: { rooms: ['a'] } },
+    });
+    expect(unknown.isError).toBe(true);
     await client.close();
   });
 });

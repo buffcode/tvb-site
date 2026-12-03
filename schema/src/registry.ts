@@ -7,6 +7,7 @@ import {
   eventSchema,
   feeTableSchema,
   newsSchema,
+  noticeSchema,
   pageSchema,
   personSchema,
   roleSchema,
@@ -18,6 +19,7 @@ import {
   type Department,
   type FeeTable,
   type News,
+  type Notice,
   type Page,
   type Person,
   type Role,
@@ -38,6 +40,7 @@ export const collections = {
   sponsors: { format: 'yaml', schema: sponsorSchema, label: 'Sponsor' },
   fees: { format: 'yaml', schema: feeTableSchema, label: 'Beitragstabelle' },
   pages: { format: 'markdown', schema: pageSchema, label: 'Seite' },
+  notices: { format: 'yaml', schema: noticeSchema, label: 'Hinweis' },
 } as const;
 
 export type CollectionName = keyof typeof collections;
@@ -92,6 +95,7 @@ export interface ContentStore {
   sponsors: Entry<Sponsor>[];
   fees: Entry<FeeTable>[];
   pages: MarkdownEntry<Page>[];
+  notices: Entry<Notice>[];
   /** Media references in the form `media/<file>`. */
   media: string[];
   /** From `redirects.yaml`; empty when the file is absent. */
@@ -121,6 +125,7 @@ export function emptyStore(): ContentStore {
     sponsors: [],
     fees: [],
     pages: [],
+    notices: [],
     media: [],
     redirects: [],
   };

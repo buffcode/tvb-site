@@ -12,14 +12,21 @@ export const ID_REFERENCES: Partial<
     { collection: 'teams', path: ['trainingSlots', '[]', 'venue'] },
     { collection: 'departments', path: ['trainingSlots', '[]', 'venue'] },
     { collection: 'events', path: ['venue'] },
+    { collection: 'notices', path: ['scope', 'venues', '[]'] },
   ],
   roles: [
     { collection: 'teams', path: ['coaches', '[]'] },
     { collection: 'departments', path: ['leader'] },
   ],
   people: [{ collection: 'roles', path: ['people', '[]'] }],
-  teams: [{ collection: 'news', path: ['teams', '[]'] }],
-  departments: [{ collection: 'news', path: ['departments', '[]'] }],
+  teams: [
+    { collection: 'news', path: ['teams', '[]'] },
+    { collection: 'notices', path: ['scope', 'teams', '[]'] },
+  ],
+  departments: [
+    { collection: 'news', path: ['departments', '[]'] },
+    { collection: 'notices', path: ['scope', 'departments', '[]'] },
+  ],
   documents: [{ collection: 'events', path: ['documents', '[]'] }],
   sponsors: [{ collection: 'events', path: ['sponsors', '[]'] }],
 };

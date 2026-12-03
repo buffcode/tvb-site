@@ -9,13 +9,16 @@ import HomeSeries from '../components/home/HomeSeries.astro';
 import HomeSponsors from '../components/home/HomeSponsors.astro';
 import HomeTeams from '../components/home/HomeTeams.astro';
 import HomeTextImage from '../components/home/HomeTextImage.astro';
+import Notices from '../components/Notices.astro';
 import Base from '../layouts/Base.astro';
 import { getStore } from '../lib/content.ts';
 import { excludedEventIds, homeSections, needsHiddenHeading, visibleSections } from '../lib/home.ts';
+import { visibleNotices } from '../lib/notices.ts';
 import { SITE_NAME, today } from '../lib/site.ts';
 
 const store = await getStore();
 const sections = visibleSections(homeSections(store), today());
+const notices = visibleNotices(store, today(), { global: true });
 const exclude = excludedEventIds(store, sections);
 
 // A series section right below the hero is shown inside the hero area, as the tournament block always was.
@@ -42,6 +45,15 @@ const blocks = sections.map((section, index) => ({ section, index })).reduce<
 
 <Base title={SITE_NAME} description="Handball und mehr in Oberhausen-Biefang: Mannschaften, Training, Termine und Aktuelles.">
   {needsHiddenHeading(sections) && <h1 class="dp-visually-hidden">{SITE_NAME}</h1>}
+  {
+    notices.length > 0 && (
+      <div class="wrap">
+        <div class="sec notices">
+          <Notices notices={notices} />
+        </div>
+      </div>
+    )
+  }
   {
     blocks.map((block) => (
       <>
@@ -71,3 +83,9 @@ const blocks = sections.map((section, index) => ({ section, index })).reduce<
     ))
   }
 </Base>
+
+<style>
+  .notices {
+    padding-bottom: 0;
+  }
+</style>

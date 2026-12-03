@@ -209,3 +209,47 @@ export const pageSchema = z.strictObject({
   archived: archivedSchema,
 });
 export type Page = z.infer<typeof pageSchema>;
+
+export const NOTICE_TONES = ['info', 'warning'] as const;
+
+export const noticeScopeSchema = z
+  .strictObject(
+    {
+      global: z.boolean().default(false),
+      teams: idListSchema,
+      departments: idListSchema,
+      venues: idListSchema,
+    },
+    {
+      error: (issue) =>
+        issue.code === 'invalid_type' && issue.input === undefined
+          ? 'Bereich (scope) fehlt: global true oder Listen teams, departments, venues angeben'
+          : undefined,
+    },
+  )
+  .refine(
+    (scope) =>
+      scope.global ||
+      scope.teams.length > 0 ||
+      scope.departments.length > 0 ||
+      scope.venues.length > 0,
+    'Bereich fehlt: global true oder mindestens eine Mannschaft (teams), Abteilung (departments) oder einen Ort (venues) angeben',
+  );
+export type NoticeScope = z.infer<typeof noticeScopeSchema>;
+
+/** Time-bound hint (hall closed, training cancelled) shown from `from` to `to` where `scope` says. */
+export const noticeSchema = z
+  .strictObject({
+    title: z.string().min(1, 'Titel fehlt').max(120, 'höchstens 120 Zeichen'),
+    text: markdownSchema.pipe(z.string().min(1, 'Text fehlt').max(2000, 'höchstens 2000 Zeichen')),
+    tone: z.enum(NOTICE_TONES).default('info'),
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+    scope: noticeScopeSchema,
+    archived: archivedSchema,
+  })
+  .refine(
+    (notice) => notice.from === undefined || notice.to === undefined || notice.to >= notice.from,
+    { path: ['to'], message: 'Ende (to) liegt vor dem Beginn (from)' },
+  );
+export type Notice = z.infer<typeof noticeSchema>;

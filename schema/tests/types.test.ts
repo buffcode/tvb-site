@@ -78,7 +78,7 @@ describe('content types', () => {
     const store = emptyStore();
     for (const name of COLLECTION_NAMES) expect(store[name]).toEqual([]);
     expect(store.media).toEqual([]);
-    expect(COLLECTION_NAMES).toHaveLength(11);
+    expect(COLLECTION_NAMES).toHaveLength(12);
   });
 });
 

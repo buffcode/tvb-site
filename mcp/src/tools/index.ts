@@ -29,6 +29,7 @@ import { discardEntry, discardEntryShape, type DiscardEntryInput } from './disca
 import { getContent, getContentShape, listContent, listContentShape } from './read.ts';
 import { saveEvent, saveEventShape, type SaveEventInput } from './save-event.ts';
 import { saveNews, saveNewsShape } from './save-news.ts';
+import { saveNotice, saveNoticeShape, type SaveNoticeInput } from './save-notice.ts';
 import { saveTeam, saveTeamShape, type SaveTeamInput } from './save-team.ts';
 import { renameContent, renameContentShape, type RenameContentInput } from './rename.ts';
 import {
@@ -185,6 +186,17 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: write,
     },
     (input) => guarded(() => saveVenue(ctx, input as SaveVenueInput)),
+  );
+  server.registerTool(
+    'save_notice',
+    {
+      title: 'Hinweis speichern',
+      description:
+        'Legt einen zeitlich begrenzten Hinweis an (ohne id; Titel, Text und Bereich scope nötig) oder ändert einen bestehenden (mit id), z. B. Hallensperrung oder Trainingsausfall. from und to begrenzen die Sichtbarkeit; nach to verschwindet der Hinweis von selbst. scope legt fest, wo er erscheint (global oder bei Mannschaften, Abteilungen, Orten) und wird beim Ändern ganz ersetzt. Nicht genannte Felder bleiben erhalten.',
+      inputSchema: strictInput(saveNoticeShape),
+      annotations: write,
+    },
+    (input) => guarded(() => saveNotice(ctx, input as SaveNoticeInput)),
   );
   server.registerTool(
     'save_document',

@@ -87,7 +87,7 @@ poc/  (npm run poc)    astro build --outDir .poc/dist/<target>
 | File | Job |
 |---|---|
 | `src/init.ts` | `npm run poc:init`: create `.poc/content` from `content-template/`, commit as "Vorlage" |
-| `src/watcher.ts` | Poll branch heads; on change, queue one build per target; never two builds of one target at once |
+| `src/watcher.ts` | Poll branch heads; on change, queue one build per target; never two builds of one target at once; rebuild every target once when the Berlin date changes (dated content such as notices) |
 | `src/build.ts` | Run `astro build` with `CONTENT_DIR` and `--outDir`; write the status file |
 | `src/static-server.ts` | Serve a built site directory on 127.0.0.1 |
 | `src/upload-server.ts` | Upload page and endpoint |
@@ -109,6 +109,7 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `save_person` | write | `id?` plus person fields | Create or merge a person (photo via `uploadId`) |
 | `assign_role` | write | `id?`, `people?`, `title?`, `kind?` | Set the people of a role, or create or change a role |
 | `save_venue` | write | `id?` plus venue fields | Create or merge a venue |
+| `save_notice` | write | `id?` plus notice fields (`title`, `text`, `tone`, `from`, `to`, `scope`) | Create a time-bound notice (`title`, `text` and `scope` required; ID from the title) or merge the given fields into an existing one; `scope` (`global`, `teams`, `departments`, `venues`) is replaced as a whole; `null` removes `from` or `to`. The site shows it from `from` to `to` (Berlin build date) |
 | `save_document` | write | `id?` plus document fields, `file?: { uploadId \| file }` | Create or merge a download; the file is an image or a PDF |
 | `save_sponsor` | write | `id?` plus sponsor fields, `logo?: { uploadId \| file }` | Create or merge a sponsor |
 | `save_fees` | write | `id?` plus fee table fields | Create or merge a fee table |
@@ -131,7 +132,7 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `get_home` | `readOnlyHint` | – | The sections of `home.yaml` numbered with options and targets, plus the structure to send back; without the file today's home page, said so |
 | `save_home` | write | `sections` | Replace the section list; images of `hero` and `text-image` as `{ uploadId \| file, alt, caption? }` stored as `{ file, alt, caption? }` (`media/home-<type>-<upload>.<ext>`); validate, commit `Startseite geändert`; the answer names removed sections by type and title |
 
-`rename_content` also rewrites `page:`, `team:`, `department:`, `event:` and `news:` targets (with or without `#anchor`) and internal links in `navigation.yaml` and `home.yaml` in the same commit; `archive_content` refuses to archive an entry that menu or home page still point to and names the places. Design: `docs/superpowers/specs/2026-12-02-navigation-home-and-roadmap-design.md`.
+`rename_content` also rewrites `page:`, `team:`, `department:`, `event:` and `news:` targets (with or without `#anchor`) and internal links in `navigation.yaml` and `home.yaml` in the same commit; `archive_content` refuses to archive an entry that menu or home page still point to and names the places; it also refuses to archive a team, department or venue that an active notice lists in its `scope` and names the notices. `rename_content` rewrites those `scope` lists. Design: `docs/superpowers/specs/2026-12-02-navigation-home-and-roadmap-design.md`.
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
 what the build accepts. Every `save_*` creates or merges: without `id` a new entry gets the
@@ -203,7 +204,7 @@ TDD, vitest, in the existing root test run.
 | `publish_draft` | Refused for missing, building, failed and stale status; succeeds for `ok` on the head |
 | `uploads` | Unknown, expired and reused IDs; image copied into `media/` and referenced |
 | Upload endpoint | Wrong magic bytes, over 2 MB, unknown ID rejected; valid WebP accepted |
-| `watcher` and `build` | With a fake build command: one build per changed head, no parallel builds per target, status written |
+| `watcher` and `build` | With a fake build command: one build per changed head, no parallel builds per target, status written; with an injected clock: one rebuild per target on a new Berlin date |
 | `instructions` | Contain the editorial rules from `content-template/AGENTS.md` |
 | Smoke | In-process MCP client (SDK in-memory transport): list tools, `save_news`, commit exists |
 
