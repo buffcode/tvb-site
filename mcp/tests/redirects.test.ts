@@ -283,3 +283,26 @@ describe('redirects of former ids', () => {
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
   });
 });
+
+describe('creating an entry at an address that redirects', () => {
+  it('drops the redirect in the same commit and says so', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await renameContent(ctx, { collection: 'pages', id: 'geschichte', newId: 'chronik' });
+    const created = await savePage(ctx, { title: 'Geschichte', section: 'club', text: 'Neu' });
+    expect(created.isError, text(created)).toBeUndefined();
+    expect(text(created)).toContain(
+      'Weiterleitung von /geschichte/ entfernt, die Adresse gehört jetzt dem neuen Eintrag.',
+    );
+    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect(await git(repo.draftDir, ['show', '--name-only', '--format=', 'HEAD'])).toBe(
+      'pages/geschichte.md\nredirects.yaml',
+    );
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+
+  it('says nothing about redirects when changing an existing entry', async () => {
+    const { ctx } = await createTestPoc();
+    const changed = await savePage(ctx, { id: 'geschichte', text: 'Neu' });
+    expect(text(changed)).not.toContain('Weiterleitung');
+  });
+});

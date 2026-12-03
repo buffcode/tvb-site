@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { saveHome } from '../src/tools/home.ts';
+import { saveEvent } from '../src/tools/save-event.ts';
 import { readEntry } from '../src/content-files.ts';
 import { archiveContent } from '../src/tools/archive.ts';
 import { listDrafts } from '../src/tools/drafts.ts';
@@ -99,5 +101,33 @@ describe('list_content after archiving', () => {
     const list = text(await listContent(ctx, { collection: 'news' }));
     expect(list).toMatch(/- 2026-11-01-saisonstart: .* \(archiviert\)/);
     expect(list).not.toMatch(/2026-11-17-neue-trainingszeiten.*archiviert/);
+  });
+});
+
+describe('archive_content and series on the home page', () => {
+  it('refuses to archive the last event of a series the home page shows', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveHome(ctx, { sections: [{ type: 'series', series: 'jugendturnier' }] });
+    const before = await repo.head();
+    const result = await archiveContent(ctx, { collection: 'events', id: 'jugendturnier-2026' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Reihe „jugendturnier“');
+    expect(text(result)).toContain('Abschnitt 1 (series)');
+    expect(text(result)).toContain('save_home');
+    expect(await repo.head()).toBe(before);
+  });
+
+  it('archives it when another active event of the series remains', async () => {
+    const { ctx } = await createTestPoc();
+    await saveHome(ctx, { sections: [{ type: 'events', series: 'jugendturnier' }] });
+    const created = await saveEvent(ctx, {
+      title: 'Jugendturnier 2027',
+      series: 'jugendturnier',
+      start: '2027-07-10',
+      venue: 'sporthalle-beispiel',
+    });
+    expect(created.isError).toBeUndefined();
+    const result = await archiveContent(ctx, { collection: 'events', id: 'jugendturnier-2026' });
+    expect(result.isError).toBeUndefined();
   });
 });

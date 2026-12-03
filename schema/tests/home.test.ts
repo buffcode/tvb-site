@@ -27,6 +27,9 @@ const VENUE = 'name: Halle\nkind: hall\nstreet: Weg 1\npostalCode: "12345"\ncity
 const event = (extra = '') =>
   `title: Turnier\nseries: turnier\nstart: 2026-07-11\nvenue: halle\n${extra}`;
 
+const SERIES_MESSAGE =
+  'Reihe „turnier“ hat keinen Termin. Den Abschnitt mit save_home ändern oder einen Termin der Reihe anlegen';
+
 describe('home.yaml in loadContent', () => {
   it('loads a full home page into store.home', async () => {
     const result = await load(
@@ -300,12 +303,12 @@ describe('home.yaml in loadContent', () => {
       {
         file: 'home.yaml',
         path: 'sections.0.series',
-        message: 'Reihe „turnier“ hat keinen Termin',
+        message: SERIES_MESSAGE,
       },
       {
         file: 'home.yaml',
         path: 'sections.1.series',
-        message: 'Reihe „turnier“ hat keinen Termin',
+        message: SERIES_MESSAGE,
       },
     ]);
     const fine = await load(

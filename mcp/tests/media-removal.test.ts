@@ -184,6 +184,30 @@ describe('save_home images', () => {
     expect(await exists(join(repo.draftDir, sectionFile!))).toBe(false);
   });
 
+  it('brings back a live file the draft deleted when the old structure is sent again', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const old = [textImage({ file: 'media/zweikampf.webp', alt: 'Zweikampf' })];
+    expect((await saveHome(ctx, { sections: old })).isError).toBeUndefined();
+    const upload = await receiveUpload(ctx, pocDir);
+    await saveHome(ctx, { sections: [textImage({ uploadId: upload, alt: 'Neu' })] });
+    expect(await exists(join(repo.draftDir, 'media/zweikampf.webp'))).toBe(false);
+    const undo = await saveHome(ctx, { sections: old });
+    expect(undo.isError, text(undo)).toBeUndefined();
+    expect(await readFile(join(repo.draftDir, 'media/zweikampf.webp'))).toEqual(
+      await readFile(join(repo.contentDir, 'media/zweikampf.webp')),
+    );
+    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('still refuses a file that exists neither in the draft nor live', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await saveHome(ctx, {
+      sections: [textImage({ file: 'media/gibt-es-nicht.webp', alt: 'Nichts' })],
+    });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Verweis ins Leere');
+  });
+
   it('keeps a dropped image that an entry still uses', async () => {
     const { ctx, repo } = await createTestPoc();
     const shared = (await readEntry(repo.contentDir, 'teams', 'kiga'))?.data.photo as {

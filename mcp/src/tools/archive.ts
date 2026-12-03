@@ -6,7 +6,7 @@ import {
   type CollectionName,
 } from '@tvb/schema';
 import { z } from 'zod';
-import { entryPath, readEntry, readRootFile } from '../content-files.ts';
+import { entryPath, listIds, readEntry, readRootFile } from '../content-files.ts';
 import { git } from '../git.ts';
 import { targetUsages } from '../references.ts';
 import { readDir, type ToolContext } from '../context.ts';
@@ -48,6 +48,30 @@ async function formerIds(dir: string, collection: CollectionName, id: string): P
   return ids;
 }
 
+/**
+ * Sections of the stored home page that show `series` when event `id` is the last active
+ * event of that series, as „Abschnitt N (type)“; empty when archiving it leaves the page valid.
+ */
+async function lastOfSeriesUsages(dir: string, id: string, series: unknown): Promise<string[]> {
+  if (typeof series !== 'string') return [];
+  const home = (await readRootFile(dir, HOME_FILE)) as { sections?: unknown } | undefined;
+  const sections = Array.isArray(home?.sections)
+    ? (home.sections as Record<string, unknown>[])
+    : [];
+  const usages = sections.flatMap((section, index) =>
+    (section.type === 'series' || section.type === 'events') && section.series === series
+      ? [`Abschnitt ${index + 1} (${String(section.type)})`]
+      : [],
+  );
+  if (usages.length === 0) return [];
+  for (const other of await listIds(dir, 'events')) {
+    if (other === id) continue;
+    const entry = await readEntry(dir, 'events', other);
+    if (entry?.data.series === series && entry.data.archived !== true) return [];
+  }
+  return usages;
+}
+
 /** Hides an entry from the site (or restores it) without deleting anything. */
 export async function archiveContent(
   ctx: ToolContext,
@@ -74,6 +98,16 @@ export async function archiveContent(
     }
   }
   const archived = input.archived ?? true;
+  if (archived && collection === 'events') {
+    const series = existing.data.series;
+    const usages = await lastOfSeriesUsages(dir, id, series);
+    if (usages.length > 0) {
+      return fail(
+        `Termin "${id}" ist der letzte aktive Termin der Reihe „${String(series)}“, die die Startseite noch zeigt: ${usages.join(', ')}.\n` +
+          'Ändere zuerst die Startseite (save_home) oder lege einen weiteren Termin der Reihe an (save_event), dann archiviere den Termin.',
+      );
+    }
+  }
   return saveMerged(ctx, {
     collection,
     id,

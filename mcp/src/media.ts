@@ -9,6 +9,7 @@ import {
 } from '@tvb/schema';
 import { z } from 'zod';
 import { listIds, readEntry, readRootFile } from './content-files.ts';
+import { git } from './git.ts';
 import type { ToolContext } from './context.ts';
 import { resolveUpload } from './uploads.ts';
 
@@ -135,6 +136,11 @@ const exists = (path: string) =>
     () => false,
   );
 
+/** Whether `path` is a file of live (`main`). */
+async function existsOnLive(dir: string, path: string): Promise<boolean> {
+  return (await git(dir, ['ls-tree', '--name-only', 'main', '--', path])) === path;
+}
+
 function allowed(kinds: MediaKind[], ext: string): boolean {
   return kinds.some((kind) => (kind === 'pdf' ? ext === 'pdf' : IMAGE_EXTENSIONS.includes(ext)));
 }
@@ -163,7 +169,15 @@ export async function resolveMedia(
       message: `${options.field}: bitte genau eines von uploadId oder file angeben.`,
     };
   }
-  if (file) return { ok: true, ref: file, extraFiles: [], removeFiles: [] };
+  if (file) {
+    // A live file the draft deleted (an image a save dropped) comes back from live, so sending the
+    // earlier structure again undoes the change.
+    const restore =
+      !(await exists(join(dir, file))) && (await existsOnLive(dir, file))
+        ? [{ path: file, source: join(ctx.repo.contentDir, file) }]
+        : [];
+    return { ok: true, ref: file, extraFiles: restore, removeFiles: [] };
+  }
 
   const upload = await resolveUpload(ctx.config.pocDir, uploadId ?? '', ctx.config.editor);
   if (!upload.ok) {

@@ -1,8 +1,15 @@
-import { ID_PATTERN, type CollectionName, type Redirect } from '@tvb/schema';
-import { readEntry } from './content-files.ts';
+import {
+  ID_PATTERN,
+  entryAddress,
+  normalizeAddress,
+  type CollectionName,
+  type Redirect,
+} from '@tvb/schema';
+import { readEntry, readRedirects } from './content-files.ts';
 import type { ToolContext } from './context.ts';
+import { withoutRedirect } from './redirects.ts';
 import { mediaOwner, mediaRefs, resolveMedia, unusedMedia, type MediaKind } from './media.ts';
-import { fail, type ToolResult } from './result.ts';
+import { fail, withNote, type ToolResult } from './result.ts';
 import { saveEntry } from './save-entry.ts';
 import { slugify } from './slug.ts';
 import { markUploadUsed } from './uploads.ts';
@@ -64,15 +71,7 @@ function withEmptiedNotes(
       return isList(value) && value.length === 0 && isList(old) && old.length > 0;
     })
     .map(([key]) => `Hinweis: ${key} ist jetzt leer.`);
-  const first = result.content[0];
-  if (notes.length === 0 || first?.type !== 'text') return result;
-  return {
-    ...result,
-    content: [
-      { type: 'text', text: `${first.text}\n${notes.join('\n')}` },
-      ...result.content.slice(1),
-    ],
-  };
+  return withNote(result, notes.length > 0 ? notes.join('\n') : undefined);
 }
 
 /** Creates an entry, or merges the given fields into the stored one, then saves the draft. */
@@ -157,16 +156,37 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     removeFiles.push(...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept)));
   }
 
+  // A new entry takes over its address: an old redirect from there would hide it.
+  const address = existing ? undefined : entryAddress(collection, id);
+  const freed =
+    address !== undefined &&
+    (await readRedirects(dir)).some(
+      (redirect) => normalizeAddress(redirect.from) === normalizeAddress(address),
+    )
+      ? address
+      : undefined;
+  const updateRedirects =
+    freed === undefined
+      ? request.updateRedirects
+      : (list: Redirect[]) =>
+          withoutRedirect(request.updateRedirects ? request.updateRedirects(list) : list, freed);
+
   const result = await saveEntry(ctx, {
     collection,
     id,
     entry: { data, body },
     extraFiles,
     removeFiles,
-    updateRedirects: request.updateRedirects,
+    updateRedirects,
     label: String(data[nameField] ?? id),
   });
   if (result.isError) return result;
   for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
-  return withEmptiedNotes(result, existing?.data, data);
+  const saved = withEmptiedNotes(result, existing?.data, data);
+  return freed === undefined
+    ? saved
+    : withNote(
+        saved,
+        `Weiterleitung von ${freed} entfernt, die Adresse gehört jetzt dem neuen Eintrag.`,
+      );
 }
