@@ -237,10 +237,11 @@ describe('merge3', () => {
       git: 'clean',
     },
   ];
+  // `git` records what git 2.43 answered; it is documentation only, so CI does not depend on the
+  // runner's git version. The merge3 result is the regression guard.
   for (const { title, base, ours, theirs, merged, git } of knownDifferent) {
-    it(`differs from git merge-file as pinned: ${title}`, async () => {
+    it(`pins merge3 where git 2.43 answered ${git}: ${title}`, () => {
       expect(merge3(base, ours, theirs)).toEqual(merged);
-      expect((await gitMergeFile(base, ours, theirs)).ok).toBe(git === 'clean');
     });
   }
 });
