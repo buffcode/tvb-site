@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { builtinModules } from 'node:module';
+import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -39,6 +40,16 @@ const importsGit = (text: string): boolean =>
 /** Reaches the file system or runs processes, with or without the `node:` prefix. */
 const touchesFileSystem = (text: string): boolean =>
   specifiers(text).some((spec) => /^(?:node:)?(?:fs|fs\/promises|child_process)$/.test(spec));
+
+/** Imports a Node built-in, with or without the `node:` prefix. */
+const importsNodeBuiltin = (text: string): boolean =>
+  specifiers(text).some(
+    (spec) => spec.startsWith('node:') || builtinModules.includes(spec.split('/')[0]!),
+  );
+
+/** Code that must run in a Worker: no Node built-ins and no git, also through its imports. */
+const isWorkerCode = (name: string): boolean =>
+  name.startsWith('github/') || name === 'github-backend.ts';
 
 /** Loads modules around the import graph: `require` and `createRequire`. */
 const usesRequire = (text: string): boolean => /\b(?:require|createRequire)\s*\(/.test(text);
@@ -97,6 +108,18 @@ describe('storage boundary matchers', () => {
     `export * from '../../git.ts';`,
   ])('find git: %s', (text) => {
     expect(importsGit(text)).toBe(true);
+  });
+
+  it.each([`import { x } from 'node:crypto';`, `import { Buffer } from 'buffer';`])(
+    'find a Node built-in: %s',
+    (text) => {
+      expect(importsNodeBuiltin(text)).toBe(true);
+    },
+  );
+
+  it('do not take a package for a Node built-in', () => {
+    expect(importsNodeBuiltin(`import { z } from 'zod';`)).toBe(false);
+    expect(importsNodeBuiltin(`import { x } from '../backend.ts';`)).toBe(false);
   });
 
   it('do not take another module ending in git for git.ts', () => {
@@ -158,6 +181,30 @@ describe('storage boundary', () => {
       .filter((f) => touchesFileSystem(f.text) && !FS_ALLOWED.has(f.name))
       .map((f) => f.name);
     expect(offenders).toEqual([]);
+  });
+
+  it('keeps the GitHub backend free of Node and git, also through its imports', () => {
+    const byName = new Map(files.map((f) => [f.name, f.text]));
+    const offenders = new Set<string>();
+    for (const start of files.filter((f) => isWorkerCode(f.name))) {
+      const seen = new Set<string>();
+      const queue = [start.name];
+      while (queue.length > 0) {
+        const name = queue.pop()!;
+        if (seen.has(name)) continue;
+        seen.add(name);
+        const text = byName.get(name) ?? '';
+        if (importsNodeBuiltin(text) || importsGit(text)) offenders.add(`${start.name} → ${name}`);
+        for (const spec of specifiers(text).filter((s) => s.startsWith('.'))) {
+          queue.push(
+            relative(SRC, resolve(SRC, dirname(name), spec))
+              .split('\\')
+              .join('/'),
+          );
+        }
+      }
+    }
+    expect([...offenders]).toEqual([]);
   });
 
   it('never loads modules with require', () => {
