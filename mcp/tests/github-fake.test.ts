@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -11,21 +11,29 @@ const run = promisify(execFile);
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const SHA = /^[0-9a-f]{40}$/;
 
-const cleanup: string[] = [];
+/** The headers GitHubClient sends; the fake refuses requests without them. */
+const HEADERS = {
+  Authorization: 'Bearer test-token',
+  Accept: 'application/vnd.github+json',
+  'X-GitHub-Api-Version': '2022-11-28',
+  'User-Agent': 'tvb-mcp',
+};
+
+const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  await Promise.all(cleanup.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(cleanup.splice(0).map((close) => close()));
 });
 
 /** A fake whose bare repo is removed after the test, plus a raw JSON caller. */
 async function setup(options: { template?: string } = {}) {
   const fake = await githubFake(options);
-  cleanup.push(dirname(fake.bareDir));
+  cleanup.push(fake.close);
   const base = `https://api.github.com/repos/${fake.repo.owner}/${fake.repo.repo}`;
   const call = async (
     method: string,
     path: string,
     body?: unknown,
-    headers: Record<string, string> = { Authorization: 'Bearer test-token' },
+    headers: Record<string, string> = HEADERS,
   ) => {
     const init: RequestInit = { method, headers: { ...headers } };
     if (body !== undefined) init.body = JSON.stringify(body);
@@ -343,6 +351,7 @@ describe('githubFake', () => {
     expect(
       (await call('GET', `/commits/${main}/check-runs?check_name=andere`)).body.total_count,
     ).toBe(0);
+    expect((await call('GET', `/commits/${'f'.repeat(40)}/check-runs`)).status).toBe(422);
   });
 
   it('mints an installation token, needs a bearer token everywhere and 404s anything else', async () => {
@@ -355,10 +364,31 @@ describe('githubFake', () => {
     expect(expires).toBeLessThanOrEqual(60 * 60_000);
     expect(token.body.expires_at).toMatch(ISO_UTC);
 
-    expect((await call('GET', '/git/ref/heads/main', undefined, {})).status).toBe(401);
+    const without = (name: string) =>
+      Object.fromEntries(Object.entries(HEADERS).filter(([key]) => key !== name));
     expect(
-      (await call('GET', '/git/ref/heads/main', undefined, { Authorization: 'token x' })).status,
+      (await call('GET', '/git/ref/heads/main', undefined, without('Authorization'))).status,
     ).toBe(401);
+    expect(
+      (
+        await call('GET', '/git/ref/heads/main', undefined, {
+          ...HEADERS,
+          Authorization: 'token x',
+        })
+      ).status,
+    ).toBe(401);
+    for (const name of ['Accept', 'X-GitHub-Api-Version', 'User-Agent']) {
+      expect((await call('GET', '/git/ref/heads/main', undefined, without(name))).status).toBe(400);
+    }
+    expect(
+      (
+        await call('GET', '/git/ref/heads/main', undefined, {
+          ...HEADERS,
+          'X-GitHub-Api-Version': '2099-01-01',
+        })
+      ).status,
+    ).toBe(400);
+    expect((await call('GET', '/git/ref/heads/%E0%A4%A')).status).toBe(404);
     expect((await call('GET', '/issues')).status).toBe(404);
     expect(
       (await call('GET', 'https://api.github.com/repos/someone/else/git/ref/heads/main')).status,
@@ -367,7 +397,7 @@ describe('githubFake', () => {
 
   it('works through GitHubClient and seeds from another template', async () => {
     const template = await mkdtemp(join(tmpdir(), 'tvb-fake-template-'));
-    cleanup.push(template);
+    cleanup.push(() => rm(template, { recursive: true, force: true }));
     const file = join(template, 'teams', 'eins.yaml');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, 'name: Eins\n');
@@ -389,5 +419,74 @@ describe('githubFake', () => {
     ).rejects.toBeInstanceOf(GitHubConflict);
     const { stdout } = await run('git', ['--git-dir', fake.bareDir, 'log', '--format=%an', 'main']);
     expect(stdout.trim()).toBe('Vorlage');
+  });
+
+  it('deletes only file paths and refuses an entry with both content and sha', async () => {
+    const { call, mainSha } = await setup();
+    const main = await mainSha();
+    const baseTree = (await call('GET', `/git/commits/${main}`)).body.tree.sha;
+    const tree = (entry: Record<string, unknown>) =>
+      call('POST', '/git/trees', { base_tree: baseTree, tree: [entry] });
+
+    expect((await tree({ path: 'teams', mode: '040000', type: 'tree', sha: null })).status).toBe(
+      422,
+    );
+    expect((await tree({ path: 'teams', mode: '100644', type: 'blob', sha: null })).status).toBe(
+      422,
+    );
+    expect(
+      (await tree({ path: 'teams/nirgends.yaml', mode: '100644', type: 'blob', sha: null })).status,
+    ).toBe(422);
+    const blob = (await call('POST', '/git/blobs', { content: 'x\n', encoding: 'utf-8' })).body.sha;
+    expect(
+      (await tree({ path: 'teams/a.yaml', mode: '100644', type: 'blob', sha: blob, content: 'y' }))
+        .status,
+    ).toBe(422);
+    expect(
+      (await tree({ path: 'teams/a.yaml', mode: '100644', type: 'blob', sha: null, content: 'y' }))
+        .status,
+    ).toBe(422);
+    expect(
+      (await tree({ path: 'teams/kiga.yaml', mode: '100644', type: 'blob', sha: null })).status,
+    ).toBe(201);
+  });
+
+  it('refuses to delete the default branch', async () => {
+    const { call, mainSha } = await setup();
+    const main = await mainSha();
+    expect((await call('DELETE', '/git/refs/heads/main')).status).toBe(422);
+    expect(await mainSha()).toBe(main);
+  });
+
+  it('keeps commit messages exactly as sent', async () => {
+    const { call, mainSha } = await setup();
+    const main = await mainSha();
+    const tree = (await call('GET', `/git/commits/${main}`)).body.tree.sha;
+    for (const message of ['ohne Zeilenende', 'Betreff\n\nText\n', 'zwei\n\n']) {
+      const created = await call('POST', '/git/commits', {
+        message,
+        tree,
+        parents: [main],
+        author: { name: 'Erika Muster', email: 'erika@example.org' },
+      });
+      expect(created.body.message).toBe(message);
+      expect((await call('GET', `/git/commits/${created.body.sha}`)).body.message).toBe(message);
+      expect((await call('GET', `/commits/${created.body.sha}`)).body.commit.message).toBe(message);
+    }
+  });
+
+  it('ignores git environment variables of the test process and removes itself on close', async () => {
+    const saved = process.env.GIT_OBJECT_DIRECTORY;
+    process.env.GIT_OBJECT_DIRECTORY = '/nonexistent/objects';
+    try {
+      const { call, mainSha, commitFiles, bareDir, close } = await setup();
+      const head = await commitFiles(await mainSha(), { 'teams/a.yaml': 'name: A\n' });
+      expect((await call('GET', `/commits/${head}`)).status).toBe(200);
+      await close();
+      await expect(access(dirname(bareDir))).rejects.toThrow();
+    } finally {
+      if (saved === undefined) delete process.env.GIT_OBJECT_DIRECTORY;
+      else process.env.GIT_OBJECT_DIRECTORY = saved;
+    }
   });
 });

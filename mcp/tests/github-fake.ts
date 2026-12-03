@@ -25,6 +25,8 @@ export interface GitHubFake {
   bareDir: string;
   /** The check run GitHub reports for `sha` (replaces an earlier one of the same name). */
   setCheckRun(sha: string, run: FakeCheckRun): void;
+  /** Removes the bare repo and its temporary directory. */
+  close(): Promise<void>;
   /** Puts a merge commit (side commit + main commit + merge) on main; returns its sha. */
   addMergeCommitToMain(): Promise<string>;
 }
@@ -52,7 +54,14 @@ interface GitResult {
   code: number;
 }
 
-/** Runs git in `gitDir` without a shell; never reads the user's or system's git config. */
+/** The test process's environment without `GIT_*` variables (GIT_DIR, GIT_INDEX_FILE, …). */
+const cleanEnv = (): Record<string, string | undefined> =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+
+/**
+ * Runs git in `gitDir` without a shell; never reads the user's or system's git config nor any
+ * inherited `GIT_*` variable.
+ */
 function runGit(
   gitDir: string,
   args: string[],
@@ -66,7 +75,7 @@ function runGit(
         encoding: 'buffer',
         maxBuffer: 256 * 1024 * 1024,
         env: {
-          ...process.env,
+          ...cleanEnv(),
           GIT_CONFIG_NOSYSTEM: '1',
           GIT_CONFIG_GLOBAL: '/dev/null',
           GIT_COMMITTER_NAME: FAKE_IDENTITY.name,
@@ -199,15 +208,21 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     }
   };
 
-  const seedTree = await withIndex(async (env) => {
-    const workTree = options.template ?? TEMPLATE_DIR;
-    await git(['--work-tree', workTree, 'add', '-A'], { env });
-    return git(['write-tree'], { env });
-  });
-  const seed = await git(['commit-tree', seedTree, '-m', 'Vorlage'], {
-    env: { GIT_AUTHOR_NAME: 'Vorlage', GIT_AUTHOR_EMAIL: 'vorlage@localhost' },
-  });
-  await git(['update-ref', 'refs/heads/main', seed, '']);
+  const close = () => rm(root, { recursive: true, force: true });
+  try {
+    const seedTree = await withIndex(async (env) => {
+      const workTree = options.template ?? TEMPLATE_DIR;
+      await git(['--work-tree', workTree, 'add', '-A'], { env });
+      return git(['write-tree'], { env });
+    });
+    const seed = await git(['commit-tree', seedTree, '-m', 'Vorlage'], {
+      env: { GIT_AUTHOR_NAME: 'Vorlage', GIT_AUTHOR_EMAIL: 'vorlage@localhost' },
+    });
+    await git(['update-ref', 'refs/heads/main', seed, '']);
+  } catch (error) {
+    await close();
+    throw error;
+  }
 
   const checkRuns = new Map<string, Map<string, FakeCheckRun>>();
 
@@ -243,23 +258,32 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     );
   }
 
+  /** The commit as stored: headers parsed, the message byte for byte. */
   async function commitInfo(sha: string): Promise<CommitInfo> {
-    const out = (
-      await runGit(bareDir, [
-        'show',
-        '-s',
-        '--format=%H%x00%T%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B',
-        sha,
-      ])
-    ).stdout.toString('utf8');
-    const [hash, tree, parents, an, ae, ad, cn, ce, cd, ...message] = out.split('\0');
+    const raw = (await runGit(bareDir, ['cat-file', 'commit', sha])).stdout.toString('utf8');
+    const split = raw.indexOf('\n\n');
+    const headers = (split === -1 ? raw : raw.slice(0, split)).split('\n');
+    const message = split === -1 ? '' : raw.slice(split + 2);
+    const header = (name: string) =>
+      headers
+        .filter((line) => line.startsWith(`${name} `))
+        .map((line) => line.slice(name.length + 1));
+    const signature = (name: string) => {
+      const match = /^(.*) <(.*)> (\d+) [+-]\d{4}$/.exec(header(name)[0] ?? '');
+      if (!match) throw new Error(`commit ${sha} has no ${name}`);
+      return {
+        name: match[1]!,
+        email: match[2]!,
+        date: isoUtc(new Date(Number(match[3]) * 1000).toISOString()),
+      };
+    };
     return {
-      sha: hash!,
-      tree: tree!,
-      parents: parents ? parents.split(' ') : [],
-      author: { name: an!, email: ae!, date: isoUtc(ad!) },
-      committer: { name: cn!, email: ce!, date: isoUtc(cd!) },
-      message: message.join('\0').replace(/\n+$/, ''),
+      sha,
+      tree: header('tree')[0]!,
+      parents: header('parent'),
+      author: signature('author'),
+      committer: signature('committer'),
+      message,
     };
   }
 
@@ -368,6 +392,7 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     const ref = `refs/heads/${branch}`;
     const old = (await validRef(ref)) ? await refSha(ref) : undefined;
     if (!old) throw invalid('Reference does not exist');
+    if (branch === 'main') throw invalid('Cannot delete the default branch');
     await git(['update-ref', '-d', ref, old]);
     return json(204, undefined);
   }
@@ -421,13 +446,14 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
         if (typeof path !== 'string' || !validPath(path)) {
           throw invalid('tree.path contains a malformed path component');
         }
+        if ('sha' in entry && entry.content !== undefined) {
+          throw invalid('tree.sha and tree.content cannot both be given');
+        }
         if (entry.sha === null) {
-          const below = [...indexed].filter((p) => p === path || p.startsWith(`${path}/`));
-          if (below.length === 0) throw invalid(`tree.path ${path} does not exist`);
-          for (const p of below) {
-            lines.push(`0 ${ZERO}\t${p}`);
-            indexed.delete(p);
-          }
+          // GitHub documents deleting files only; a folder or a missing path is refused.
+          if (!indexed.has(path)) throw invalid(`tree.path ${path} is not a file in base_tree`);
+          lines.push(`0 ${ZERO}\t${path}`);
+          indexed.delete(path);
           continue;
         }
         if (type !== 'blob' || (mode !== '100644' && mode !== '100755' && mode !== '120000')) {
@@ -569,7 +595,8 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
   }
 
   async function listCheckRuns(rev: string, params: URLSearchParams): Promise<Response> {
-    const sha = (await resolve(rev, 'commit')) ?? rev;
+    const sha = await resolve(rev, 'commit');
+    if (!sha) throw invalid(`No commit found for SHA: ${rev}`);
     const name = params.get('check_name');
     const runs = [...(checkRuns.get(sha)?.values() ?? [])]
       .filter((run) => !name || (run.name ?? 'build') === name)
@@ -593,6 +620,19 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
   async function route(request: Request): Promise<Response> {
     if (!/^Bearer \S+/.test(request.headers.get('authorization') ?? '')) {
       throw new HttpError(401, 'Requires authentication');
+    }
+    // The headers GitHubClient must send; checked so the fake proves them end to end.
+    if (!(request.headers.get('accept') ?? '').includes('application/vnd.github+json')) {
+      throw new HttpError(400, 'Accept must be application/vnd.github+json');
+    }
+    if (request.headers.get('x-github-api-version') !== '2022-11-28') {
+      throw new HttpError(400, 'X-GitHub-Api-Version must be 2022-11-28');
+    }
+    if (!request.headers.get('user-agent')) {
+      throw new HttpError(
+        400,
+        'Request forbidden by administrative rules. Please make sure your request has a User-Agent header',
+      );
     }
     const url = new URL(request.url);
     const method = request.method;
@@ -621,7 +661,12 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
 
     const prefix = `/repos/${REPO.owner}/${REPO.repo}`;
     if (!url.pathname.startsWith(`${prefix}/`)) throw notFound();
-    const path = decodeURIComponent(url.pathname.slice(prefix.length));
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname.slice(prefix.length));
+    } catch {
+      throw notFound();
+    }
     const params = url.searchParams;
     let m: RegExpMatchArray | null;
 
@@ -678,6 +723,7 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     fetch,
     repo: { ...REPO },
     bareDir,
+    close,
     setCheckRun(sha, run) {
       const runs = checkRuns.get(sha) ?? new Map<string, FakeCheckRun>();
       runs.set(run.name ?? 'build', { ...run });
