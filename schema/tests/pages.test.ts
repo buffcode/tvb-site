@@ -57,6 +57,11 @@ describe('pagesUrl and pagesTarget', () => {
   });
 });
 
+const noindex = async (...rest: string[]) =>
+  (await run('node', [CLI, 'main', 'tvb-site.pages.dev', ...rest])).stdout.match(
+    /noindex=(\d)/,
+  )?.[1];
+
 describe('pages-target CLI', () => {
   it('prints GitHub output lines', async () => {
     const { stdout } = await run('node', [CLI, 'draft/erika', 'tvb-site.pages.dev', '1']);
@@ -68,5 +73,18 @@ describe('pages-target CLI', () => {
     await expect(run('node', [CLI, 'feature/x', 'tvb-site.pages.dev', '0'])).rejects.toThrow(
       'feature/x',
     );
+  });
+  it('fails without a host', async () => {
+    await expect(run('node', [CLI, 'main', '', '0'])).rejects.toMatchObject({
+      code: 1,
+      stderr: 'PAGES_HOST fehlt: Repo-Variable PAGES_HOST in tvb-content setzen.\n',
+    });
+  });
+  it('indexes production only when the third argument is exactly 0', async () => {
+    expect(await noindex('0')).toBe('0');
+    expect(await noindex('1')).toBe('1');
+    expect(await noindex('')).toBe('1');
+    expect(await noindex('false')).toBe('1');
+    expect(await noindex()).toBe('1');
   });
 });

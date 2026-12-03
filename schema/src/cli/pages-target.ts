@@ -2,10 +2,14 @@ import { pagesTarget } from '../pages.ts';
 
 const flag = (value: boolean) => (value ? '1' : '0');
 
-const [ref = '', host = '', productionNoindex = '0'] = process.argv.slice(2);
-const target = pagesTarget({ ref, host, productionNoindex: productionNoindex === '1' });
+const [ref = '', host = '', productionIndex] = process.argv.slice(2);
+// Fails closed: production is indexed only when the variable is exactly `0`.
+const target = pagesTarget({ ref, host, productionNoindex: productionIndex !== '0' });
 
-if (!target || !host) {
+if (!host) {
+  console.error('PAGES_HOST fehlt: Repo-Variable PAGES_HOST in tvb-content setzen.');
+  process.exitCode = 1;
+} else if (!target) {
   console.error(
     `Kein Deploy-Ziel für ${ref || '(leer)'}: nur main und draft/<name> werden gebaut.`,
   );
