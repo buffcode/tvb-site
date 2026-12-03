@@ -318,6 +318,18 @@ describe('LocalGitBackend with a remote', () => {
     expect(await remoteHead(remote, 'draft/erika')).toBe(main);
   });
 
+  it('removes a deleted draft branch from the remote', async () => {
+    const poc = await createTestPoc();
+    const remote = await bareRemote(poc.contentDir);
+    const backend = new LocalGitBackend(poc.pocDir, { remote });
+    await backend.createBranch('draft/erika', 'main');
+    await backend.resetBranch('draft/erika', 'main');
+    expect(await remoteHead(remote, 'draft/erika')).not.toBe('');
+    await backend.deleteBranch('draft/erika');
+    expect(await remoteHead(remote, 'draft/erika')).toBe('');
+    expect(backend.syncError).toBeUndefined();
+  });
+
   it('keeps main untouched when the remote refuses the publish', async () => {
     const poc = await createTestPoc();
     const remote = await bareRemote(poc.contentDir);

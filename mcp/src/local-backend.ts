@@ -95,6 +95,22 @@ export class LocalGitBackend implements ContentBackend {
     );
   }
 
+  /** Deletes a draft branch from the remote; a failure is remembered like a failed push. */
+  private async pushDelete(branch: string): Promise<void> {
+    if (!this.remote) return;
+    try {
+      await git(
+        this.contentDir,
+        ['push', '-q', this.remote, `:refs/heads/${branch}`],
+        this.pushOptions,
+      );
+      this.syncError = undefined;
+    } catch (error) {
+      this.syncError = error instanceof Error ? error.message : String(error);
+      this.logPushFailure(branch, error);
+    }
+  }
+
   /** Pushes a draft branch to the remote; a failure is remembered, the next push catches up (force). */
   private async pushDraft(branch: string): Promise<void> {
     if (!this.remote) return;
@@ -191,6 +207,16 @@ export class LocalGitBackend implements ContentBackend {
         ? ['worktree', 'add', '-q', dir, name]
         : ['worktree', 'add', '-q', '-b', name, dir, await this.rev(from)],
     );
+  }
+
+  async deleteBranch(name: string): Promise<void> {
+    if (name === 'main') throw new Error('Der Hauptzweig main kann nicht gelöscht werden');
+    const dir = this.draftDir(name);
+    if (await this.hasWorktree(name)) {
+      await git(this.contentDir, ['worktree', 'remove', '--force', dir]);
+    }
+    await git(this.contentDir, ['branch', '-D', name]);
+    await this.pushDelete(name);
   }
 
   async resetBranch(name: string, to: string): Promise<void> {
@@ -371,7 +397,7 @@ export class LocalGitBackend implements ContentBackend {
       `refs/heads/${branch}`,
       '-M',
       '--name-status',
-      '--date=format:%d.%m.%Y %H:%M',
+      '--date=iso-strict',
       '--format=%x1e%H%x1f%h%x1f%ad%x1f%an%x1f%s',
       `--max-count=${options.limit}`,
       ...(options.follow ? ['--follow'] : []),

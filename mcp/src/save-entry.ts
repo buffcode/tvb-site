@@ -5,7 +5,12 @@ import {
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
-import { RollbackFailedError, StaleBranchError, type FileWrite } from './backend.ts';
+import {
+  BackendUnavailableError,
+  RollbackFailedError,
+  StaleBranchError,
+  type FileWrite,
+} from './backend.ts';
 import {
   entryWrite,
   readRedirects,
@@ -129,6 +134,7 @@ export function saveFailed(
       'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
     );
   }
+  if (error instanceof BackendUnavailableError) return fail(error.message);
   return fail(failed);
 }
 

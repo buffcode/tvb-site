@@ -40,6 +40,7 @@ export interface ChangedFile {
 export interface CommitInfo {
   id: string;
   short: string;
+  /** ISO 8601 with offset */
   date: string;
   author: string;
   subject: string;
@@ -69,6 +70,9 @@ export class MergeCommitError extends Error {}
 /** `merge` refused; the message is German and safe to show. */
 export class MergeRefusedError extends Error {}
 
+/** The storage could not be reached; the message is German and safe to show. */
+export class BackendUnavailableError extends Error {}
+
 export interface ContentBackend {
   /** Current head of a branch; undefined when the branch does not exist. */
   head(branch: string): Promise<string | undefined>;
@@ -77,6 +81,8 @@ export interface ContentBackend {
   /** Content at any commit (history, revert); slower, read few files. */
   snapshotAt(commit: string): Promise<Snapshot>;
   createBranch(name: string, from: string): Promise<void>;
+  /** Removes a draft branch (admin discard of someone else's draft). */
+  deleteBranch(name: string): Promise<void>;
   /** Moves `name` to `to` (discarding its own commits). */
   resetBranch(name: string, to: string): Promise<void>;
   /** One commit on `branch`; returns its id, or `expectedParent` when nothing changed. */
