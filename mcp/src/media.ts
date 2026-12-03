@@ -27,9 +27,14 @@ export const photoInputSchema = mediaInputSchema.extend({
   caption: z.string().optional(),
 });
 
-/** A gallery field: photos in display order; the list is replaced whole and `null` removes it. */
+/**
+ * A gallery field: photos in display order; the list is replaced whole and `null` removes it.
+ * Nullable and optional here, so the description stays on the tool's top-level property.
+ */
 export const galleryInputSchema = z
   .array(photoInputSchema)
+  .nullable()
+  .optional()
   .describe(
     'Fotogalerie (2 bis 30 Fotos) in Anzeigereihenfolge: je Foto { uploadId, alt, caption? } nach request_upload oder { file, alt, caption? } für eine vorhandene Datei. Die Liste wird ganz ersetzt; zum Umsortieren die vorhandenen Fotos mit file in neuer Reihenfolge senden. null entfernt die Galerie.',
   );

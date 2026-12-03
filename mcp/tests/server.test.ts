@@ -111,6 +111,13 @@ describe('MCP server', () => {
       | undefined;
     expect(phoneSchema?.description).toContain('öffentlich');
     expect(phoneSchema?.description).toContain('eigenen Wunsch');
+    for (const name of ['save_news', 'save_page']) {
+      const gallery = tools.find((tool) => tool.name === name)?.inputSchema.properties?.[
+        'gallery'
+      ] as { description?: string } | undefined;
+      expect(gallery?.description, name).toContain('zum Umsortieren');
+      expect(gallery?.description, name).toContain('null entfernt die Galerie');
+    }
     expect(client.getInstructions()).toContain('Telefonnummer');
     expect(client.getInstructions()).toContain(
       'Fotogalerien (gallery in save_news und save_page, 2 bis 30 Fotos): für jedes Foto ein eigenes request_upload und danach view_upload, dann alle Fotos in einem Aufruf speichern, jedes mit eigener Bildbeschreibung alt. Die Liste wird ganz ersetzt: vorhandene Fotos mit file (siehe get_content) mitschicken, sonst fallen sie weg; zum Umsortieren dieselben file-Einträge in neuer Reihenfolge senden.',

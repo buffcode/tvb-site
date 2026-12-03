@@ -29,7 +29,7 @@ export const saveNewsShape = {
     .describe(
       'Bild als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Bild',
     ),
-  gallery: galleryInputSchema.nullable().optional(),
+  gallery: galleryInputSchema,
 };
 
 export type SaveNewsInput = z.infer<z.ZodObject<typeof saveNewsShape>>;

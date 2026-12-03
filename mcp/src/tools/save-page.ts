@@ -21,7 +21,7 @@ export const savePageShape = {
     .describe(
       'Bild unter dem Titel als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Bild',
     ),
-  gallery: galleryInputSchema.nullable().optional(),
+  gallery: galleryInputSchema,
   text: z
     .string()
     .min(1)
