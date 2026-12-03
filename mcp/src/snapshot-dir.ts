@@ -13,7 +13,9 @@ export function directorySnapshot(dir: string, ref: string, commit: string): Sna
       try {
         return new Uint8Array(await readFile(join(dir, path)));
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+        const code = (error as NodeJS.ErrnoException).code;
+        // Missing, or a part of the path that should be a folder is a file.
+        if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
         throw error;
       }
     },

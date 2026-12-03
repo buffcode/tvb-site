@@ -33,6 +33,17 @@ export function describeContentBackend(name: string, create: () => Promise<Conte
       expect(await backend.branches('draft/', 'main')).toEqual([{ name: 'draft/erika', ahead: 1 }]);
     });
 
+    it('reads nothing below a file, at a branch head and at a commit', async () => {
+      const backend = await create();
+      const main = (await backend.head('main'))!;
+      for (const snapshot of [(await backend.snapshot('main'))!, await backend.snapshotAt(main)]) {
+        expect(await snapshot.readText('teams/kiga.yaml/x')).toBeUndefined();
+        expect(await snapshot.readBytes('teams/kiga.yaml/x')).toBeUndefined();
+        expect(await snapshot.size('teams/kiga.yaml/x')).toBeUndefined();
+        expect(await snapshot.list('teams/kiga.yaml')).toBeUndefined();
+      }
+    });
+
     it('refuses a commit on a moved branch', async () => {
       const backend = await create();
       const main = (await backend.head('main'))!;

@@ -17,7 +17,11 @@ export interface ContentSource {
   readText(path: string): Promise<string | undefined>;
 }
 
-const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
+/** The path does not exist, or a part of it that should be a folder is a file. */
+const missing = (error: unknown) => {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+};
 
 function kindOf(entry: Dirent): SourceEntryKind {
   if (entry.isSymbolicLink()) return 'symlink';

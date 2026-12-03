@@ -1,4 +1,5 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { directorySource, loadContent, memorySource } from '../src/index.ts';
@@ -37,6 +38,41 @@ describe('memorySource', () => {
     expect(await source.readText('teams/a.yaml')).toBe('name: A\n');
     expect(await source.size('media/x.webp')).toBe(3);
     expect(await source.readText('teams/b.yaml')).toBeUndefined();
+  });
+});
+
+/** A folder with a file, a subfolder and a symbolic link, as a directory source. */
+async function tree() {
+  const dir = await mkdtemp(join(tmpdir(), 'tvb-source-'));
+  await mkdir(join(dir, 'teams'));
+  await writeFile(join(dir, 'teams', 'a.yaml'), 'name: Ä\n');
+  await symlink('teams/a.yaml', join(dir, 'link.yaml'));
+  return directorySource(dir);
+}
+
+describe('directorySource', () => {
+  it('lists entries with their kinds and reads text and sizes', async () => {
+    const source = await tree();
+    expect(
+      ((await source.list('')) ?? []).toSorted((a, b) => a.name.localeCompare(b.name)),
+    ).toEqual([
+      { name: 'link.yaml', kind: 'symlink' },
+      { name: 'teams', kind: 'directory' },
+    ]);
+    expect(await source.list('teams')).toEqual([{ name: 'a.yaml', kind: 'file' }]);
+    expect(await source.readText('teams/a.yaml')).toBe('name: Ä\n');
+    expect(await source.size('teams/a.yaml')).toBe(9);
+  });
+
+  it('answers undefined for missing paths, also below a file', async () => {
+    const source = await tree();
+    for (const path of ['news', 'teams/b.yaml', 'teams/a.yaml/x', 'teams/a.yaml']) {
+      if (path !== 'teams/a.yaml') {
+        expect(await source.readText(path)).toBeUndefined();
+        expect(await source.size(path)).toBeUndefined();
+      }
+      expect(await source.list(path)).toBeUndefined();
+    }
   });
 });
 
