@@ -7,7 +7,8 @@ const DEFAULT_SITE_URL = 'https://www.tvbiefang1912.de';
 export function siteUrl(env: Record<string, string | undefined>): string {
   const value = env.SITE_URL?.trim();
   if (!value) return DEFAULT_SITE_URL;
-  const url = new URL(value);
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (!url) throw new Error(`SITE_URL ist keine gültige Adresse: ${value}`);
   if (url.protocol !== 'https:') throw new Error(`SITE_URL muss mit https:// beginnen: ${value}`);
   return url.origin;
 }

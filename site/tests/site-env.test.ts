@@ -14,7 +14,9 @@ describe('siteUrl', () => {
   });
   it('refuses anything but an https URL', () => {
     expect(() => siteUrl({ SITE_URL: 'http://tvb-site.pages.dev' })).toThrow('https://');
-    expect(() => siteUrl({ SITE_URL: 'kein url' })).toThrow();
+    expect(() => siteUrl({ SITE_URL: 'kein url' })).toThrow(
+      'SITE_URL ist keine gültige Adresse: kein url',
+    );
   });
 });
 
