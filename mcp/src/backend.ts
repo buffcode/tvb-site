@@ -39,7 +39,7 @@ export interface CommitInfo {
   date: string;
   author: string;
   subject: string;
-  files: string[];
+  files: ChangedFile[];
 }
 
 export interface FileChange {

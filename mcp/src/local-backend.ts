@@ -18,7 +18,7 @@ import { readStatus } from './status.ts';
 
 const DRAFT = /^draft\/([a-z0-9][a-z0-9-]*)$/;
 
-/** One line of `git diff --name-status -z` output, split on NUL, into changed files. */
+/** `--name-status` output split into its fields (on NUL or tab) as changed files. */
 function parseNameStatus(fields: string[]): ChangedFile[] {
   const files: ChangedFile[] = [];
   for (let i = 0; i < fields.length;) {
@@ -318,7 +318,7 @@ export class LocalGitBackend implements ContentBackend {
       'log',
       `refs/heads/${branch}`,
       '-M',
-      '--name-only',
+      '--name-status',
       '--date=format:%d.%m.%Y %H:%M',
       '--format=%x1e%H%x1f%h%x1f%ad%x1f%an%x1f%s',
       `--max-count=${options.limit}`,
@@ -331,7 +331,8 @@ export class LocalGitBackend implements ContentBackend {
       .map((record) => {
         const [head = '', ...rest] = record.split('\n');
         const [id = '', short = '', date = '', author = '', subject = ''] = head.split('\x1f');
-        return { id, short, date, author, subject, files: rest.filter(Boolean) };
+        const files = parseNameStatus(rest.filter(Boolean).flatMap((line) => line.split('\t')));
+        return { id, short, date, author, subject, files };
       });
   }
 

@@ -247,7 +247,15 @@ describe('LocalGitBackend history', () => {
       follow: true,
     });
     expect(history.map((c) => c.subject)).toEqual(['umbenannt', 'neu']);
-    expect(history[0]).toMatchObject({ id: renamed, author: 'Erika Muster' });
+    expect(history[0]).toMatchObject({
+      id: renamed,
+      author: 'Erika Muster',
+      files: [{ status: 'R', path: 'teams/neu.yaml', oldPath: 'teams/alt.yaml' }],
+    });
+    expect(history[1]?.files).toEqual([{ status: 'A', path: 'teams/alt.yaml' }]);
+    expect((await backend.history('draft/erika', { limit: 1 }))[0]?.files).toEqual([
+      { status: 'R', path: 'teams/neu.yaml', oldPath: 'teams/alt.yaml' },
+    ]);
     expect(history[0]?.short).toBe(renamed.slice(0, history[0]!.short.length));
     expect(history[0]?.date).toMatch(/^\d\d\.\d\d\.\d{4} \d\d:\d\d$/);
     expect((await backend.log('main', 'draft/erika', 'teams/alt.yaml')).map((c) => c.id)).toEqual([

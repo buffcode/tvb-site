@@ -104,7 +104,7 @@ export function describeContentBackend(name: string, create: () => Promise<Conte
       expect((await backend.history('main', { limit: 1 }))[0]).toMatchObject({
         id: head,
         subject: 'neu',
-        files: ['teams/neu.yaml'],
+        files: [{ status: 'A', path: 'teams/neu.yaml' }],
       });
       expect(await backend.findCommit('main', head.slice(0, 7))).toMatchObject({
         id: head,
