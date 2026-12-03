@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Config, Editor } from '../src/config.ts';
 import { ContentRepo } from '../src/content-repo.ts';
-import type { ToolContext } from '../src/context.ts';
+import { draftSnapshot, type ToolContext } from '../src/context.ts';
 import { git } from '../src/git.ts';
 import { LocalGitBackend } from '../src/local-backend.ts';
 
@@ -38,14 +38,20 @@ export async function createTestPoc() {
     uploadUrl: 'http://127.0.0.1:4412/u/',
   };
   const { repo, backend, ctx } = contextFor(config);
-  return { pocDir, contentDir, config, repo, backend, ctx };
+  const draftDir = join(pocDir, 'drafts', editor.slug);
+  /** Creates the editor's draft from live if needed; returns its working tree. */
+  const ensureDraft = async (): Promise<string> => {
+    await draftSnapshot(ctx);
+    return draftDir;
+  };
+  return { pocDir, contentDir, draftDir, ensureDraft, config, repo, backend, ctx };
 }
 
 /** Repo, backend and tool context for `config`, pushing to `config.contentRemote` when set. */
 export function contextFor(config: Config, options: { pushTimeoutMs?: number } = {}) {
   const remote = config.contentRemote;
   const backend = new LocalGitBackend(config.pocDir, { remote, ...options });
-  const repo = new ContentRepo(config.pocDir, config.editor, { remote, ...options, sync: backend });
+  const repo = new ContentRepo(backend, config.editor);
   const ctx: ToolContext = {
     config,
     repo,

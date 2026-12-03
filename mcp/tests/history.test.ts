@@ -78,7 +78,7 @@ describe('get_history', () => {
 describe('revert_change', () => {
   it('reverts a live commit in the draft with the editor as author and leaves live alone', async () => {
     const poc = await createTestPoc();
-    const { ctx, repo } = poc;
+    const { ctx, repo, draftDir } = poc;
     await saveTeam(ctx, { id: 'kiga', name: 'Kiga neu' });
     await publish(poc);
     const id = await shortId(poc, 'Kiga neu');
@@ -86,16 +86,16 @@ describe('revert_change', () => {
     const result = await revertChange(ctx, { commit: id });
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('publish_draft');
-    expect((await readEntry(directorySource(repo.draftDir), 'teams', 'kiga'))?.data.name).toBe(
+    expect((await readEntry(directorySource(draftDir), 'teams', 'kiga'))?.data.name).toBe(
       'KiGa-Liga',
     );
     expect(await git(poc.contentDir, ['rev-parse', 'main'])).toBe(liveBefore);
-    expect(await git(repo.draftDir, ['log', '-1', '--format=%an <%ae>'])).toBe(
+    expect(await git(draftDir, ['log', '-1', '--format=%an <%ae>'])).toBe(
       'Erika Muster <erika@example.org>',
     );
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
     expect(await repo.changes()).toHaveLength(1);
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(draftDir)).ok).toBe(true);
   });
 
   it('reverts a rename together with its redirect', async () => {
@@ -105,11 +105,9 @@ describe('revert_change', () => {
     const id = await shortId(poc, 'ID geschichte');
     const result = await revertChange(poc.ctx, { commit: id });
     expect(result.isError).toBeUndefined();
-    expect(
-      await readEntry(directorySource(poc.repo.draftDir), 'pages', 'geschichte'),
-    ).toBeDefined();
-    expect(await readEntry(directorySource(poc.repo.draftDir), 'pages', 'chronik')).toBeUndefined();
-    expect((await loadContent(poc.repo.draftDir)).ok).toBe(true);
+    expect(await readEntry(directorySource(poc.draftDir), 'pages', 'geschichte')).toBeDefined();
+    expect(await readEntry(directorySource(poc.draftDir), 'pages', 'chronik')).toBeUndefined();
+    expect((await loadContent(poc.draftDir)).ok).toBe(true);
   });
 
   it('aborts cleanly on a conflict', async () => {
@@ -124,8 +122,8 @@ describe('revert_change', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Konflikt');
     expect(await poc.repo.head()).toBe(before);
-    expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await readEntry(directorySource(poc.repo.draftDir), 'teams', 'kiga'))?.data.name).toBe(
+    expect(await git(poc.draftDir, ['status', '--porcelain'])).toBe('');
+    expect((await readEntry(directorySource(poc.draftDir), 'teams', 'kiga'))?.data.name).toBe(
       'Zwei',
     );
   });
@@ -141,7 +139,7 @@ describe('revert_change', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('ungültig');
     expect(await poc.repo.head()).toBe(before);
-    expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(poc.draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('refuses malformed ids, unknown commits and commits that are not on main', async () => {
@@ -155,7 +153,7 @@ describe('revert_change', () => {
     const result = await revertChange(poc.ctx, { commit: head });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Live');
-    expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(poc.draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('keeps archive redirects consistent when an archive commit is reverted', async () => {
@@ -165,6 +163,6 @@ describe('revert_change', () => {
     const id = await shortId(poc, 'KiGa-Liga');
     const result = await revertChange(poc.ctx, { commit: id });
     expect(result.isError).toBeUndefined();
-    expect((await loadContent(poc.repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(poc.draftDir)).ok).toBe(true);
   });
 });

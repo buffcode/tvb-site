@@ -50,11 +50,21 @@ export interface ChangeRequest {
   message: string;
   /** Shown to the person when the commit succeeded. */
   success: string;
+  /** Answer when the content would be invalid afterwards, given the formatted issues. */
+  invalid?: (issues: string) => string;
+  /** Answer when the draft already holds exactly these changes. */
+  unchanged?: string;
+  /** Answer when the commit failed and nothing was changed. */
+  failed?: string;
 }
 
 /**
  * Applies the changes to the draft in memory, validates the whole content and commits them in one
  * commit. When the draft moved meanwhile, it starts over once from the new head.
+ *
+ * `backend.commit` checks the parent and then writes, which is not atomic: a commit landing in
+ * between would go unnoticed. That is safe only because the tool queue in `tools/index.ts` runs one
+ * tool call at a time; keep every tool that saves on that queue.
  */
 export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Promise<ToolResult> {
   try {
@@ -73,7 +83,10 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
       const deletes = (request.removeFiles ?? []).filter((path) => !written.has(path));
       const result = await loadContent(overlaySnapshot(base, writes, deletes));
       if (!result.ok) {
-        return fail(`Nicht gespeichert. Bitte korrigieren:\n${formatIssues(result.issues)}`);
+        const issues = formatIssues(result.issues);
+        return fail(
+          request.invalid?.(issues) ?? `Nicht gespeichert. Bitte korrigieren:\n${issues}`,
+        );
       }
       try {
         const head = await ctx.backend.commit({
@@ -84,7 +97,9 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
           writes,
           deletes,
         });
-        if (head === base.commit) return ok('Keine Änderung: Der Inhalt war schon so gespeichert.');
+        if (head === base.commit) {
+          return ok(request.unchanged ?? 'Keine Änderung: Der Inhalt war schon so gespeichert.');
+        }
         return ok(request.success);
       } catch (error) {
         if (!(error instanceof StaleBranchError)) throw error;
@@ -93,19 +108,26 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
     }
     return fail('Der Entwurf wurde gerade geändert, bitte noch einmal.');
   } catch (error) {
-    return saveFailed('saveChanges', error);
+    return saveFailed('saveChanges', error, request.failed);
   }
 }
 
-/** Logs why a save failed and answers the person; nothing was committed. */
-export function saveFailed(where: string, error: unknown): ToolResult {
+/**
+ * Logs why a save failed and answers the person: with `failed` (default: nothing changed), or with
+ * the request to discard the draft when the commit could not be rolled back.
+ */
+export function saveFailed(
+  where: string,
+  error: unknown,
+  failed = 'Speichern fehlgeschlagen. Es wurde nichts geändert.',
+): ToolResult {
   process.stderr.write(`${where}: ${String(error)}\n`);
   if (error instanceof RollbackFailedError) {
     return fail(
       'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
     );
   }
-  return fail('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+  return fail(failed);
 }
 
 /**

@@ -18,7 +18,7 @@ const rows = [{ category: 'Erwachsene', amountEur: 50, period: 'quarter' }];
 
 describe('scheduled posts', () => {
   it('stores publishAt and removes it with null', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const saved = await saveNews(ctx, {
       title: 'Weihnachtsgruß',
       date: '2099-12-24',
@@ -27,11 +27,11 @@ describe('scheduled posts', () => {
     });
     expect(saved.isError).toBeUndefined();
     const id = '2099-12-24-weihnachtsgruss';
-    expect((await readEntry(directorySource(repo.draftDir), 'news', id))?.data.publishAt).toBe(
+    expect((await readEntry(directorySource(draftDir), 'news', id))?.data.publishAt).toBe(
       '2099-12-24',
     );
     await saveNews(ctx, { id, publishAt: null });
-    expect((await readEntry(directorySource(repo.draftDir), 'news', id))?.data).not.toHaveProperty(
+    expect((await readEntry(directorySource(draftDir), 'news', id))?.data).not.toHaveProperty(
       'publishAt',
     );
   });
@@ -70,16 +70,14 @@ describe('scheduled posts', () => {
   });
 
   it('marks a menu or home target that points to a scheduled post', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNews(ctx, {
       title: 'Weihnachtsgruß',
       date: '2099-12-24',
       publishAt: '2099-12-24',
       text: 'Frohe Weihnachten',
     });
-    expect(
-      await describeTarget(directorySource(repo.draftDir), 'news:2099-12-24-weihnachtsgruss'),
-    ).toBe(
+    expect(await describeTarget(directorySource(draftDir), 'news:2099-12-24-weihnachtsgruss')).toBe(
       '/aktuelles/2099-12-24-weihnachtsgruss/ (GEPLANT: erst ab 24.12.2099 sichtbar, bis dahin zeigt die Website den Punkt nicht)',
     );
   });
@@ -87,7 +85,7 @@ describe('scheduled posts', () => {
 
 describe('fee tables valid from a date', () => {
   it('saves validFrom and replaces and refuses an unknown or own table', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const saved = await saveFees(ctx, {
       title: 'Mitgliedsbeiträge 2027',
       rows,
@@ -96,7 +94,7 @@ describe('fee tables valid from a date', () => {
     });
     expect(saved.isError).toBeUndefined();
     expect(
-      (await readEntry(directorySource(repo.draftDir), 'fees', 'mitgliedsbeitraege-2027'))?.data,
+      (await readEntry(directorySource(draftDir), 'fees', 'mitgliedsbeitraege-2027'))?.data,
     ).toMatchObject({ validFrom: '2027-01-01', replaces: 'beitraege' });
     const unknown = await saveFees(ctx, {
       id: 'mitgliedsbeitraege-2027',
@@ -113,7 +111,7 @@ describe('fee tables valid from a date', () => {
   });
 
   it('rewrites replaces when the replaced table is renamed', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveFees(ctx, { title: 'Neu', rows, validFrom: '2027-01-01', replaces: 'beitraege' });
     const result = await renameContent(ctx, {
       collection: 'fees',
@@ -121,7 +119,7 @@ describe('fee tables valid from a date', () => {
       newId: 'mitgliedsbeitraege',
     });
     expect(result.isError).toBeUndefined();
-    expect((await readEntry(directorySource(repo.draftDir), 'fees', 'neu'))?.data.replaces).toBe(
+    expect((await readEntry(directorySource(draftDir), 'fees', 'neu'))?.data.replaces).toBe(
       'mitgliedsbeitraege',
     );
   });

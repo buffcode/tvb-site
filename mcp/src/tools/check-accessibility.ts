@@ -189,8 +189,8 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
  * else live): alt texts of photos, galleries and home page images, and the Markdown texts.
  */
 export async function checkAccessibility(ctx: ToolContext): Promise<ToolResult> {
-  const fromDraft = await ctx.repo.hasDraft();
   const source = await readSource(ctx);
+  const fromDraft = source.ref !== 'main';
   const today = berlinToday();
   const groups: Group[] = [];
   for (const collection of COLLECTION_NAMES) {

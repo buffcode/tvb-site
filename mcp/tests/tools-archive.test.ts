@@ -24,7 +24,7 @@ const venue = (name: string) => ({
 
 describe('archive_content', () => {
   it('archives an entry, commits and restores it with archived false', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     await saveVenue(ctx, venue('Alte Halle'));
     const archived = await archiveContent(ctx, {
       collection: 'venues',
@@ -32,10 +32,10 @@ describe('archive_content', () => {
     });
     expect(archived.isError).toBeUndefined();
     expect(
-      (await readEntry(directorySource(repo.draftDir), 'venues', 'alte-halle'))?.data.archived,
+      (await readEntry(directorySource(draftDir), 'venues', 'alte-halle'))?.data.archived,
     ).toBe(true);
     expect((await repo.changes())[0]).toContain('Alte Halle');
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
 
     await archiveContent(ctx, {
       collection: 'venues',
@@ -43,16 +43,16 @@ describe('archive_content', () => {
       archived: false,
     });
     expect(
-      (await readEntry(directorySource(repo.draftDir), 'venues', 'alte-halle'))?.data.archived,
+      (await readEntry(directorySource(draftDir), 'venues', 'alte-halle'))?.data.archived,
     ).toBe(false);
   });
 
   it('keeps the markdown body when archiving a post', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     await saveNews(ctx, { title: 'Alt', date: '2026-12-01', text: 'Bleibt' });
     const id = (await repo.changes())[0]?.match(/\((.+)\)/)?.[1] ?? '';
     await archiveContent(ctx, { collection: 'news', id });
-    expect((await readEntry(directorySource(repo.draftDir), 'news', id))?.body).toContain('Bleibt');
+    expect((await readEntry(directorySource(draftDir), 'news', id))?.body).toContain('Bleibt');
   });
 
   it('refuses an unknown id without creating anything', async () => {

@@ -29,7 +29,7 @@ async function receive(pocDir: string, ext: string): Promise<string> {
 
 describe('saveMerged', () => {
   it('derives the id from the name and refuses a duplicate instead of suffixing', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const request = { collection: 'venues' as const, nameField: 'name' as const, fields: venue };
     expect((await saveMerged(ctx, request)).isError).toBeUndefined();
     const again = await saveMerged(ctx, request);
@@ -38,7 +38,7 @@ describe('saveMerged', () => {
       '„Sporthalle Nord“ gibt es schon (ID sporthalle-nord). Zum Ändern die id angeben; für einen zweiten Eintrag eine eigene id wählen.',
     );
     expect(
-      await readEntry(directorySource(repo.draftDir), 'venues', 'sporthalle-nord-2'),
+      await readEntry(directorySource(draftDir), 'venues', 'sporthalle-nord-2'),
     ).toBeUndefined();
     expect(await repo.changes()).toHaveLength(1);
     const chosen = await saveMerged(ctx, { ...request, id: 'sporthalle-nord-zwei' });
@@ -46,7 +46,7 @@ describe('saveMerged', () => {
   });
 
   it('says so when a merge empties a list', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveMerged(ctx, {
       collection: 'teams',
       id: 'damen-1',
@@ -64,7 +64,7 @@ describe('saveMerged', () => {
     });
     expect(text(again)).not.toContain('Hinweis');
     expect(
-      (await readEntry(directorySource(repo.draftDir), 'teams', 'damen-1'))?.data.trainingSlots,
+      (await readEntry(directorySource(draftDir), 'teams', 'damen-1'))?.data.trainingSlots,
     ).toEqual([]);
   });
 
@@ -76,8 +76,8 @@ describe('saveMerged', () => {
   });
 
   it('merges into an existing entry, keeps unsent fields and replaces lists whole', async () => {
-    const { ctx, repo } = await createTestPoc();
-    const before = await readEntry(directorySource(await repo.ensureDraft()), 'teams', 'damen-1');
+    const { ctx, draftDir, ensureDraft } = await createTestPoc();
+    const before = await readEntry(directorySource(await ensureDraft()), 'teams', 'damen-1');
     const trainingSlots = [
       { weekday: 'wed', start: '18:00', end: '19:30', venue: 'sporthalle-beispiel' },
     ];
@@ -88,14 +88,14 @@ describe('saveMerged', () => {
       fields: { trainingSlots, league: undefined },
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(directorySource(repo.draftDir), 'teams', 'damen-1');
+    const entry = await readEntry(directorySource(draftDir), 'teams', 'damen-1');
     expect(entry?.data.trainingSlots).toEqual(trainingSlots);
     expect(entry?.data.league).toBe(before?.data.league);
     expect(entry?.data.name).toBe('1. Damen');
   });
 
   it('creates an entry with exactly an unknown id', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveMerged(ctx, {
       collection: 'venues',
       id: 'halle-x',
@@ -103,7 +103,7 @@ describe('saveMerged', () => {
       fields: venue,
     });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(directorySource(repo.draftDir), 'venues', 'halle-x')).toBeDefined();
+    expect(await readEntry(directorySource(draftDir), 'venues', 'halle-x')).toBeDefined();
   });
 
   it('refuses an invalid id before touching any file', async () => {
@@ -120,7 +120,7 @@ describe('saveMerged', () => {
   });
 
   it('writes the body for markdown collections and keeps it when omitted on merge', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveMerged(ctx, {
       collection: 'pages',
       id: 'testseite',
@@ -134,13 +134,13 @@ describe('saveMerged', () => {
       nameField: 'title',
       fields: { title: 'Neue Seite' },
     });
-    const entry = await readEntry(directorySource(repo.draftDir), 'pages', 'testseite');
+    const entry = await readEntry(directorySource(draftDir), 'pages', 'testseite');
     expect(entry?.data.title).toBe('Neue Seite');
     expect(entry?.body).toBe('Erster Text\n');
   });
 
   it('stores photo media as { file, alt } and marks the upload used after success', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receive(pocDir, 'webp');
     const result = await saveMerged(ctx, {
       collection: 'teams',
@@ -158,7 +158,7 @@ describe('saveMerged', () => {
       ],
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(directorySource(repo.draftDir), 'teams', 'damen-1');
+    const entry = await readEntry(directorySource(draftDir), 'teams', 'damen-1');
     expect(entry?.data.photo).toEqual({ file: 'media/damen-1.webp', alt: 'Team' });
     const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${uploadId}.json`), 'utf8'));
     expect(record.usedAt).toBeTruthy();

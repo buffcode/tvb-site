@@ -23,18 +23,18 @@ const closure = {
 
 describe('save_notice', () => {
   it('creates a notice with an id from the title and validates the content', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const result = await saveNotice(ctx, closure);
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('sporthalle-gesperrt');
-    const entry = await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt');
+    const entry = await readEntry(directorySource(draftDir), 'notices', 'sporthalle-gesperrt');
     expect(entry?.data).toMatchObject(closure);
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(draftDir)).ok).toBe(true);
     expect((await repo.changes())[0]).toBe('Hinweis: Sporthalle gesperrt (sporthalle-gesperrt)');
   });
 
   it('merges sent fields, replaces the scope as a whole and reopens an end with null', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNotice(ctx, closure);
     const changed = await saveNotice(ctx, {
       id: 'sporthalle-gesperrt',
@@ -42,7 +42,7 @@ describe('save_notice', () => {
       scope: { teams: ['damen-1'] },
     });
     expect(changed.isError).toBeUndefined();
-    const entry = await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt');
+    const entry = await readEntry(directorySource(draftDir), 'notices', 'sporthalle-gesperrt');
     expect(entry?.data).toMatchObject({
       title: closure.title,
       text: closure.text,
@@ -67,7 +67,7 @@ describe('save_notice', () => {
   });
 
   it('refuses unknown and archived ids and an end before the start', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const unknown = await saveNotice(ctx, { ...closure, scope: { teams: ['herren-9'] } });
     expect(text(unknown)).toContain('Verweis ins Leere: Mannschaft "herren-9" gibt es nicht');
     await archiveContent(ctx, { collection: 'teams', id: 'kiga' });
@@ -76,14 +76,14 @@ describe('save_notice', () => {
     const backwards = await saveNotice(ctx, { ...closure, from: '2027-01-07' });
     expect(text(backwards)).toContain('Ende (to) liegt vor dem Beginn (from)');
     expect(
-      await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt'),
+      await readEntry(directorySource(draftDir), 'notices', 'sporthalle-gesperrt'),
     ).toBeUndefined();
   });
 });
 
 describe('notices in the generic tools', () => {
   it('lists, reads, archives and discards notices', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNotice(ctx, closure);
     expect(text(await listContent(ctx, { collection: 'notices' }))).toBe(
       '- sporthalle-gesperrt: Sporthalle gesperrt',
@@ -100,12 +100,12 @@ describe('notices in the generic tools', () => {
     const discarded = await discardEntry(ctx, { collection: 'notices', id: 'sporthalle-gesperrt' });
     expect(discarded.isError).toBeUndefined();
     expect(
-      await readEntry(directorySource(repo.draftDir), 'notices', 'sporthalle-gesperrt'),
+      await readEntry(directorySource(draftDir), 'notices', 'sporthalle-gesperrt'),
     ).toBeUndefined();
   });
 
   it('renames a notice without a redirect', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNotice(ctx, closure);
     const result = await renameContent(ctx, {
       collection: 'notices',
@@ -113,9 +113,7 @@ describe('notices in the generic tools', () => {
       newId: 'hallensperrung',
     });
     expect(result.isError).toBeUndefined();
-    expect(
-      await readEntry(directorySource(repo.draftDir), 'notices', 'hallensperrung'),
-    ).toBeDefined();
+    expect(await readEntry(directorySource(draftDir), 'notices', 'hallensperrung')).toBeDefined();
     expect(text(result)).toContain('keine eigene Seite');
   });
 });
@@ -132,7 +130,7 @@ describe('notice references on rename and archive', () => {
   };
 
   it('rewrites the scope when a team, a department or a venue is renamed', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNotice(ctx, scoped);
     for (const [collection, id, newId] of [
       ['teams', 'damen-1', 'damen-eins'],
@@ -142,20 +140,20 @@ describe('notice references on rename and archive', () => {
       const result = await renameContent(ctx, { collection, id, newId });
       expect(result.isError, text(result)).toBeUndefined();
     }
-    expect(
-      (await readEntry(directorySource(repo.draftDir), 'notices', 'alles-zu'))?.data.scope,
-    ).toEqual({
-      teams: ['damen-eins'],
-      departments: ['tt'],
-      venues: ['halle-biefang'],
-    });
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect((await readEntry(directorySource(draftDir), 'notices', 'alles-zu'))?.data.scope).toEqual(
+      {
+        teams: ['damen-eins'],
+        departments: ['tt'],
+        venues: ['halle-biefang'],
+      },
+    );
+    expect((await loadContent(draftDir)).ok).toBe(true);
   });
 
   it('refuses to archive what an active notice points to and names the next step', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNotice(ctx, scoped);
-    const before = await git(repo.draftDir, ['rev-parse', 'HEAD']);
+    const before = await git(draftDir, ['rev-parse', 'HEAD']);
     for (const [collection, id] of [
       ['teams', 'damen-1'],
       ['departments', 'tischtennis'],
@@ -166,7 +164,7 @@ describe('notice references on rename and archive', () => {
       expect(text(result)).toContain('Hinweis „Alles zu“ (alles-zu)');
       expect(text(result)).toContain('save_notice');
     }
-    expect(await git(repo.draftDir, ['rev-parse', 'HEAD'])).toBe(before);
+    expect(await git(draftDir, ['rev-parse', 'HEAD'])).toBe(before);
   });
 
   it('marks expired notices in the refusal and suggests archiving them first', async () => {

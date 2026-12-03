@@ -49,9 +49,9 @@ describe('resolveMedia', () => {
   });
 
   it('copies an upload to media/<id>.<ext> and lists other extensions for removal', async () => {
-    const { ctx, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const draft = await draftSnapshot(ctx);
-    await writeFile(join(ctx.repo.draftDir, 'media', 'damen-1.png'), 'alt');
+    await writeFile(join(draftDir, 'media', 'damen-1.png'), 'alt');
     const uploadId = await receive(pocDir, 'webp');
     const result = await resolveMedia(ctx, draft, { ...base, input: { uploadId } });
     expect(result).toEqual({

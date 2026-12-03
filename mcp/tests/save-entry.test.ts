@@ -34,7 +34,7 @@ describe('saveEntry', () => {
   });
 
   it('rejects invalid content, leaves no commit and no file, and lists the issues', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const result = await saveEntry(ctx, {
       collection: 'news',
       id: 'kaputt',
@@ -44,11 +44,11 @@ describe('saveEntry', () => {
     expect(result.isError).toBe(true);
     expect(resultText(result)).toContain('news/kaputt.md');
     expect(await repo.changes()).toEqual([]);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('removes extra files again when the entry is invalid', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const content = new TextEncoder().encode('RIFF0000WEBP');
     const result = await saveEntry(ctx, {
       collection: 'news',
@@ -58,12 +58,12 @@ describe('saveEntry', () => {
       label: 'X',
     });
     expect(result.isError).toBe(true);
-    await expect(readFile(join(repo.draftDir, 'media/kaputt-mit-bild.webp'))).rejects.toThrow();
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    await expect(readFile(join(draftDir, 'media/kaputt-mit-bild.webp'))).rejects.toThrow();
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('copies extra files into the draft and commits them with the entry', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const content = new TextEncoder().encode('RIFF0000WEBP');
     const result = await saveEntry(ctx, {
       collection: 'news',
@@ -76,8 +76,8 @@ describe('saveEntry', () => {
       label: news.title,
     });
     expect(result.isError).toBeUndefined();
-    expect(await readFile(join(repo.draftDir, 'media/mit-bild.webp'), 'utf8')).toBe('RIFF0000WEBP');
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await readFile(join(draftDir, 'media/mit-bild.webp'), 'utf8')).toBe('RIFF0000WEBP');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('reports an unchanged entry without committing', async () => {
@@ -95,7 +95,7 @@ describe('saveEntry', () => {
   });
 
   it('reports a failed commit and leaves the draft as it was', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     ctx.backend.commit = () => Promise.reject(new Error('commit kaputt'));
     const result = await saveEntry(ctx, {
       collection: 'news',
@@ -106,7 +106,7 @@ describe('saveEntry', () => {
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('Speichern fehlgeschlagen. Es wurde nichts geändert.');
     expect(await repo.changes()).toEqual([]);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('retries once when the draft moved between reading and committing', async () => {

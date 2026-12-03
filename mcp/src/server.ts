@@ -9,14 +9,11 @@ import { registerTools } from './tools/index.ts';
 export async function createServer(config: Config): Promise<McpServer> {
   z.config(z.locales.de());
   const backend = new LocalGitBackend(config.pocDir, { remote: config.contentRemote });
-  const repo = new ContentRepo(config.pocDir, config.editor, {
-    remote: config.contentRemote,
-    sync: backend,
-  });
+  const repo = new ContentRepo(backend, config.editor);
   const author = { name: config.editor.name, email: config.editor.email };
   const server = new McpServer(
     { name: 'tvb-website', version: '0.1.0' },
-    { instructions: await buildInstructions(repo.contentDir) },
+    { instructions: await buildInstructions(backend.contentDir) },
   );
   registerTools(server, { config, repo, backend, author });
   return server;

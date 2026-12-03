@@ -44,8 +44,8 @@ const lastCommitFiles = (dir: string) =>
 
 describe('save_news gallery', () => {
   it('stores two uploads in list order, reorders by file and removes the gallery with null', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     const first = await receiveUpload(ctx, pocDir, 'eins');
     const second = await receiveUpload(ctx, pocDir, 'zwei', 'jpg');
     const created = await saveNews(ctx, {
@@ -94,8 +94,8 @@ describe('save_news gallery', () => {
   });
 
   it('gives a new upload a free number instead of overwriting a kept photo', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     const uploads = [
       await receiveUpload(ctx, pocDir, 'eins'),
       await receiveUpload(ctx, pocDir, 'zwei'),
@@ -132,8 +132,8 @@ describe('save_news gallery', () => {
   });
 
   it('replaces a photo with a new number, deletes the dropped file and keeps the others', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     const jpg = await receiveUpload(ctx, pocDir, 'alt', 'jpg');
     const other = await receiveUpload(ctx, pocDir, 'zwei');
     await saveNews(ctx, {
@@ -163,8 +163,8 @@ describe('save_news gallery', () => {
   });
 
   it('accepts existing media and deletes on removal only files no other entry uses', async () => {
-    const { ctx, repo } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, draftDir } = await createTestPoc();
+    const dir = draftDir;
     await saveNews(ctx, {
       ...NEWS,
       gallery: [
@@ -183,11 +183,11 @@ describe('save_news gallery', () => {
   });
 
   it('names the photo in the error and leaves nothing behind', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir, ensureDraft } = await createTestPoc();
+    const dir = draftDir;
     const upload = await receiveUpload(ctx, pocDir, 'eins');
     const pdf = await receiveUpload(ctx, pocDir, 'pdf', 'pdf');
-    await repo.ensureDraft();
+    await ensureDraft();
     const before = await git(dir, ['rev-parse', 'HEAD']);
     const result = await saveNews(ctx, {
       ...NEWS,
@@ -239,8 +239,8 @@ describe('save_news gallery', () => {
   });
 
   it('moves gallery files on rename and drops them on discard_entry', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     await saveNews(ctx, {
       ...NEWS,
       gallery: [
@@ -267,8 +267,8 @@ describe('save_news gallery', () => {
 
 describe('save_page image and gallery', () => {
   it('stores an image and a gallery, and null removes both with their files', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     const result = await savePage(ctx, {
       id: 'geschichte',
       image: { uploadId: await receiveUpload(ctx, pocDir, 'heim'), alt: 'Vereinsheim' },
@@ -344,8 +344,8 @@ describe('save_page image and gallery', () => {
 
 describe('photos shared between image and gallery of one entry', () => {
   it('never overwrites the title image with a new gallery upload, nor reuses a dropped number', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     const first = await receiveUpload(ctx, pocDir, 'eins');
     const second = await receiveUpload(ctx, pocDir, 'zwei');
     await saveNews(ctx, {
@@ -375,8 +375,8 @@ describe('photos shared between image and gallery of one entry', () => {
   });
 
   it('gives a new title image its own file while the gallery still shows the old one', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
-    const dir = repo.draftDir;
+    const { ctx, pocDir, draftDir } = await createTestPoc();
+    const dir = draftDir;
     const title = await receiveUpload(ctx, pocDir, 'alt');
     await saveNews(ctx, { ...NEWS, image: { uploadId: title, alt: 'Titel' } });
     const main = `media/${ID}.webp`;

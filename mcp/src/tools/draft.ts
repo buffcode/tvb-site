@@ -1,23 +1,13 @@
-import { isScheduled, directorySource, type ContentSource } from '@tvb/schema';
+import { isScheduled, type ContentSource } from '@tvb/schema';
 import { describeChanges } from '../changes.ts';
 import { listIds, readEntry } from '../content-files.ts';
 import { PublishError } from '../content-repo.ts';
-import { readSource, type ToolContext } from '../context.ts';
+import { draftSnapshot, readSource, type ToolContext } from '../context.ts';
 import { berlinToday, germanDate } from '../dates.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
-import { readStatus } from '../status.ts';
 
 const NO_DRAFT =
   'Es gibt noch keinen Entwurf. Änderungen entstehen mit save_news, save_event oder save_team.';
-
-async function buildState(ctx: ToolContext, head: string) {
-  const status = await readStatus(ctx.config.pocDir, ctx.repo.branch);
-  if (!status || status.commit !== head || status.state === 'building')
-    return { state: 'building' as const };
-  return status.state === 'ok'
-    ? { state: 'ok' as const }
-    : { state: 'failed' as const, log: status.log ?? '' };
-}
 
 /**
  * Posts of `source` that the live site does not show yet (publishAt after today in Berlin), earliest
@@ -47,21 +37,19 @@ export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
   const list = changes.length
     ? `Offene Änderungen gegenüber Live:\n${changes.join('\n')}`
     : 'Keine offenen Änderungen gegenüber Live.';
-  const build = await buildState(ctx, await ctx.repo.head());
+  const build = await ctx.backend.buildState(ctx.repo.branch, await ctx.repo.head());
   const state =
     build.state === 'ok'
       ? ctx.config.contentRemote
         ? `Vorschau lokal gebaut; online in wenigen Minuten: ${ctx.config.previewUrl}`
         : `Vorschau ist aktuell: ${ctx.config.previewUrl}`
-      : build.state === 'building'
+      : build.state === 'pending'
         ? `Die Vorschau wird gebaut (meist unter 30 Sekunden): ${ctx.config.previewUrl}`
         : `Der Vorschau-Build ist fehlgeschlagen. Die alte Vorschau bleibt sichtbar.\n${build.log}`;
-  const sync = ctx.repo.syncError
+  const sync = ctx.backend.syncError
     ? '\n\nHinweis: Die Online-Vorschau ist nicht aktuell, die Übertragung zu GitHub ist fehlgeschlagen. Sie wird bei der nächsten Änderung nachgeholt.'
     : '';
-  return ok(
-    `${state}${sync}\n\n${list}${await scheduledPosts(directorySource(ctx.repo.draftDir))}`,
-  );
+  return ok(`${state}${sync}\n\n${list}${await scheduledPosts(await draftSnapshot(ctx))}`);
 }
 
 export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {
@@ -69,8 +57,8 @@ export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {
   const changes = await ctx.repo.changes();
   if (changes.length === 0) return fail('Keine offenen Änderungen zum Veröffentlichen.');
   const head = await ctx.repo.head();
-  const build = await buildState(ctx, head);
-  if (build.state === 'building') {
+  const build = await ctx.backend.buildState(ctx.repo.branch, head);
+  if (build.state === 'pending') {
     return fail(
       'Die Vorschau für den neuesten Stand ist noch nicht fertig. Bitte kurz warten und get_preview aufrufen.',
     );

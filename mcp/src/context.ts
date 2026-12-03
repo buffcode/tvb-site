@@ -1,4 +1,3 @@
-import { directorySource, type ContentSource } from '@tvb/schema';
 import type { Author, ContentBackend, Snapshot } from './backend.ts';
 import type { Config } from './config.ts';
 import type { ContentRepo } from './content-repo.ts';
@@ -11,8 +10,11 @@ export interface ToolContext {
 }
 
 /** Where reads happen: the editor's draft if it exists, else live. */
-export async function readSource(ctx: ToolContext): Promise<ContentSource> {
-  return directorySource((await ctx.repo.hasDraft()) ? ctx.repo.draftDir : ctx.repo.contentDir);
+export async function readSource(ctx: ToolContext): Promise<Snapshot> {
+  const source =
+    (await ctx.backend.snapshot(ctx.repo.branch)) ?? (await ctx.backend.snapshot('main'));
+  if (!source) throw new Error('Die Live-Seite ist nicht lesbar');
+  return source;
 }
 
 /** The editor's draft at its head; created from live first when it does not exist yet. */

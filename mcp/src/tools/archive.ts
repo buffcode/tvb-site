@@ -4,15 +4,14 @@ import {
   collections,
   ID_PATTERN,
   type CollectionName,
-  directorySource,
   type ContentSource,
 } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile } from '../content-files.ts';
 import { berlinToday, germanDate } from '../dates.ts';
-import { git } from '../git.ts';
 import { targetUsages } from '../references.ts';
-import type { ToolContext } from '../context.ts';
+import type { ContentBackend, Snapshot } from '../backend.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { archiveRedirects } from '../redirects.ts';
 import { saveMerged } from '../save-merged.ts';
@@ -34,16 +33,19 @@ export interface ArchiveContentInput {
 }
 
 /**
- * Ids the entry had before earlier renames, from the history of its file (newest first); ids that
- * belong to an existing entry again are left out.
+ * Ids the entry had before earlier renames, from the history of its file on the branch `source`
+ * shows (newest first); ids that belong to an existing entry again are left out.
  */
-async function formerIds(dir: string, collection: CollectionName, id: string): Promise<string[]> {
-  const source = directorySource(dir);
+async function formerIds(
+  backend: ContentBackend,
+  source: Snapshot,
+  collection: CollectionName,
+  id: string,
+): Promise<string[]> {
   const path = entryPath(collection, id);
-  const out = await git(dir, ['log', '--follow', '--name-only', '--format=', '--', path]);
   const ids: string[] = [];
-  for (const line of out.split('\n')) {
-    const match = /^([a-z-]+)\/([a-z0-9-]+)\.(?:yaml|md)$/.exec(line.trim());
+  for (const formerPath of await backend.formerPaths(source.ref, path)) {
+    const match = /^([a-z-]+)\/([a-z0-9-]+)\.(?:yaml|md)$/.exec(formerPath);
     const former = match?.[2];
     if (match?.[1] !== collection || !former || former === id || ids.includes(former)) continue;
     if (await readEntry(source, collection, former)) continue;
@@ -123,8 +125,7 @@ export async function archiveContent(
 ): Promise<ToolResult> {
   const { collection, id } = input;
   if (!ID_PATTERN.test(id)) return fail('Ungültige ID.');
-  const dir = (await ctx.repo.hasDraft()) ? ctx.repo.draftDir : ctx.repo.contentDir;
-  const source = directorySource(dir);
+  const source = await readSource(ctx);
   const existing = await readEntry(source, collection, id);
   if (!existing) return fail(`${collections[collection].label} "${id}" gibt es nicht.`);
   if (input.archived !== false) {
@@ -175,7 +176,7 @@ export async function archiveContent(
       collection,
       id,
       archived,
-      archived ? [] : await formerIds(dir, collection, id),
+      archived ? [] : await formerIds(ctx.backend, source, collection, id),
     ),
   });
 }

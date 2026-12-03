@@ -82,7 +82,7 @@ describe('discard_draft', () => {
 
 describe('get_preview grouped changes', () => {
   it('lists one line per entry with its state, title and media', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const upload = await createUpload(pocDir, editor);
     await writeFile(join(pocDir, 'uploads', `${upload.id}.webp`), 'bild');
     const path = join(pocDir, 'uploads', `${upload.id}.json`);
@@ -99,11 +99,11 @@ describe('get_preview grouped changes', () => {
     await saveTeam(ctx, { id: 'damen-1', league: 'Verbandsliga' });
     await saveVenue(ctx, { id: 'sporthalle-beispiel', name: 'Sporthalle Biefang' });
     await renameContent(ctx, { collection: 'venues', id: 'sporthalle-beispiel' });
-    await git(repo.draftDir, ['rm', '-q', 'news/2026-11-01-saisonstart.md']);
-    await git(repo.draftDir, ['commit', '-q', '-m', 'weg', '--author', 'E <e@localhost>']);
-    await writeFile(join(repo.draftDir, 'media/lose-datei.pdf'), 'pdf');
-    await git(repo.draftDir, ['add', 'media/lose-datei.pdf']);
-    await git(repo.draftDir, ['commit', '-q', '-m', 'Datei', '--author', 'E <e@localhost>']);
+    await git(draftDir, ['rm', '-q', 'news/2026-11-01-saisonstart.md']);
+    await git(draftDir, ['commit', '-q', '-m', 'weg', '--author', 'E <e@localhost>']);
+    await writeFile(join(draftDir, 'media/lose-datei.pdf'), 'pdf');
+    await git(draftDir, ['add', 'media/lose-datei.pdf']);
+    await git(draftDir, ['commit', '-q', '-m', 'Datei', '--author', 'E <e@localhost>']);
 
     const lines = text(await getPreview(ctx))
       .split('\n')

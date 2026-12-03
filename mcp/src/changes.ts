@@ -1,7 +1,12 @@
-import { COLLECTION_NAMES, collections, directorySource, type CollectionName } from '@tvb/schema';
-import type { ChangedFile } from './content-repo.ts';
+import {
+  COLLECTION_NAMES,
+  collections,
+  type CollectionName,
+  type ContentSource,
+} from '@tvb/schema';
+import type { ChangedFile } from './backend.ts';
 import { readEntry } from './content-files.ts';
-import type { ToolContext } from './context.ts';
+import { draftSnapshot, type ToolContext } from './context.ts';
 
 const ENTRY_PATH = /^([a-z]+)\/([a-z0-9-]+)\.(?:md|yaml)$/;
 const ROOT_FILE_LABELS: Record<string, string> = {
@@ -29,18 +34,18 @@ export function parseEntry(path: string): { collection: CollectionName; id: stri
   return { collection: collection as CollectionName, id };
 }
 
-async function titleOf(ctx: ToolContext, change: EntryChange): Promise<string> {
+async function titleOf(
+  live: ContentSource | undefined,
+  draft: ContentSource,
+  change: EntryChange,
+): Promise<string> {
   const deleted = change.file.status === 'D';
-  const dir = deleted ? ctx.repo.contentDir : ctx.repo.draftDir;
-  let entry = await readEntry(directorySource(dir), change.collection, change.id).catch(
-    () => undefined,
-  );
-  if (!entry && change.file.status === 'R' && change.oldId) {
-    entry = await readEntry(
-      directorySource(ctx.repo.contentDir),
-      change.collection,
-      change.oldId,
-    ).catch(() => undefined);
+  const source = deleted ? live : draft;
+  let entry = source
+    ? await readEntry(source, change.collection, change.id).catch(() => undefined)
+    : undefined;
+  if (!entry && change.file.status === 'R' && change.oldId && live) {
+    entry = await readEntry(live, change.collection, change.oldId).catch(() => undefined);
   }
   const title = entry?.data.title ?? entry?.data.name;
   return typeof title === 'string' ? title : change.id;
@@ -71,10 +76,12 @@ export async function describeChanges(ctx: ToolContext): Promise<string[]> {
     if (owner) owner.media.push(file.path);
     else unattached.push(file);
   }
+  const live = await ctx.backend.snapshot('main');
+  const draft = await draftSnapshot(ctx);
   const lines: string[] = [];
   for (const change of entries) {
     const label = collections[change.collection].label;
-    const title = await titleOf(ctx, change);
+    const title = await titleOf(live, draft, change);
     const id =
       change.file.status === 'R' && change.oldId ? `${change.oldId} → ${change.id}` : change.id;
     const media = change.media.length > 0 ? `; Datei: ${change.media.join(', ')}` : '';

@@ -40,8 +40,8 @@ async function snapshot(dir: string) {
 
 describe('media files of other entries', () => {
   it('refuses an upload whose file name is the photo of another entry, without touching it', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
-    const dir = await ctx.repo.ensureDraft();
+    const { ctx, pocDir, draftDir, ensureDraft } = await createTestPoc();
+    const dir = await ensureDraft();
     const original = await readFile(join(dir, 'media', 'konzentration-wurf.webp'));
     const before = await snapshot(dir);
     const uploadId = await receiveUpload(ctx, pocDir, 'webp');
@@ -53,12 +53,12 @@ describe('media files of other entries', () => {
     expect(text(result)).toContain('media/konzentration-wurf.webp');
     expect(text(result)).toContain('damen-1');
     expect(await readFile(join(dir, 'media', 'konzentration-wurf.webp'))).toEqual(original);
-    expect(await snapshot(repo.draftDir)).toEqual(before);
+    expect(await snapshot(draftDir)).toEqual(before);
   });
 
   it('refuses an upload whose other extension would delete a file of another entry', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
-    const dir = await ctx.repo.ensureDraft();
+    const { ctx, pocDir, draftDir, ensureDraft } = await createTestPoc();
+    const dir = await ensureDraft();
     const before = await snapshot(dir);
     const uploadId = await receiveUpload(ctx, pocDir, 'png');
     const result = await savePerson(ctx, {
@@ -68,11 +68,11 @@ describe('media files of other entries', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('media/konzentration-wurf.webp');
     expect(await exists(join(dir, 'media', 'konzentration-wurf.webp'))).toBe(true);
-    expect(await snapshot(repo.draftDir)).toEqual(before);
+    expect(await snapshot(draftDir)).toEqual(before);
   });
 
   it('refuses an upload whose file name is an image of the home page', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const homeUpload = await receiveUpload(ctx, pocDir, 'webp');
     const home = await saveHome(ctx, {
       sections: [
@@ -86,12 +86,12 @@ describe('media files of other entries', () => {
       ],
     });
     expect(home.isError).toBeUndefined();
-    const stored = (await readRootFile(directorySource(repo.draftDir), 'home.yaml')) as {
+    const stored = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { image: { file: string } }[];
     };
     const file = stored.sections[0]!.image.file;
     const stem = /^media\/(.+)\.webp$/.exec(file)?.[1] ?? '';
-    const before = await snapshot(repo.draftDir);
+    const before = await snapshot(draftDir);
     const uploadId = await receiveUpload(ctx, pocDir, 'webp');
     const result = await savePerson(ctx, {
       id: stem,
@@ -100,11 +100,11 @@ describe('media files of other entries', () => {
     });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Startseite');
-    expect(await snapshot(repo.draftDir)).toEqual(before);
+    expect(await snapshot(draftDir)).toEqual(before);
   });
 
   it('still replaces the entry’s own photo', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const first = await receiveUpload(ctx, pocDir, 'webp', 'eins');
     expect(
       (await saveTeam(ctx, { id: 'kiga', photo: { uploadId: first, alt: 'a' } })).isError,
@@ -113,13 +113,13 @@ describe('media files of other entries', () => {
     expect(
       (await saveTeam(ctx, { id: 'kiga', photo: { uploadId: second, alt: 'b' } })).isError,
     ).toBeUndefined();
-    expect(await readFile(join(repo.draftDir, 'media', 'kiga.webp'), 'utf8')).toBe('zwei');
+    expect(await readFile(join(draftDir, 'media', 'kiga.webp'), 'utf8')).toBe('zwei');
   });
 });
 
 describe('a photo the entry shares with another entry', () => {
   it('is not replaced; the message says the other entry must use another file first', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const first = await receiveUpload(ctx, pocDir, 'webp', 'eins');
     await saveTeam(ctx, { id: 'kiga', photo: { uploadId: first, alt: 'Kinder' } });
     await saveNews(ctx, {
@@ -128,23 +128,23 @@ describe('a photo the entry shares with another entry', () => {
       text: 'Schön war es.',
       image: { file: 'media/kiga.webp', alt: 'Kinder' },
     });
-    const before = await snapshot(repo.draftDir);
+    const before = await snapshot(draftDir);
     const second = await receiveUpload(ctx, pocDir, 'webp', 'zwei');
     const result = await saveTeam(ctx, { id: 'kiga', photo: { uploadId: second, alt: 'Neu' } });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('auch');
     expect(text(result)).not.toContain('andere ID');
-    expect(await readFile(join(repo.draftDir, 'media', 'kiga.webp'), 'utf8')).toBe('eins');
-    expect(await snapshot(repo.draftDir)).toEqual(before);
+    expect(await readFile(join(draftDir, 'media', 'kiga.webp'), 'utf8')).toBe('eins');
+    expect(await snapshot(draftDir)).toEqual(before);
   });
 });
 
 describe('rename_content and media files', () => {
   it('fails without a commit when a media file to move cannot be read', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir, 'webp', 'kiga-foto');
     await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Kinder' } });
-    const commits = await git(repo.draftDir, ['rev-list', '--count', 'HEAD']);
+    const commits = await git(draftDir, ['rev-list', '--count', 'HEAD']);
     const realSnapshot = ctx.backend.snapshot.bind(ctx.backend);
     ctx.backend.snapshot = async (branch) => {
       const real = await realSnapshot(branch);
@@ -153,8 +153,8 @@ describe('rename_content and media files', () => {
     const result = await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
     expect(result.isError).toBe(true);
     expect(text(result)).toBe('Speichern fehlgeschlagen. Es wurde nichts geändert.');
-    expect(await git(repo.draftDir, ['rev-list', '--count', 'HEAD'])).toBe(commits);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['rev-list', '--count', 'HEAD'])).toBe(commits);
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('answers with the failure text instead of throwing when there is no content to read', async () => {
@@ -166,13 +166,13 @@ describe('rename_content and media files', () => {
   });
 
   it('renames the entry’s own media files and their references in the same commit', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir, 'webp', 'kiga-foto');
     await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Kinder' } });
-    const commits = Number(await git(repo.draftDir, ['rev-list', '--count', 'HEAD']));
+    const commits = Number(await git(draftDir, ['rev-list', '--count', 'HEAD']));
     const result = await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
     expect(text(result)).toContain('ID geändert');
-    const dir = repo.draftDir;
+    const dir = draftDir;
     expect(await exists(join(dir, 'media', 'kiga.webp'))).toBe(false);
     expect(await readFile(join(dir, 'media', 'minis.webp'), 'utf8')).toBe('kiga-foto');
     expect((await readEntry(directorySource(dir), 'teams', 'minis'))?.data.photo).toEqual({
@@ -188,7 +188,7 @@ describe('rename_content and media files', () => {
   });
 
   it('leaves a media file in place that another entry also uses', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir, 'webp');
     await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Kinder' } });
     const news = await saveNews(ctx, {
@@ -200,7 +200,7 @@ describe('rename_content and media files', () => {
     expect(news.isError).toBeUndefined();
     const result = await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
     expect(text(result)).toContain('ID geändert');
-    const dir = repo.draftDir;
+    const dir = draftDir;
     expect(await exists(join(dir, 'media', 'kiga.webp'))).toBe(true);
     expect(await exists(join(dir, 'media', 'minis.webp'))).toBe(false);
     expect((await readEntry(directorySource(dir), 'teams', 'minis'))?.data.photo).toMatchObject({
@@ -210,10 +210,10 @@ describe('rename_content and media files', () => {
   });
 
   it('refuses a new id whose media file name belongs to another entry', async () => {
-    const { ctx, pocDir, repo } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir, 'webp');
     await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Kinder' } });
-    const before = await snapshot(repo.draftDir);
+    const before = await snapshot(draftDir);
     const result = await renameContent(ctx, {
       collection: 'teams',
       id: 'kiga',
@@ -221,6 +221,6 @@ describe('rename_content and media files', () => {
     });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('media/konzentration-wurf.webp');
-    expect(await snapshot(repo.draftDir)).toEqual(before);
+    expect(await snapshot(draftDir)).toEqual(before);
   });
 });
