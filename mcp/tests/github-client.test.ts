@@ -94,43 +94,92 @@ describe('GitHubClient', () => {
     expect((error as GitHubConflict).message).toContain('Update is not a fast forward');
   });
 
-  it.each([500, 502, 503, 401, 403])('throws BackendUnavailableError for %i', async (status) => {
+  it.each([
+    [500, 'server'],
+    [502, 'server'],
+    [503, 'server'],
+    [401, 'auth'],
+    [403, 'forbidden'],
+  ] as const)('throws BackendUnavailableError for %i (reason %s)', async (status, reason) => {
     const { client } = clientWith(() => json(status, { message: `boom ${TOKEN}` }));
     const error = await rejection(client.request('GET', '/git/ref/heads/main'));
     expect(error).toBeInstanceOf(BackendUnavailableError);
     expect((error as Error).message).toBe(OUTAGE);
+    expect((error as BackendUnavailableError).diagnostics).toEqual({
+      reason,
+      status,
+      endpoint: 'repo',
+    });
     expect(String(error)).not.toContain(TOKEN);
+    expect(JSON.stringify(error)).not.toContain(TOKEN);
   });
 
-  it('throws BackendUnavailableError for a network error', async () => {
+  it('tells a missing permission apart from an outage', async () => {
+    const { client } = clientWith(() =>
+      json(403, { message: 'Resource not accessible by integration' }),
+    );
+    const error = await rejection(client.request('POST', '/git/blobs', { content: 'x' }));
+    expect(error).toBeInstanceOf(BackendUnavailableError);
+    expect((error as BackendUnavailableError).diagnostics?.reason).toBe('forbidden');
+  });
+
+  it('throws BackendUnavailableError for a network error, keeping only its name', async () => {
     const { client } = clientWith(() => {
       throw new TypeError(`fetch failed for Bearer ${TOKEN}`);
     });
     const error = await rejection(client.request('GET', '/git/ref/heads/main'));
     expect(error).toBeInstanceOf(BackendUnavailableError);
     expect((error as Error).message).toBe(OUTAGE);
+    expect((error as BackendUnavailableError).diagnostics).toEqual({
+      reason: 'network',
+      endpoint: 'repo',
+      errorName: 'TypeError',
+    });
     expect(String(error)).not.toContain(TOKEN);
+    expect(JSON.stringify(error)).not.toContain(TOKEN);
     expect(String((error as Error).cause ?? '')).not.toContain(TOKEN);
   });
 
   it.each([
     [403, { 'x-ratelimit-remaining': '0' }],
-    [429, { 'retry-after': '60' }],
     [403, { 'retry-after': '30' }],
-  ])('throws BackendUnavailableError for a rate limit (%i)', async (status, headers) => {
+    [429, { 'retry-after': '60' }],
+    [429, {}],
+  ])('throws BackendUnavailableError for a rate limit (%i %o)', async (status, headers) => {
     const { client } = clientWith(() => json(status, { message: 'rate limit' }, headers));
     const error = await rejection(client.request('GET', '/git/ref/heads/main'));
     expect(error).toBeInstanceOf(BackendUnavailableError);
     expect((error as Error).message).toContain('in einer Minute');
+    expect((error as BackendUnavailableError).diagnostics).toEqual({
+      reason: 'rate-limit',
+      status,
+      endpoint: 'repo',
+    });
     expect(String(error)).not.toContain(TOKEN);
   });
 
-  it('throws an error without the token for another failure', async () => {
+  it('throws BackendUnavailableError for a malformed success body', async () => {
+    const { client } = clientWith(
+      () => new Response('{"sha": "abc', { status: 200, headers: { 'content-type': 'text/html' } }),
+    );
+    const error = await rejection(client.request('GET', '/git/ref/heads/main'));
+    expect(error).toBeInstanceOf(BackendUnavailableError);
+    expect((error as Error).message).toBe(OUTAGE);
+    expect((error as BackendUnavailableError).diagnostics).toEqual({
+      reason: 'server',
+      status: 200,
+      endpoint: 'repo',
+    });
+  });
+
+  it('names only method and status for another failure, never the path or the token', async () => {
     const { client } = clientWith(() => json(400, { message: `bad ${TOKEN}` }));
-    const error = await rejection(client.request('POST', '/git/trees', {}));
+    const error = await rejection(client.request('POST', '/git/refs/heads/draft/erika', {}));
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(BackendUnavailableError);
     expect(String(error)).toContain('400');
+    expect(String(error)).toContain('POST');
+    expect(String(error)).not.toContain('erika');
     expect(String(error)).not.toContain(TOKEN);
   });
 

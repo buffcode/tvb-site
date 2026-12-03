@@ -45,14 +45,16 @@ function tokenServer(clock: { now: number }, lifetime = 60 * 60 * 1000) {
 }
 
 describe('githubAppAuth', () => {
-  it.each(['pkcs8', 'pkcs1'] as const)(
+  it.each(['pkcs8', 'pkcs1', 'pkcs1-escaped'] as const)(
     'asks for an installation token with an RS256 JWT (%s key)',
     async (form) => {
       const clock = { now: NOW };
       const { fetch, seen } = tokenServer(clock);
       const token = githubAppAuth({
         appId: '123456',
-        privateKeyPem: pem[form],
+        // A secret store may keep the line breaks as literal `\\n` sequences.
+        privateKeyPem:
+          form === 'pkcs1-escaped' ? pem.pkcs1.trim().replace(/\n/g, '\\n') : pem[form],
         installationId: '987',
         fetch,
         now: () => clock.now,
@@ -132,38 +134,93 @@ describe('githubAppAuth', () => {
   });
 
   it.each([
-    ['a server error', async () => new Response('{}', { status: 500 })],
-    ['a refused key', async () => new Response('{}', { status: 401 })],
-    ['an answer without a token', async () => new Response('{}', { status: 201 })],
+    [
+      'a server error',
+      () => new Response('{}', { status: 500 }),
+      { reason: 'server', status: 500 },
+    ],
+    ['a refused key', () => new Response('{}', { status: 401 }), { reason: 'auth', status: 401 }],
+    [
+      'a missing installation',
+      () => new Response('{}', { status: 404 }),
+      { reason: 'auth', status: 404 },
+    ],
+    [
+      'an answer without a token',
+      () => new Response('{}', { status: 201 }),
+      { reason: 'server', status: 201 },
+    ],
+    [
+      'a malformed answer',
+      () => new Response('{"token', { status: 201 }),
+      { reason: 'server', status: 201 },
+    ],
+    [
+      'a rate limit',
+      () => new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }),
+      { reason: 'rate-limit', status: 403 },
+    ],
+    ['a 429', () => new Response('{}', { status: 429 }), { reason: 'rate-limit', status: 429 }],
     [
       'a network error',
-      async () => {
+      () => {
         throw new TypeError('fetch failed');
       },
+      { reason: 'network', errorName: 'TypeError' },
     ],
-  ])('throws BackendUnavailableError without secrets for %s, then tries again', async (_, fail) => {
-    const clock = { now: NOW };
-    const server = tokenServer(clock);
-    let jwt = '';
+  ] as const)(
+    'throws BackendUnavailableError without secrets for %s, then tries again',
+    async (_, fail, diagnostics) => {
+      const clock = { now: NOW };
+      const server = tokenServer(clock);
+      let jwt = '';
+      let calls = 0;
+      const token = githubAppAuth({
+        appId: '1',
+        privateKeyPem: pem.pkcs8,
+        installationId: '2',
+        fetch: async (request) => {
+          calls += 1;
+          jwt = request.headers.get('authorization')!.replace(/^Bearer /, '');
+          return calls === 1 ? fail() : server.fetch(request);
+        },
+        now: () => clock.now,
+      });
+      const error = await token().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BackendUnavailableError);
+      expect((error as Error).message).toContain('in einer Minute');
+      expect((error as BackendUnavailableError).diagnostics).toEqual({
+        ...diagnostics,
+        endpoint: 'access_tokens',
+      });
+      const body = pem.pkcs8.split('\n')[1]!;
+      for (const text of [String(error), JSON.stringify(error)]) {
+        expect(text).not.toContain(jwt);
+        expect(text).not.toContain(jwt.split('.')[2]!);
+        expect(text).not.toContain(body);
+      }
+      expect(await token()).toMatch(/^tok-/);
+    },
+  );
+
+  it('gives callers asking at the same time one shared rejection', async () => {
     let calls = 0;
     const token = githubAppAuth({
       appId: '1',
       privateKeyPem: pem.pkcs8,
       installationId: '2',
-      fetch: async (request) => {
+      fetch: async () => {
         calls += 1;
-        jwt = request.headers.get('authorization')!.replace(/^Bearer /, '');
-        return calls === 1 ? fail() : server.fetch(request);
+        return new Response('{}', { status: 503 });
       },
-      now: () => clock.now,
+      now: () => NOW,
     });
-    const error = await token().catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(BackendUnavailableError);
-    expect((error as Error).message).toContain('in einer Minute');
-    const text = String(error);
-    expect(text).not.toContain(jwt);
-    expect(text).not.toContain(pem.pkcs8.split('\n')[1]!);
-    expect(await token()).toMatch(/^tok-/);
+    const results = await Promise.allSettled([token(), token(), token()]);
+    expect(calls).toBe(1);
+    const reasons = results.map((r) => (r.status === 'rejected' ? r.reason : undefined));
+    expect(reasons[0]).toBeInstanceOf(BackendUnavailableError);
+    expect(reasons[1]).toBe(reasons[0]);
+    expect(reasons[2]).toBe(reasons[0]);
   });
 
   it('rejects an unreadable key without echoing it', async () => {

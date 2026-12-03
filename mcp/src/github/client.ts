@@ -1,4 +1,4 @@
-import { BackendUnavailableError } from '../backend.ts';
+import { BackendUnavailableError, type BackendDiagnostics } from '../backend.ts';
 
 /** `fetch` taking a prepared request; injectable for tests and for the Worker runtime. */
 export type FetchLike = (input: Request) => Promise<Response>;
@@ -34,20 +34,42 @@ export const runtimeFetch: FetchLike = (request) => fetch(request);
 /** `baseUrl` without a trailing slash. */
 export const trimBase = (baseUrl: string): string => baseUrl.replace(/\/+$/, '');
 
-/** The response says the rate limit is used up (primary or secondary limit). */
+type Endpoint = NonNullable<BackendDiagnostics['endpoint']>;
+
+/** The response says the rate limit is used up: every 429, or a 403 with rate-limit headers. */
 const rateLimited = (response: Response): boolean =>
-  (response.status === 403 || response.status === 429) &&
-  (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'));
+  response.status === 429 ||
+  (response.status === 403 &&
+    (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')));
+
+/** An outage with diagnostics; the message is the German one for its reason. */
+export const outage = (diagnostics: BackendDiagnostics): BackendUnavailableError =>
+  new BackendUnavailableError(
+    diagnostics.reason === 'rate-limit' ? GITHUB_RATE_LIMITED : GITHUB_OUTAGE,
+    diagnostics,
+  );
+
+/** The outage for a fetch that threw; keeps only the error's name, its message may quote the request. */
+export const networkOutage = (error: unknown, endpoint: Endpoint): BackendUnavailableError =>
+  outage({
+    reason: 'network',
+    endpoint,
+    ...(error instanceof Error ? { errorName: error.name } : {}),
+  });
 
 /**
- * Maps a failed response to the error to throw: rate limit, 401/403/5xx → BackendUnavailableError.
+ * The outage for a failed response: rate limit, 401 (auth), 403 (forbidden), 5xx (server).
  * Returns undefined for any other status.
  */
-export function outageFor(response: Response): BackendUnavailableError | undefined {
-  if (rateLimited(response)) return new BackendUnavailableError(GITHUB_RATE_LIMITED);
-  if (response.status === 401 || response.status === 403 || response.status >= 500) {
-    return new BackendUnavailableError(GITHUB_OUTAGE);
-  }
+export function outageFor(
+  response: Response,
+  endpoint: Endpoint,
+): BackendUnavailableError | undefined {
+  const { status } = response;
+  if (rateLimited(response)) return outage({ reason: 'rate-limit', status, endpoint });
+  if (status === 401) return outage({ reason: 'auth', status, endpoint });
+  if (status === 403) return outage({ reason: 'forbidden', status, endpoint });
+  if (status >= 500) return outage({ reason: 'server', status, endpoint });
   return undefined;
 }
 
@@ -122,24 +144,28 @@ export class GitHubClient {
     let response: Response;
     try {
       response = await this.#fetch(request);
-    } catch {
+    } catch (error) {
       // The cause is dropped on purpose: a runtime may quote the request, token included.
-      throw new BackendUnavailableError(GITHUB_OUTAGE);
+      throw networkOutage(error, 'repo');
     }
 
+    const { status } = response;
     if (response.ok) {
-      const text = await response.text();
-      return text ? (JSON.parse(text) as T) : undefined;
+      try {
+        const text = await response.text();
+        return text ? (JSON.parse(text) as T) : undefined;
+      } catch {
+        throw outage({ reason: 'server', status, endpoint: 'repo' });
+      }
     }
-    if (response.status === 404) return undefined;
-    const outage = outageFor(response);
-    if (outage) throw outage;
-    const message = redact(await errorMessage(response), token);
-    if (response.status === 409 || response.status === 422) {
-      throw new GitHubConflict(response.status, message || `GitHub ${response.status}`);
+    if (status === 404) return undefined;
+    const unavailable = outageFor(response, 'repo');
+    if (unavailable) throw unavailable;
+    if (status === 409 || status === 422) {
+      const message = redact(await errorMessage(response), token);
+      throw new GitHubConflict(status, message || `GitHub ${status}`);
     }
-    throw new Error(
-      `GitHub answered ${response.status} to ${method} ${path}${message ? `: ${message}` : ''}`,
-    );
+    // Neither the path (draft branches carry editor names) nor GitHub's message.
+    throw new Error(`GitHub answered ${status} to ${method}`);
   }
 }

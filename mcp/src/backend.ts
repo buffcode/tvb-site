@@ -70,8 +70,28 @@ export class MergeCommitError extends Error {}
 /** `merge` refused; the message is German and safe to show. */
 export class MergeRefusedError extends Error {}
 
+/**
+ * Why a backend was unavailable, for operators: never a secret, a path or a remote message.
+ * `auth`: credentials refused; `forbidden`: a permission is missing; `server`: an error or
+ * malformed answer of the server; `network`: no answer; `rate-limit`: too many requests.
+ */
+export interface BackendDiagnostics {
+  reason: 'auth' | 'forbidden' | 'server' | 'network' | 'rate-limit';
+  status?: number;
+  endpoint?: 'access_tokens' | 'repo';
+  /** `name` of a network error (its message may quote the request). */
+  errorName?: string;
+}
+
 /** The storage could not be reached; the message is German and safe to show. */
-export class BackendUnavailableError extends Error {}
+export class BackendUnavailableError extends Error {
+  readonly diagnostics: BackendDiagnostics | undefined;
+  constructor(message: string, diagnostics?: BackendDiagnostics) {
+    super(message);
+    this.name = 'BackendUnavailableError';
+    this.diagnostics = diagnostics;
+  }
+}
 
 export interface ContentBackend {
   /** Current head of a branch; undefined when the branch does not exist. */

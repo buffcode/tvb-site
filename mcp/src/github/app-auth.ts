@@ -1,8 +1,8 @@
-import { BackendUnavailableError } from '../backend.ts';
 import {
   GITHUB_API,
-  GITHUB_OUTAGE,
   githubHeaders,
+  networkOutage,
+  outage,
   outageFor,
   runtimeFetch,
   trimBase,
@@ -49,8 +49,12 @@ function contentStart(der: Uint8Array, offset: number): number {
 }
 
 /** The DER of a PEM key as PKCS#8; a PKCS#1 key (GitHub's form) is wrapped into PKCS#8. */
-export function pkcs8Der(pem: string): Uint8Array<ArrayBuffer> {
-  const body = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+function pkcs8Der(pem: string): Uint8Array<ArrayBuffer> {
+  // A secret store may keep the line breaks as literal `\n` sequences.
+  const body = pem
+    .replace(/\\n/g, '\n')
+    .replace(/-----[^-]+-----/g, '')
+    .replace(/\s+/g, '');
   let der: Uint8Array<ArrayBuffer>;
   try {
     der = Uint8Array.from(atob(body), (char) => char.charCodeAt(0));
@@ -122,22 +126,28 @@ export function githubAppAuth(options: {
     let response: Response;
     try {
       response = await fetchFn(new Request(url, { method: 'POST', headers: githubHeaders(jwt) }));
-    } catch {
+    } catch (error) {
       // The cause is dropped on purpose: a runtime may quote the request, JWT included.
-      throw new BackendUnavailableError(GITHUB_OUTAGE);
+      throw networkOutage(error, 'access_tokens');
     }
-    if (!response.ok) throw outageFor(response) ?? new BackendUnavailableError(GITHUB_OUTAGE);
+    const { status } = response;
+    if (!response.ok) {
+      // Another 4xx (404, 422): the App ID, key or installation ID do not fit together.
+      throw (
+        outageFor(response, 'access_tokens') ??
+        outage({ reason: status < 500 ? 'auth' : 'server', status, endpoint: 'access_tokens' })
+      );
+    }
+    const malformed = () => outage({ reason: 'server', status, endpoint: 'access_tokens' });
     let body: unknown;
     try {
       body = await response.json();
     } catch {
-      throw new BackendUnavailableError(GITHUB_OUTAGE);
+      throw malformed();
     }
     const { token, expires_at: expiresAt } = (body ?? {}) as Record<string, unknown>;
     const expires = typeof expiresAt === 'string' ? Date.parse(expiresAt) : Number.NaN;
-    if (typeof token !== 'string' || !token || Number.isNaN(expires)) {
-      throw new BackendUnavailableError(GITHUB_OUTAGE);
-    }
+    if (typeof token !== 'string' || !token || Number.isNaN(expires)) throw malformed();
     cached = { token, refreshAt: expires - REFRESH_MARGIN_MS };
     return token;
   }
