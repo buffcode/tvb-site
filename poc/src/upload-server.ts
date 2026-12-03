@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { messagePage } from './static-server.ts';
@@ -208,21 +208,36 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
       preview.length <= MAX_PREVIEW_BYTES &&
       detectUploadType(preview) === 'jpg';
 
-    // Re-read right before writing: another request may have stored a file meanwhile.
-    const current = (await readRecord(recordPath)) ?? record;
-    if (current.file) return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
-    const file = `${id}.${type}`;
-    await writeFile(join(pocDir, 'uploads', file), main);
-    const previewFile = keepPreview ? `${id}-preview.jpg` : undefined;
-    if (previewFile && preview) await writeFile(join(pocDir, 'uploads', previewFile), preview);
-    await writeFile(
-      recordPath,
-      JSON.stringify(
-        { ...current, file, ...(previewFile ? { preview: previewFile } : {}) },
-        null,
-        2,
-      ),
-    );
+    // Only one request per link may store a file: the claim file is created exclusively, so a
+    // second simultaneous request fails here instead of writing a file of its own.
+    const claimPath = join(pocDir, 'uploads', `${id}.claim`);
+    try {
+      await writeFile(claimPath, '', { flag: 'wx' });
+    } catch {
+      return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
+    }
+    try {
+      const current = (await readRecord(recordPath)) ?? record;
+      if (current.file)
+        return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
+      const file = `${id}.${type}`;
+      await writeFile(join(pocDir, 'uploads', file), main);
+      const previewFile = keepPreview ? `${id}-preview.jpg` : undefined;
+      if (previewFile && preview) await writeFile(join(pocDir, 'uploads', previewFile), preview);
+      // Written to a temporary file and renamed, so a reader never sees half a record.
+      const temporary = `${recordPath}.tmp`;
+      await writeFile(
+        temporary,
+        JSON.stringify(
+          { ...current, file, ...(previewFile ? { preview: previewFile } : {}) },
+          null,
+          2,
+        ),
+      );
+      await rename(temporary, recordPath);
+    } finally {
+      await rm(claimPath, { force: true });
+    }
     return text(res, 200, 'ok');
   };
 }

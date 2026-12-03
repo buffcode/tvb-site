@@ -147,6 +147,16 @@ describe('upload server', () => {
     expect(await readRecordOf(pocDir)).toEqual(record);
   });
 
+  it('accepts only one of two simultaneous uploads to the same link', async () => {
+    const { port, pocDir } = await setup();
+    const results = await Promise.all([upload(port, WEBP), upload(port, jpeg(1000))]);
+    expect(results.map((result) => result.status).toSorted()).toEqual([200, 409]);
+    const winner = results[0]?.status === 200 ? 'webp' : 'jpg';
+    const loser = winner === 'webp' ? 'jpg' : 'webp';
+    expect((await readRecordOf(pocDir)).file).toBe(`${ID}.${winner}`);
+    await expect(readFile(join(pocDir, 'uploads', `${ID}.${loser}`))).rejects.toThrow();
+  });
+
   it('rejects wrong types, oversize bodies, unknown and expired ids', async () => {
     const { port } = await setup();
     expect((await upload(port, Buffer.from('plain text'))).status).toBe(415);
