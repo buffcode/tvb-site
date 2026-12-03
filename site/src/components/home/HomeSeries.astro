@@ -1,7 +1,7 @@
 ---
 import type { ContentStore, Section } from '@tvb/schema';
 import { currentEvent, eventBadge, newsExcerpt } from '../../lib/views.ts';
-import { SITE_PICTURES } from '../../lib/picture.ts';
+import { eventPicture } from '../../lib/picture.ts';
 import { today } from '../../lib/site.ts';
 import ContentItem from '../ContentItem.astro';
 import { eventEnd } from '@tvb/schema';
@@ -32,7 +32,7 @@ const venue = event && store.venues.find((entry) => entry.id === event.venue)?.n
           meta={eventMeta(event, venue)}
           badge={eventBadge(event)}
           text={event.description && newsExcerpt(event.description)}
-          picture={SITE_PICTURES.tournament}
+          picture={eventPicture(event.series)}
           action={{ href: section.series === 'jugendturnier' ? '/jugendturnier/' : `/termine/${event.id}/`, label: 'Zum Termin' }}
         />
       </div>

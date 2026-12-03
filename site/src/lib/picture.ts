@@ -27,3 +27,7 @@ export const SITE_PICTURES = {
   trial: sitePicture('bunte-baelle', 'Bunte Handbälle auf blauem Hallenboden vor dem Tor'),
   tournament: sitePicture('baelle-tor', 'Handbälle auf dem Hallenboden vor einem Tor'),
 } satisfies Record<string, Picture>;
+
+/** Events have no image field; only the youth tournament shows the site's tournament photo. */
+export const eventPicture = (series: string | undefined): Picture | undefined =>
+  series === 'jugendturnier' ? SITE_PICTURES.tournament : undefined;

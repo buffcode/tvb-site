@@ -2,7 +2,7 @@
 import { eventEnd, type ClubEvent, type ContentDocument, type Entry, type Sponsor, type Venue } from '@tvb/schema';
 import type { Crumb } from '../layouts/Base.astro';
 import TextPage from '../layouts/TextPage.astro';
-import { SITE_PICTURES } from '../lib/picture.ts';
+import { eventPicture } from '../lib/picture.ts';
 import { formatDate, formatEuro, mediaUrl } from '../lib/site.ts';
 import { eventBadge, eventTimeLabel } from '../lib/views.ts';
 import Markdown from './Markdown.astro';
@@ -21,8 +21,7 @@ const end = eventEnd(event);
 const dates = event.start === end ? formatDate(event.start) : `${formatDate(event.start)} bis ${formatDate(end)}`;
 const timeLabel = eventTimeLabel(event);
 const badge = eventBadge(event);
-// Events have no image field; the tournament shows the site's tournament photo.
-const picture = event.series === 'jugendturnier' ? SITE_PICTURES.tournament : undefined;
+const picture = eventPicture(event.series);
 const sections = [
   { id: 'ueberblick', text: 'Überblick', show: true },
   { id: 'kosten', text: 'Kosten und Fristen', show: event.fees.length > 0 || event.deadlines.length > 0 },
