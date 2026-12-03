@@ -70,6 +70,13 @@ export function altTextProblem(alt: unknown, file: string): string | undefined {
   return undefined;
 }
 
+/** The photo to send back with a new alt: file and stored caption, which a save replaces with the photo. */
+function photoInput(photo: unknown, file: string): string {
+  const caption = (photo as Record<string, unknown>).caption;
+  const kept = typeof caption === 'string' ? `, caption: ${JSON.stringify(caption)}` : '';
+  return `{ file: "${file}", alt: "…"${kept} }`;
+}
+
 function photoFile(value: unknown): string | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const file = (value as Record<string, unknown>).file;
@@ -94,7 +101,7 @@ function entryFindings(
   for (const [field, value] of Object.entries(data)) {
     const file = photoFile(value);
     if (file) {
-      const fix = `${tool} und ${field} { file: "${file}", alt: "…" } aufrufen`;
+      const fix = `${tool} und ${field} ${photoInput(value, file)} aufrufen`;
       const finding = altFinding(PHOTO_LABELS[field] ?? `Feld ${field}`, value, file, fix);
       if (finding) findings.push(finding);
     } else if (Array.isArray(value)) {
@@ -102,7 +109,7 @@ function entryFindings(
         const itemFile = photoFile(item);
         if (!itemFile) return;
         const number = index + 1;
-        const fix = `${tool} und der ganzen ${field} aufrufen (alle Fotos mit file, siehe get_content), Foto ${number} mit neuer Bildbeschreibung alt`;
+        const fix = `${tool} und der ganzen ${field} aufrufen (alle Fotos mit file und ihrer caption, siehe get_content), Foto ${number} mit neuer Bildbeschreibung alt`;
         const finding = altFinding(`Foto ${number} der Galerie`, item, itemFile, fix);
         if (finding) findings.push(finding);
       });
@@ -138,7 +145,7 @@ function homeFindings(home: unknown): Finding[] {
     const findings: Finding[] = [];
     const file = photoFile(image);
     if (file) {
-      const fix = `${resend} ${number} image mit { file: "${file}", alt: "…" }`;
+      const fix = `${resend} ${number} image mit ${photoInput(image, file)}`;
       const finding = altFinding(`${where}, Bild`, image, file, fix);
       if (finding) findings.push(finding);
     }

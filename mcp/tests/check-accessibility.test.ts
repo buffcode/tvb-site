@@ -73,6 +73,7 @@ describe('check_accessibility', () => {
         'image:',
         '  file: media/haende-am-ball.webp',
         '  alt: Bild',
+        '  caption: Seit 1912 am Ball',
         'gallery:',
         '  - file: media/trainer-pfeife.webp',
         '    alt: Trainer mit Pfeife am Spielfeldrand',
@@ -137,10 +138,10 @@ describe('check_accessibility', () => {
 
     const page = group(answer, 'Seite „Vereinsheim“ (pages/vereinsheim):');
     expect(page).toContain(
-      '- Bild (media/haende-am-ball.webp): Bildbeschreibung „Bild“ sagt nicht, was zu sehen ist.\n  So beheben: save_page mit id „vereinsheim“ und image { file: "media/haende-am-ball.webp", alt: "…" } aufrufen.',
+      '- Bild (media/haende-am-ball.webp): Bildbeschreibung „Bild“ sagt nicht, was zu sehen ist.\n  So beheben: save_page mit id „vereinsheim“ und image { file: "media/haende-am-ball.webp", alt: "…", caption: "Seit 1912 am Ball" } aufrufen.',
     );
     expect(page).toContain(
-      '- Foto 2 der Galerie (media/zweikampf.webp): Bildbeschreibung fehlt.\n  So beheben: save_page mit id „vereinsheim“ und der ganzen gallery aufrufen (alle Fotos mit file, siehe get_content), Foto 2 mit neuer Bildbeschreibung alt.',
+      '- Foto 2 der Galerie (media/zweikampf.webp): Bildbeschreibung fehlt.\n  So beheben: save_page mit id „vereinsheim“ und der ganzen gallery aufrufen (alle Fotos mit file und ihrer caption, siehe get_content), Foto 2 mit neuer Bildbeschreibung alt.',
     );
     expect(page).toContain(
       '- Text: Überschrift „Miete“ (###) überspringt eine Ebene: auf den Seitentitel folgt ##, nicht ###.\n  So beheben: save_page mit id „vereinsheim“ und dem korrigierten text aufrufen (vorher mit get_content lesen).',
