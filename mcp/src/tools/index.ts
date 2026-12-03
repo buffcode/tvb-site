@@ -291,7 +291,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Entwurf veröffentlichen',
       description:
-        'Übernimmt alle Änderungen des Entwurfs auf die Live-Seite. Nur nach ausdrücklicher Zustimmung der Person. Lehnt ab, solange eine Pflichtseite (impressum, datenschutz, praevention) noch Musterangaben aus der Vorlage enthält.',
+        'Übernimmt alle Änderungen des Entwurfs auf die Live-Seite. Nur nach ausdrücklicher Zustimmung der Person.',
       inputSchema: strictInput(),
       annotations: destructive,
     },

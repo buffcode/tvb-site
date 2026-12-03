@@ -5,9 +5,6 @@ import { git } from '../src/git.ts';
 import { statusFile, type BuildStatus } from '../src/status.ts';
 import { discardDraft, getPreview, publishDraft } from '../src/tools/draft.ts';
 import { saveNews } from '../src/tools/save-news.ts';
-import { savePage } from '../src/tools/save-page.ts';
-import { pagesWithPlaceholders } from '../src/legal.ts';
-import { REQUIRED_PAGE_IDS } from '@tvb/schema';
 import { createUpload } from '../src/uploads.ts';
 import { renameContent } from '../src/tools/rename.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
@@ -24,29 +21,8 @@ async function setStatus(pocDir: string, status: Partial<BuildStatus>) {
   await writeFile(path, JSON.stringify({ updatedAt: new Date().toISOString(), ...status }));
 }
 
-const MARKER = 'Musterangaben aus der Vorlage';
-const page = (title: string, body: string) =>
-  `---\ntitle: ${title}\nsection: legal\n---\n\n${body}\n`;
-
-/** Commits marker-free required pages on main, as the board would after filling them in. */
-async function withRealLegalPagesOnMain() {
-  const poc = await createTestPoc();
-  for (const id of REQUIRED_PAGE_IDS) {
-    await writeFile(join(poc.contentDir, 'pages', `${id}.md`), page(id, 'Echte Angaben.'));
-  }
-  await git(poc.contentDir, [
-    'commit',
-    '-q',
-    '-am',
-    'Echte Angaben',
-    '--author',
-    'V <v@localhost>',
-  ]);
-  return poc;
-}
-
 async function withDraft() {
-  const poc = await withRealLegalPagesOnMain();
+  const poc = await createTestPoc();
   await saveNews(poc.ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
   return { ...poc, head: await poc.repo.head() };
 }
@@ -157,78 +133,14 @@ async function greenBuild(ctx: Parameters<typeof publishDraft>[0], pocDir: strin
   await setStatus(pocDir, { commit: await ctx.repo.head(), state: 'ok' });
 }
 
-/** Commits template text with the marker into required pages on main, before the draft exists. */
-async function withPlaceholdersOnMain(ids: string[]) {
-  const poc = await createTestPoc();
-  for (const id of ids) {
-    await writeFile(
-      join(poc.contentDir, 'pages', `${id}.md`),
-      page(id, `${MARKER}. Bitte ersetzen.`),
-    );
-  }
-  await git(poc.contentDir, ['commit', '-q', '-am', 'Vorlage', '--author', 'V <v@localhost>']);
-  return poc;
-}
-
-describe('publish_draft and template placeholders', () => {
-  it('refuses while a required page holds the template marker and names the pages', async () => {
-    const { ctx, pocDir, contentDir } = await withPlaceholdersOnMain(['impressum', 'datenschutz']);
+describe('publish_draft and the required pages', () => {
+  it('publishes the template as shipped: open notes on the legal pages are editorial', async () => {
+    const { ctx, pocDir, contentDir } = await createTestPoc();
     await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
-    await greenBuild(ctx, pocDir);
-    const before = await git(contentDir, ['rev-parse', 'main']);
-
-    const result = await publishDraft(ctx);
-    expect(result.isError).toBe(true);
-    const message = text(result);
-    expect(message).toContain('Musterangaben');
-    expect(message).toContain('impressum');
-    expect(message).toContain('datenschutz');
-    expect(message).not.toContain('praevention');
-    expect(message).toContain('save_page');
-    expect(await git(contentDir, ['rev-parse', 'main'])).toBe(before);
-  });
-
-  it('reads the draft: replacing the text with save_page allows publishing', async () => {
-    const { ctx, pocDir, contentDir } = await withPlaceholdersOnMain(['impressum', 'datenschutz']);
-    await savePage(ctx, { id: 'impressum', text: 'Echte Angaben des Vereins.' });
-    await savePage(ctx, { id: 'datenschutz', text: 'Echte Datenschutzerklärung.' });
     await greenBuild(ctx, pocDir);
 
     const result = await publishDraft(ctx);
     expect(text(result)).toContain('Veröffentlicht');
     expect(await git(contentDir, ['rev-parse', 'main'])).toBe(await ctx.repo.head());
-  });
-
-  it('refuses when the draft brings the marker back although main is clean', async () => {
-    const { ctx, pocDir, contentDir } = await withRealLegalPagesOnMain();
-    await savePage(ctx, { id: 'praevention', text: `${MARKER}. Bitte ersetzen.` });
-    await greenBuild(ctx, pocDir);
-    const before = await git(contentDir, ['rev-parse', 'main']);
-
-    const result = await publishDraft(ctx);
-    expect(result.isError).toBe(true);
-    const message = text(result);
-    expect(message).toContain('praevention');
-    expect(message).not.toContain('impressum');
-    expect(await git(contentDir, ['rev-parse', 'main'])).toBe(before);
-  });
-
-  it('blocks the template as shipped until the board fills in the imprint', async () => {
-    const { ctx, pocDir } = await createTestPoc();
-    await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
-    await greenBuild(ctx, pocDir);
-    const message = text(await publishDraft(ctx));
-    expect(message).toContain('impressum');
-    expect(message).not.toContain('datenschutz');
-  });
-
-  it('skips a missing required page but fails closed on other git errors', async () => {
-    const { ctx } = await withRealLegalPagesOnMain();
-    await git(await ctx.repo.ensureDraft(), ['rm', '-q', 'pages/praevention.md']);
-    await git(ctx.repo.draftDir, ['commit', '-q', '-m', 'weg', '--author', 'E <e@localhost>']);
-    expect(await pagesWithPlaceholders(ctx.repo.draftDir, await ctx.repo.head())).toEqual([]);
-    await expect(
-      pagesWithPlaceholders(ctx.repo.draftDir, '0123456789abcdef0123456789abcdef01234567'),
-    ).rejects.toThrow();
   });
 });
