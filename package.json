@@ -12,7 +12,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p schema/tsconfig.json && tsc -p mcp/tsconfig.json && tsc -p poc/tsconfig.json && npm run -s check -w site",
+    "typecheck": "tsc -p schema/tsconfig.json && tsc -p mcp/tsconfig.json && tsc -p poc/tsconfig.json && tsc -p deploy/tsconfig.json && npm run -s check -w site",
     "build": "npm run build -w site",
     "e2e": "npm run e2e -w site",
     "test": "vitest run",
@@ -20,6 +20,7 @@
     "poc:init": "node poc/src/init.ts",
     "poc": "node poc/src/main.ts",
     "validate": "node schema/src/cli/validate.ts",
+    "seed:content": "node deploy/seed-content-repo.ts",
     "prepare": "husky"
   },
   "devDependencies": {

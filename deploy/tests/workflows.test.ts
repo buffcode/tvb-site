@@ -72,3 +72,44 @@ describe('tvb-site CI', () => {
     }
   });
 });
+
+describe('tvb-content build workflow', () => {
+  const build = loadWorkflow('deploy/content-repo/.github/workflows/build.yml');
+  const steps = build.jobs.build!.steps;
+  const index = (match: (step: Step) => boolean) => steps.findIndex(match);
+
+  it('builds main and drafts on push, nightly and on demand, read-only', () => {
+    expect(build.on.push).toEqual({ branches: ['main', 'draft/**'] });
+    expect(build.on.schedule).toEqual([{ cron: '15 23 * * *' }, { cron: '15 0 * * *' }]);
+    expect(build.on).toHaveProperty('workflow_dispatch');
+    expect(build.permissions).toEqual({ contents: 'read' });
+  });
+
+  it('checks out the site code from main of SITE_REPOSITORY', () => {
+    const site = steps.find((step) => step.with?.path === 'site-repo');
+    expect(site?.with).toMatchObject({ repository: '${{ vars.SITE_REPOSITORY }}', ref: 'main' });
+  });
+
+  it('validates before it builds and builds before it deploys', () => {
+    const target = index((step) => step.run?.includes('pages-target.ts') === true);
+    const validate = index((step) => step.run?.startsWith('npm run validate') === true);
+    const buildStep = index((step) => step.run === 'npm run build');
+    const deploy = index((step) => step.uses?.startsWith('cloudflare/wrangler-action@') === true);
+    expect(target).toBeGreaterThan(-1);
+    expect(validate).toBeGreaterThan(target);
+    expect(buildStep).toBeGreaterThan(validate);
+    expect(deploy).toBeGreaterThan(buildStep);
+  });
+
+  it('passes the target to the build and the deploy', () => {
+    const buildStep = steps.find((step) => step.run === 'npm run build');
+    expect(buildStep?.env).toMatchObject({
+      SITE_URL: '${{ steps.target.outputs.site_url }}',
+      SITE_PREVIEW: '${{ steps.target.outputs.preview }}',
+      SITE_NOINDEX: '${{ steps.target.outputs.noindex }}',
+    });
+    const deploy = steps.find((step) => step.uses?.startsWith('cloudflare/wrangler-action@'));
+    expect(String(deploy?.with?.command)).toContain('--branch=${{ steps.target.outputs.branch }}');
+    expect(deploy?.with?.apiToken).toBe('${{ secrets.CLOUDFLARE_API_TOKEN }}');
+  });
+});
