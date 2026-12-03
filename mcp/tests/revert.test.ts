@@ -10,6 +10,9 @@ const AUTHOR = { name: 'Erika Muster', email: 'erika@example.org' };
 const BRANCH = 'draft/erika';
 const decode = (bytes: string | Uint8Array) =>
   typeof bytes === 'string' ? bytes : new TextDecoder().decode(bytes);
+/** Like `decode`, but keeps a byte order mark. */
+const decodeWithBom = (bytes: string | Uint8Array) =>
+  typeof bytes === 'string' ? bytes : new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 
 /** Commits `writes` on the draft; returns the new head. */
 async function commit(backend: LocalGitBackend, writes: { path: string; content: string }[]) {
@@ -208,6 +211,20 @@ describe('revertChanges', () => {
     expect(await revertChanges(backend, (await backend.snapshot(BRANCH))!, a)).toEqual({
       ok: false,
     });
+  });
+
+  it('keeps a UTF-8 byte order mark when it merges', async () => {
+    const { backend } = await createTestPoc();
+    await backend.createBranch(BRANCH, 'main');
+    const bom = '\uFEFF';
+    await commit(backend, [{ path: 'teams/bom.yaml', content: `${bom}a\nb\nc\nd\ne\n` }]);
+    const a = await commit(backend, [{ path: 'teams/bom.yaml', content: `${bom}a\nB\nc\nd\ne\n` }]);
+    await backend.merge(BRANCH, a, 'main');
+    await commit(backend, [{ path: 'teams/bom.yaml', content: `${bom}a\nB\nc\nd\nE\n` }]);
+    const result = await revertChanges(backend, (await backend.snapshot(BRANCH))!, a);
+    expect(result.ok && result.writes.map((w) => [w.path, decodeWithBom(w.content)])).toEqual([
+      ['teams/bom.yaml', `${bom}a\nb\nc\nd\nE\n`],
+    ]);
   });
 
   it('reports a conflict for a merge commit', async () => {

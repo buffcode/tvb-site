@@ -90,4 +90,13 @@ describe('overlaySnapshot', () => {
     expect(await next.list('teams')).toEqual([{ name: 'c.yaml', kind: 'file' }]);
     expect(await next.list('teams/alt')).toBeUndefined();
   });
+
+  it('reads written bytes as text with their byte order mark, like a file on disk', async () => {
+    const next = overlaySnapshot(
+      snapshotOf({}),
+      [{ path: 'teams/bom.yaml', content: new TextEncoder().encode('\uFEFFname: A\n') }],
+      [],
+    );
+    expect(await next.readText('teams/bom.yaml')).toBe('\uFEFFname: A\n');
+  });
 });

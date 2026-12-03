@@ -2,11 +2,15 @@ import { MergeCommitError, type ContentBackend, type FileWrite, type Snapshot } 
 import { sameBytes } from './bytes.ts';
 import { merge3 } from './merge3.ts';
 
-/** The bytes as text, or undefined for binary content (a NUL byte or invalid UTF-8, as git decides). */
+/**
+ * The bytes as text, byte order mark included; undefined when they cannot be merged as lines: a NUL
+ * byte (git's sign of binary content, though git only looks at the first 8000 bytes) or invalid
+ * UTF-8 (the merge compares decoded lines).
+ */
 function asText(bytes: Uint8Array): string | undefined {
   if (bytes.includes(0)) return undefined;
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return undefined;
   }

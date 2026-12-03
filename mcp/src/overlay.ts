@@ -51,7 +51,9 @@ export function overlaySnapshot(
     async readText(path) {
       const content = written.get(path);
       if (content !== undefined)
-        return typeof content === 'string' ? content : new TextDecoder().decode(content);
+        return typeof content === 'string'
+          ? content
+          : new TextDecoder('utf-8', { ignoreBOM: true }).decode(content);
       return deleted.has(path) ? undefined : base.readText(path);
     },
     async readBytes(path) {

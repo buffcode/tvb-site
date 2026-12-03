@@ -1,7 +1,10 @@
 /**
- * Three-way merge of texts, line by line, with the rules of `git merge-file`: changes of the two
- * sides that overlap or touch (no unchanged line between them) conflict unless both sides changed
- * them the same way. Plain TypeScript without Node APIs, so it also runs in a Worker.
+ * Three-way merge of texts, line by line, with git's merge rules: changes of the two sides that
+ * overlap or touch (no unchanged line between them) conflict unless both sides changed them the
+ * same way. The diffs are Myers diffs plus git's compaction of change runs, not xdiff itself, so on
+ * highly repetitive text they may align differently from `git merge-file` and then give a conflict
+ * where git merges, or the reverse; a clean merge never loses either side's edits. Plain TypeScript
+ * without Node APIs, so it also runs in a Worker.
  */
 
 export type Merge3Result = { ok: true; text: string } | { ok: false };

@@ -1,19 +1,25 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { merge3 } from '../src/merge3.ts';
 import { TEMPLATE_DIR } from './helpers.ts';
 
-/** What `git merge-file -p ours base theirs` makes of the three texts. */
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/** What `git merge-file -p ours base theirs` makes of the three texts; a git crash throws. */
 async function gitMergeFile(
   base: string,
   ours: string,
   theirs: string,
 ): Promise<{ ok: true; text: string } | { ok: false }> {
   const dir = await mkdtemp(join(tmpdir(), 'tvb-merge3-'));
+  tempDirs.push(dir);
   const files = { base, ours, theirs };
   for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
   return new Promise((resolve, reject) => {
@@ -30,6 +36,9 @@ async function gitMergeFile(
     );
   });
 }
+
+/** One line per name. */
+const joinLines = (...names: string[]) => names.map((name) => `${name}\n`).join('');
 
 const kiga = await readFile(join(TEMPLATE_DIR, 'teams/kiga.yaml'), 'utf8');
 const edit = (text: string, from: string, to: string): string => {
@@ -140,10 +149,13 @@ describe('merge3', () => {
   });
 
   it('agrees with git merge-file on random edits of short texts with repeated lines', () => {
-    let seed = 7;
-    const random = (n: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
+    // mulberry32: a small seeded generator, the same sequence on every run.
+    let state = 7;
+    const random = (n: number): number => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), state | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) % n;
     };
     const mutate = (lines: string[]) => {
       const out = [...lines];
@@ -157,6 +169,7 @@ describe('merge3', () => {
       return out;
     };
     const dir = mkdtempSync(join(tmpdir(), 'tvb-merge3-'));
+    tempDirs.push(dir);
     const differing: string[] = [];
     for (let run = 0; run < 200; run += 1) {
       const base = Array.from({ length: 3 + random(12) }, () => `l${random(5)}`);
@@ -173,7 +186,10 @@ describe('merge3', () => {
           encoding: 'utf8',
         });
         expected = { ok: true, text };
-      } catch {
+      } catch (error) {
+        // Exit codes 1 to 127 count the conflicts; anything else is a failure of git itself.
+        const status = (error as { status?: number | null }).status;
+        if (typeof status !== 'number' || status < 1 || status >= 128) throw error;
         expected = { ok: false };
       }
       if (JSON.stringify(merge3(b, o, t)) !== JSON.stringify(expected)) {
@@ -182,4 +198,49 @@ describe('merge3', () => {
     }
     expect(differing).toEqual([]);
   });
+
+  // Inputs (found with other seeds) where the diffs align repeated lines unlike xdiff. Both sides'
+  // edits are in every clean result; only whether git or merge3 calls it a conflict differs.
+  const knownDifferent: {
+    title: string;
+    base: string;
+    ours: string;
+    theirs: string;
+    merged: { ok: true; text: string } | { ok: false };
+    git: 'clean' | 'conflict';
+  }[] = [
+    {
+      title: 'merge3 merges, git conflicts: both delete the last l0, ours also rewrites l3 l4',
+      base: joinLines('l2', 'l3', 'l4', 'l4', 'l0', 'l0'),
+      ours: joinLines('l2', 'c2', 'c1', 'l4', 'l0'),
+      theirs: joinLines('l2', 'l3', 'l4', 'l4', 'l0'),
+      merged: { ok: true, text: joinLines('l2', 'c2', 'c1', 'l4', 'l0') },
+      git: 'conflict',
+    },
+    {
+      title: 'merge3 merges, git conflicts: both drop an l2, theirs changes l1, ours the end',
+      base: joinLines('l2', 'l4', 'l1', 'l0', 'l2', 'l2', 'l2', 'l2', 'l4', 'l4', 'l4', 'l4', 'l1'),
+      ours: joinLines('l2', 'l4', 'l1', 'l0', 'l2', 'l2', 'l2', 'l4', 'l4', 'c2', 'l4'),
+      theirs: joinLines('l2', 'l4', 'c2', 'l0', 'l2', 'l2', 'l2', 'l4', 'l4', 'l4', 'l4', 'l1'),
+      merged: {
+        ok: true,
+        text: joinLines('l2', 'l4', 'c2', 'l0', 'l2', 'l2', 'l2', 'l4', 'l4', 'c2', 'l4'),
+      },
+      git: 'conflict',
+    },
+    {
+      title: 'merge3 conflicts, git merges: an insert among repeated l4',
+      base: joinLines('l2', 'l4', 'l4', 'l4', 'l0', 'l0', 'l2', 'l4', 'l2', 'l3', 'l1', 'l2'),
+      ours: joinLines('l2', 'l4', 'n2', 'l4', 'l4', 'l0', 'l0', 'l2', 'l4', 'l2', 'l3', 'l1', 'l2'),
+      theirs: joinLines('l2', 'c0', 'l4', 'l4', 'l0', 'c2', 'l2', 'l4', 'l2', 'l3', 'l1', 'c1'),
+      merged: { ok: false },
+      git: 'clean',
+    },
+  ];
+  for (const { title, base, ours, theirs, merged, git } of knownDifferent) {
+    it(`differs from git merge-file as pinned: ${title}`, async () => {
+      expect(merge3(base, ours, theirs)).toEqual(merged);
+      expect((await gitMergeFile(base, ours, theirs)).ok).toBe(git === 'clean');
+    });
+  }
 });
