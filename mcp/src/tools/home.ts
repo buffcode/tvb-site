@@ -117,6 +117,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
     const { alt, caption, ...source } = image as Record<string, unknown>;
     const uploadId = typeof source.uploadId === 'string' ? source.uploadId : undefined;
     const resolved = await resolveMedia(ctx, dir, {
+      owner: HOME_FILE,
       entryId: 'home',
       field: uploadId ? `${String(section.type)}-${uploadId.slice(0, 8)}` : String(section.type),
       input: source,

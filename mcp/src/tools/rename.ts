@@ -7,9 +7,11 @@ import {
   collections,
   type CollectionName,
 } from '@tvb/schema';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile, type RawEntry } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
+import { planMediaRename } from '../media.ts';
 import { renameRedirects } from '../redirects.ts';
 import {
   rewriteLinks,
@@ -50,7 +52,18 @@ function defaultId(collection: CollectionName, entry: RawEntry): string {
   return typeof name === 'string' ? slugify(name) : '';
 }
 
-/** Changes an entry's id (file name, address) and every reference to it in one commit. */
+function mapStrings(value: unknown, map: (text: string) => string): unknown {
+  if (typeof value === 'string') return map(value);
+  if (Array.isArray(value)) return value.map((item) => mapStrings(item, map));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, mapStrings(item, map)]),
+    );
+  }
+  return value;
+}
+
+/** Changes an entry's id (file name, address, own media files) and every reference to it in one commit. */
 export async function renameContent(
   ctx: ToolContext,
   input: RenameContentInput,
@@ -77,6 +90,11 @@ export async function renameContent(
     return fail(`Die ID "${newId}" ist schon vergeben.`);
   }
 
+  const media = await planMediaRename(dir, collection, id, newId);
+  if (!media.ok) return fail(media.message);
+  const renameFiles = (value: string): string =>
+    media.moves.reduce((text, move) => text.replaceAll(move.from, move.to), value);
+
   const writes: { collection: CollectionName; id: string; entry: RawEntry }[] = [];
   for (const holder of COLLECTION_NAMES) {
     for (const holderId of await listIds(dir, holder)) {
@@ -91,7 +109,15 @@ export async function renameContent(
       ) as Record<string, unknown>;
       const body = rewriteLinks(entry.body, collection, id, newId);
       const changed = JSON.stringify(data) !== JSON.stringify(entry.data) || body !== entry.body;
-      if (isSelf) writes.push({ collection, id: newId, entry: { data, body } });
+      if (isSelf)
+        writes.push({
+          collection,
+          id: newId,
+          entry: {
+            data: mapStrings(data, renameFiles) as Record<string, unknown>,
+            body: renameFiles(body),
+          },
+        });
       else if (changed)
         writes.push({
           collection: holder,
@@ -125,7 +151,8 @@ export async function renameContent(
   return saveChanges(ctx, {
     writes,
     rootFiles,
-    removeFiles: [entryPath(collection, id)],
+    extraFiles: media.moves.map((move) => ({ path: move.to, source: join(dir, move.from) })),
+    removeFiles: [entryPath(collection, id), ...media.moves.map((move) => move.from)],
     updateRedirects: redirects,
     message: `${label}: ID ${id} → ${newId}`,
     success:

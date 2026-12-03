@@ -14,7 +14,13 @@ async function receive(pocDir: string, ext: string): Promise<string> {
   return id;
 }
 
-const base = { entryId: 'damen-1', field: 'photo', main: true, kinds: ['image' as const] };
+const base = {
+  owner: 'teams/damen-1',
+  entryId: 'damen-1',
+  field: 'photo',
+  main: true,
+  kinds: ['image' as const],
+};
 
 describe('resolveMedia', () => {
   it('requires exactly one of uploadId and file', async () => {
@@ -63,6 +69,7 @@ describe('resolveMedia', () => {
     const dir = await ctx.repo.ensureDraft();
     const uploadId = await receive(pocDir, 'png');
     const result = await resolveMedia(ctx, dir, {
+      owner: 'sponsors/beispiel',
       entryId: 'beispiel',
       field: 'logo',
       kinds: ['image'],

@@ -1,7 +1,7 @@
 import { ID_PATTERN, type CollectionName, type Redirect } from '@tvb/schema';
 import { readEntry } from './content-files.ts';
 import type { ToolContext } from './context.ts';
-import { resolveMedia, type MediaKind } from './media.ts';
+import { mediaOwner, resolveMedia, type MediaKind } from './media.ts';
 import { fail, type ToolResult } from './result.ts';
 import { saveEntry } from './save-entry.ts';
 import { slugify } from './slug.ts';
@@ -122,6 +122,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     const { alt, caption, ...rest } = (media.input ?? {}) as Record<string, unknown>;
     const source = media.photo ? rest : media.input;
     const resolved = await resolveMedia(ctx, dir, {
+      owner: mediaOwner(collection, id),
       entryId: id,
       field: media.field,
       input: source,
