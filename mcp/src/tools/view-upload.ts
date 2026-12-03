@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { toBase64 } from '../bytes.ts';
 import type { ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
-import { findViewableUpload } from '../uploads.ts';
+import { MISSING_UPLOAD_FILE, findViewableUpload } from '../uploads.ts';
 
 export const viewUploadShape = {
   uploadId: z.string().describe('ID aus request_upload'),
@@ -11,9 +11,6 @@ export const viewUploadShape = {
 export interface ViewUploadInput {
   uploadId: string;
 }
-
-const MISSING_FILE =
-  'Die hochgeladene Datei fehlt. Bitte request_upload erneut aufrufen und die Datei noch einmal hochladen.';
 
 const MIME_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -32,7 +29,7 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
       ? `Diese Datei wurde schon als ${upload.usedAs} gespeichert; zum erneuten Verwenden file: "${upload.usedAs}" angeben. `
       : 'Diese Datei wurde schon verwendet; für ein weiteres Foto request_upload erneut aufrufen. ';
   if (upload.ext === 'pdf') {
-    if (!(await ctx.uploads.bytes(uploadId, 'file'))) return fail(MISSING_FILE);
+    if (!(await ctx.uploads.bytes(uploadId, 'file'))) return fail(MISSING_UPLOAD_FILE);
     return {
       content: [
         {
@@ -46,7 +43,7 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
   }
   const preview = await ctx.uploads.bytes(uploadId, 'preview');
   const image = preview ?? (await ctx.uploads.bytes(uploadId, 'file'));
-  if (!image) return fail(MISSING_FILE);
+  if (!image) return fail(MISSING_UPLOAD_FILE);
   const mimeType = preview ? 'image/jpeg' : (MIME_TYPES[upload.ext] ?? 'image/jpeg');
   return {
     content: [

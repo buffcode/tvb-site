@@ -5,6 +5,8 @@ import { UPLOAD_ID, type UploadRecord, type UploadStore } from '../src/upload-st
 export interface UploadStoreHarness {
   store: UploadStore;
   receive(id: string, file: string, bytes: Uint8Array, preview?: Uint8Array): Promise<void>;
+  /** Overwrites fields of a stored record, as a tampered or broken record would look. */
+  patch(id: string, fields: Partial<UploadRecord>): Promise<void>;
 }
 
 /** The behaviour every `UploadStore` must show; run it against each implementation. */
@@ -55,6 +57,15 @@ export function describeUploadStore(name: string, create: () => Promise<UploadSt
       const id = await store.create('erika@example.org');
       await receive(id, `${id}.pdf`, new Uint8Array([9]));
       expect(await store.bytes(id, 'file')).toEqual(new Uint8Array([9]));
+      expect(await store.bytes(id, 'preview')).toBeUndefined();
+    });
+
+    it('has no bytes for a record naming an invalid path', async () => {
+      const { store, receive, patch } = await create();
+      const id = await store.create('erika@example.org');
+      await receive(id, '../x.png', new Uint8Array([1]), new Uint8Array([2]));
+      expect(await store.bytes(id, 'file')).toBeUndefined();
+      await patch(id, { preview: '../x.png' });
       expect(await store.bytes(id, 'preview')).toBeUndefined();
     });
 

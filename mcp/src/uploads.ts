@@ -1,7 +1,9 @@
 import type { Editor } from './config.ts';
-import type { UploadRecord, UploadStore } from './upload-store.ts';
+import { UPLOAD_FILE, type UploadRecord, type UploadStore } from './upload-store.ts';
 
-const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
+/** The record names a file, but its bytes are gone. */
+export const MISSING_UPLOAD_FILE =
+  'Die hochgeladene Datei fehlt. Bitte request_upload erneut aufrufen und die Datei noch einmal hochladen.';
 
 export type ResolvedUpload =
   | { ok: true; ext: string }

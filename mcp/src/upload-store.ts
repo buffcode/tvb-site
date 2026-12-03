@@ -1,4 +1,6 @@
 export const UPLOAD_ID = /^[0-9a-f]{32}$/;
+/** The name of an uploaded file, `<id>.<ext>`; the group is the extension. */
+export const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
 
 /**
  * An upload: `file` and `preview` (`<id>-preview.jpg`, a small JPEG of a photo, sent in the same request)

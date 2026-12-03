@@ -20,5 +20,12 @@ describeUploadStore('LocalUploadStore', async () => {
         JSON.stringify({ ...record, file, ...(preview ? { preview: `${id}-preview.jpg` } : {}) }),
       );
     },
+    async patch(id, fields) {
+      const record = await store.record(id);
+      await writeFile(
+        join(pocDir, 'uploads', `${id}.json`),
+        JSON.stringify({ ...record, ...fields }),
+      );
+    },
   };
 });

@@ -1,9 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { UPLOAD_ID, type UploadRecord, type UploadStore } from './upload-store.ts';
+import { UPLOAD_FILE, UPLOAD_ID, type UploadRecord, type UploadStore } from './upload-store.ts';
 
 const LIFETIME_MS = 30 * 60_000;
-const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
 
 /** Uploads in `<pocDir>/uploads`: `<id>.json`, `<id>.<ext>` and `<id>-preview.jpg`, as the poc upload server writes them. */
 export class LocalUploadStore implements UploadStore {

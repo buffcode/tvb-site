@@ -11,10 +11,7 @@ import type { Snapshot } from './backend.ts';
 import { listIds, readEntry, readRootFile } from './content-files.ts';
 import type { ToolContext } from './context.ts';
 import type { ExtraFile } from './save-entry.ts';
-import { resolveUpload } from './uploads.ts';
-
-const MISSING_UPLOAD =
-  'Die hochgeladene Datei fehlt. Bitte request_upload erneut aufrufen und die Datei noch einmal hochladen.';
+import { MISSING_UPLOAD_FILE, resolveUpload } from './uploads.ts';
 
 export type MediaKind = 'image' | 'pdf';
 
@@ -223,7 +220,7 @@ export async function resolveMedia(
     return { ok: false, message: `${options.field}: ${kindMessage(options.kinds)}` };
   }
   const bytes = await ctx.uploads.bytes(uploadId ?? '', 'file');
-  if (!bytes) return { ok: false, message: MISSING_UPLOAD };
+  if (!bytes) return { ok: false, message: MISSING_UPLOAD_FILE };
   const kept = new Set(options.kept ?? []);
   const usedElsewhere = (stem: string) =>
     KNOWN_EXTENSIONS.some((ext) => kept.has(`media/${stem}.${ext}`));

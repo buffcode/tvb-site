@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { draftSnapshot } from '../src/context.ts';
@@ -95,5 +95,18 @@ describe('resolveMedia', () => {
     const draft = await draftSnapshot(ctx);
     const result = await resolveMedia(ctx, draft, { ...base, input: { uploadId: 'b'.repeat(32) } });
     expect(result).toEqual({ ok: false, message: 'Unbekannte Upload-ID.' });
+  });
+
+  it('refuses an upload whose file is gone, in German', async () => {
+    const { ctx, pocDir } = await createTestPoc();
+    const draft = await draftSnapshot(ctx);
+    const uploadId = await receive(pocDir, 'webp');
+    await rm(join(pocDir, 'uploads', `${uploadId}.webp`));
+    const result = await resolveMedia(ctx, draft, { ...base, input: { uploadId } });
+    expect(result).toEqual({
+      ok: false,
+      message:
+        'Die hochgeladene Datei fehlt. Bitte request_upload erneut aufrufen und die Datei noch einmal hochladen.',
+    });
   });
 });
