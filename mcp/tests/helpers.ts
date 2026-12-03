@@ -6,6 +6,8 @@ import { ContentRepo } from '../src/content-repo.ts';
 import { draftSnapshot, type ToolContext } from '../src/context.ts';
 import { git } from '../src/git.ts';
 import { LocalGitBackend } from '../src/local-backend.ts';
+import { LocalUploadStore } from '../src/local-uploads.ts';
+import type { UploadRecord } from '../src/upload-store.ts';
 
 export const TEMPLATE_DIR = resolve(import.meta.dirname, '../../content-template');
 
@@ -57,6 +59,14 @@ export function contextFor(config: Config, options: { pushTimeoutMs?: number } =
     repo,
     backend,
     author: { name: config.editor.name, email: config.editor.email },
+    uploads: new LocalUploadStore(config.pocDir),
   };
   return { repo, backend, ctx };
+}
+
+/** A new upload record for `forEditor` in `pocDir`, as `request_upload` makes one. */
+export async function createUpload(pocDir: string, forEditor: Editor, now = new Date()) {
+  const store = new LocalUploadStore(pocDir, () => now);
+  const id = await store.create(forEditor.email);
+  return (await store.record(id)) as UploadRecord;
 }

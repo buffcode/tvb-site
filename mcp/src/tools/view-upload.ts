@@ -1,5 +1,5 @@
-import { access, readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { toBase64 } from '../bytes.ts';
 import type { ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { findViewableUpload } from '../uploads.ts';
@@ -21,19 +21,10 @@ const MIME_TYPES: Record<string, string> = {
   webp: 'image/webp',
 };
 
-async function readOptional(path: string | undefined): Promise<Buffer | undefined> {
-  if (!path) return undefined;
-  try {
-    return await readFile(path);
-  } catch {
-    return undefined;
-  }
-}
-
 /** Shows Claude an uploaded photo (its small preview, else the file itself) before it writes the alt text. */
 export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Promise<ToolResult> {
   const { uploadId } = input;
-  const upload = await findViewableUpload(ctx.config.pocDir, uploadId, ctx.config.editor);
+  const upload = await findViewableUpload(ctx.uploads, uploadId, ctx.config.editor);
   if (!upload.ok) return fail(upload.message);
   const usedNote = !upload.used
     ? ''
@@ -41,13 +32,7 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
       ? `Diese Datei wurde schon als ${upload.usedAs} gespeichert; zum erneuten Verwenden file: "${upload.usedAs}" angeben. `
       : 'Diese Datei wurde schon verwendet; für ein weiteres Foto request_upload erneut aufrufen. ';
   if (upload.ext === 'pdf') {
-    if (
-      !(await access(upload.path).then(
-        () => true,
-        () => false,
-      ))
-    )
-      return fail(MISSING_FILE);
+    if (!(await ctx.uploads.bytes(uploadId, 'file'))) return fail(MISSING_FILE);
     return {
       content: [
         {
@@ -59,8 +44,8 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
       ],
     };
   }
-  const preview = await readOptional(upload.previewPath);
-  const image = preview ?? (await readOptional(upload.path));
+  const preview = await ctx.uploads.bytes(uploadId, 'preview');
+  const image = preview ?? (await ctx.uploads.bytes(uploadId, 'file'));
   if (!image) return fail(MISSING_FILE);
   const mimeType = preview ? 'image/jpeg' : (MIME_TYPES[upload.ext] ?? 'image/jpeg');
   return {
@@ -72,7 +57,7 @@ export async function viewUpload(ctx: ToolContext, input: ViewUploadInput): Prom
           'Beschreibe der Person kurz, was du siehst, und schreibe daraus die Bildbeschreibung (alt) für das save_*-Werkzeug. ' +
           'Sind Kinder oder Jugendliche erkennbar, frage die Person, ob die Einwilligung vorliegt (Regel 2), bevor du das Foto speicherst.',
       },
-      { type: 'image', mimeType, data: image.toString('base64') },
+      { type: 'image', mimeType, data: toBase64(image) },
     ],
   };
 }

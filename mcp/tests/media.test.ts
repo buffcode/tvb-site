@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { draftSnapshot } from '../src/context.ts';
 import { resolveMedia } from '../src/media.ts';
-import { createUpload } from '../src/uploads.ts';
-import { createTestPoc, editor } from './helpers.ts';
+import { createTestPoc, createUpload, editor } from './helpers.ts';
 
 async function receive(pocDir: string, ext: string): Promise<string> {
   const { id } = await createUpload(pocDir, editor);

@@ -8,12 +8,21 @@ const GIT_ALLOWED = new Set(['local-backend.ts']);
 const FS_ALLOWED = new Set([
   'local-backend.ts',
   'snapshot-dir.ts',
-  'uploads.ts',
+  'local-uploads.ts',
   'status.ts',
   'config.ts',
   'main.ts',
   'git.ts',
-  'tools/view-upload.ts',
+]);
+// `git.ts` reads `process.env`. The rest still write to `process.stderr` and move to `log` once phase 4a
+// (which owns those files) has landed; then only `main.ts`, `config.ts` and `git.ts` remain.
+const PROCESS_ALLOWED = new Set([
+  'main.ts',
+  'config.ts',
+  'git.ts',
+  'local-backend.ts',
+  'save-entry.ts',
+  'tools/history.ts',
 ]);
 const DIRECTORY_SOURCE_ALLOWED = new Set(['snapshot-dir.ts']);
 
@@ -39,6 +48,9 @@ const importsGit = (text: string): boolean =>
 /** Reaches the file system or runs processes, with or without the `node:` prefix. */
 const touchesFileSystem = (text: string): boolean =>
   specifiers(text).some((spec) => /^(?:node:)?(?:fs|fs\/promises|child_process)$/.test(spec));
+
+/** Uses the Node-only `process` global, which a Worker lacks. */
+const usesProcess = (text: string): boolean => /\bprocess\./.test(text);
 
 /** Loads modules around the import graph: `require` and `createRequire`. */
 const usesRequire = (text: string): boolean => /\b(?:require|createRequire)\s*\(/.test(text);
@@ -114,6 +126,12 @@ describe('storage boundary matchers', () => {
     expect(touchesFileSystem(text)).toBe(true);
   });
 
+  it('find the process global', () => {
+    expect(usesProcess(`process.stderr.write('x');`)).toBe(true);
+    expect(usesProcess(`const { env } = process.env;`)).toBe(true);
+    expect(usesProcess(`await processEntry(x);`)).toBe(false);
+  });
+
   it('find require and createRequire', () => {
     expect(usesRequire(`const fs = require('fs');`)).toBe(true);
     expect(usesRequire(`const load = createRequire(import.meta.url);`)).toBe(true);
@@ -156,6 +174,13 @@ describe('storage boundary', () => {
   it('touches the file system only where the plan allows it', () => {
     const offenders = files
       .filter((f) => touchesFileSystem(f.text) && !FS_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
+  it('uses process only where the plan allows it', () => {
+    const offenders = files
+      .filter((f) => usesProcess(f.text) && !PROCESS_ALLOWED.has(f.name))
       .map((f) => f.name);
     expect(offenders).toEqual([]);
   });

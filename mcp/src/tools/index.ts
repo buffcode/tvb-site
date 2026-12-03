@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolContext } from '../context.ts';
+import { log } from '../log.ts';
 import { createSerial } from '../serial.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { archiveContent, archiveContentShape, type ArchiveContentInput } from './archive.ts';
@@ -61,7 +62,7 @@ function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
     try {
       return await run();
     } catch (error) {
-      process.stderr.write(`tool error: ${String(error)}\n`);
+      log(`tool error: ${String(error)}`);
       return fail('Unerwarteter Fehler. Es wurde nichts geändert.');
     }
   });

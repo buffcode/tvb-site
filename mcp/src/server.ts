@@ -4,6 +4,7 @@ import type { Config } from './config.ts';
 import { ContentRepo } from './content-repo.ts';
 import { buildInstructions } from './instructions.ts';
 import { LocalGitBackend } from './local-backend.ts';
+import { LocalUploadStore } from './local-uploads.ts';
 import { registerTools } from './tools/index.ts';
 
 export async function createServer(config: Config): Promise<McpServer> {
@@ -16,6 +17,12 @@ export async function createServer(config: Config): Promise<McpServer> {
     { name: 'tvb-website', version: '0.1.0' },
     { instructions: await buildInstructions(main) },
   );
-  registerTools(server, { config, repo, backend, author });
+  registerTools(server, {
+    config,
+    repo,
+    backend,
+    author,
+    uploads: new LocalUploadStore(config.pocDir),
+  });
   return server;
 }

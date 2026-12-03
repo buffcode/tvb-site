@@ -21,7 +21,6 @@ import { fail, withNote, type ToolResult } from './result.ts';
 import { saveEntry, type ExtraFile } from './save-entry.ts';
 import { scheduledLinkNotes } from './scheduled-links.ts';
 import { slugify } from './slug.ts';
-import { markUploadUsed } from './uploads.ts';
 
 export interface MediaRequest {
   field: string;
@@ -226,7 +225,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     label: String(data[nameField] ?? id),
   });
   if (result.isError) return result;
-  for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
+  for (const upload of uploads) await ctx.uploads.markUsed(upload.id, upload.ref);
   const linkNotes = await scheduledLinkNotes(await draftSnapshot(ctx), collection, id);
   const saved = withNote(
     withEmptiedNotes(result, existing?.data, data),
