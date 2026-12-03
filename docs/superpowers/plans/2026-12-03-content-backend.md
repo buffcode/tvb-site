@@ -386,7 +386,7 @@ export interface CommitInput {
   deletes: string[];
 }
 export interface ChangedFile { status: 'A' | 'M' | 'D' | 'R'; path: string; oldPath?: string }
-export interface CommitInfo { id: string; short: string; date: string; author: string; subject: string; files: string[] }
+export interface CommitInfo { id: string; short: string; date: string; author: string; subject: string; files: ChangedFile[] }
 export interface FileChange { path: string; before: Uint8Array | undefined; after: Uint8Array | undefined }
 export type BuildState = { state: 'pending' } | { state: 'ok' } | { state: 'failed'; log: string };
 
