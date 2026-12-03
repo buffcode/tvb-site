@@ -20,7 +20,7 @@ GitHub or Cloudflare account.
 | Repositories | `tvb-site` (this monorepo, public) and `tvb-content` (private, seeded from `content-template/`) on GitHub | As in the reboot spec |
 | Production address | `tvb-site.pages.dev` with `noindex` until go-live; club domains untouched | No DNS change before the IONOS cleanup and the finished legal pages |
 | MCP runtime | Cloudflare Worker, stateless MCP (`createMcpHandler` from `agents`, MCP SDK v2) | No server to maintain, smallest attack surface |
-| Storage layer | Interface `ContentStore` with a local (git CLI) and a GitHub (Git Data API) implementation | The tools keep their logic and tests; only the layer below changes |
+| Storage layer | Interface `ContentBackend` with a local (git CLI) and a GitHub (Git Data API) implementation | The tools keep their logic and tests; only the layer below changes |
 | Build location | GitHub Actions in `tvb-content`, code checked out from `tvb-site@main` | **Differs from the reboot spec** (build in `tvb-site`): a cross-repo `repository_dispatch` needs write access to `tvb-site`, which the backend must never have |
 | Build status | GitHub check runs of the content commit | Replaces the status files of the PoC |
 | Login | `workers-oauth-provider` as OAuth 2.1 server toward Claude; Cloudflare Access (OIDC, email one-time code) as identity provider | Bought, not built (reboot spec 6.2) |
@@ -75,8 +75,10 @@ Volunteer ── Claude ──HTTPS + OAuth──► Worker "tvb-mcp"
 
 ### 5.1 Storage layer
 
+Named `ContentBackend` because `@tvb/schema` already exports `ContentStore` for the loaded content.
+
 ```ts
-interface ContentStore {
+interface ContentBackend {
   /** Text files and media paths of a branch at its head, read once per tool call. */
   snapshot(branch: string): Promise<Snapshot>;
   /** One commit; fails with `StaleBranchError` when the branch head is not `expectedParent`. */
@@ -96,7 +98,7 @@ interface ContentStore {
 - The local implementation wraps the git CLI and keeps `poc/` and the existing tests working.
 - The GitHub implementation uses the Git Data API (trees, blobs, commits, refs) and the check-runs API.
   A commit is created only after all blobs exist, so a failed save leaves no partial commit.
-- The tools work against `Snapshot` and `ContentStore` instead of directories; their messages and rules stay unchanged.
+- The tools work against `Snapshot` and `ContentBackend` instead of directories; their messages and rules stay unchanged.
 
 ### 5.2 Login and authorization
 
@@ -147,7 +149,7 @@ Logs contain no tokens and no content. The only personal data in logs is the act
 
 ## 7. Testing
 
-- `ContentStore`: one contract test suite runs against both implementations; the GitHub implementation runs
+- `ContentBackend`: one contract test suite runs against both implementations; the GitHub implementation runs
   against an in-memory fake of the Git Data API. The existing tests keep running against the local implementation.
 - Worker: resource-server checks (missing token, wrong audience, email not allowed, wrong role) and the upload flow,
   in `@cloudflare/vitest-pool-workers`.
@@ -165,7 +167,7 @@ Each phase gets its own plan and merge request.
    nightly build, `SITE_URL`/`SITE_NOINDEX` (mirror postponed). After this phase the site is online and can be shown;
    editing still runs through the local PoC: with `TVB_CONTENT_REMOTE` set, the PoC pushes each draft commit and each
    publish to `tvb-content`, and the preview link points to the Pages preview.
-3. **`ContentStore`** with the local implementation; a refactoring, all tests stay green.
+3. **`ContentBackend`** with the local implementation; a refactoring, all tests stay green.
 4. **Worker:** GitHub implementation, MCP SDK v2, OAuth with Access, upload with R2, help page.
 5. **Hardening:** ASVS mapping, CPU measurement (free plan or Workers Paid), runbooks for the admins
    (editor list) and the maintainers (accounts, secrets, transfer to the club).
