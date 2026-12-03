@@ -62,6 +62,8 @@ describe('instructions', () => {
     expect(instructions).toContain(
       'notes eines Ortes (save_venue) ist nur für dauerhafte Hinweise',
     );
+    expect(instructions).toContain('setze publishAt in save_news');
+    expect(instructions).toContain('mit validFrom (erster gültiger Tag) und replaces');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));

@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest';
 import type { BuildStatus } from '../src/status.ts';
 import { berlinDate, createWatcher, type Target } from '../src/watcher.ts';
 
-const live: Target = { name: 'live', branch: 'main', contentDir: '/c', outDir: '/d/live' };
+const live: Target = {
+  name: 'live',
+  branch: 'main',
+  contentDir: '/c',
+  outDir: '/d/live',
+  preview: false,
+};
 const preview: Target = {
   name: 'preview-erika',
   branch: 'draft/erika',
   contentDir: '/w',
   outDir: '/d/p',
+  preview: true,
 };
 
 function setup(heads: Record<string, string>, ok = true) {

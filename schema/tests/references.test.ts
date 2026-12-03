@@ -15,6 +15,9 @@ const team = [
   'photo: { file: media/damen-1.jpg, alt: Mannschaftsfoto }',
 ].join('\n');
 
+const feeTable = (extra: string) =>
+  `title: Beiträge\nrows:\n  - { category: Erwachsene, amountEur: 10, period: month }\n${extra}`;
+
 async function issuesFor(files: Record<string, string>, options?: { withRequiredPages?: boolean }) {
   const result = await loadContent(await writeTree(files, options));
   return result.ok ? [] : result.issues;
@@ -122,6 +125,27 @@ describe('reference integrity', () => {
         file: 'roles/jugendwart.yaml',
         path: 'mailAlias',
         message: 'Mailadresse „jugend“ ist schon der Rolle „Jugendleitung“ zugeordnet',
+      },
+    ]);
+  });
+
+  it('checks that a fee table replaces an existing other table', async () => {
+    const issues = await issuesFor({
+      'fees/beitraege.yaml': feeTable(''),
+      'fees/beitraege-2027.yaml': feeTable('validFrom: 2027-01-01\nreplaces: beitraege\n'),
+      'fees/neu.yaml': feeTable('replaces: gibt-es-nicht\n'),
+      'fees/selbst.yaml': feeTable('replaces: selbst\n'),
+    });
+    expect(issues).toEqual([
+      {
+        file: 'fees/neu.yaml',
+        path: 'replaces',
+        message: 'Verweis ins Leere: Beitragstabelle "gibt-es-nicht" gibt es nicht',
+      },
+      {
+        file: 'fees/selbst.yaml',
+        path: 'replaces',
+        message: 'Eine Beitragstabelle kann nicht sich selbst ersetzen',
       },
     ]);
   });

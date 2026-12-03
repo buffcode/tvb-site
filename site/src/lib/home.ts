@@ -13,7 +13,8 @@ import {
   type Team,
 } from '@tvb/schema';
 import { contentPicture, type Picture } from './picture.ts';
-import { formatDate, formatDateRange } from './site.ts';
+import { scheduledBadge } from './schedule.ts';
+import { formatDate, formatDateRange, today as buildDate } from './site.ts';
 import {
   active,
   ageLabel,
@@ -143,7 +144,11 @@ export interface HighlightCard {
 }
 
 /** Card for the entry a `highlight` section points to; undefined when it is gone or archived. */
-export function highlightCard(store: ContentStore, target: string): HighlightCard | undefined {
+export function highlightCard(
+  store: ContentStore,
+  target: string,
+  today: string = buildDate(),
+): HighlightCard | undefined {
   const parsed = parseTarget(target);
   if (parsed?.kind !== 'entry') return undefined;
   const href = resolveTarget(target, store);
@@ -158,6 +163,7 @@ export function highlightCard(store: ContentStore, target: string): HighlightCar
           type: 'post',
           title: item.title,
           meta: [{ date: item.date, label: formatDate(item.date) }],
+          badge: scheduledBadge(item, today),
           text: newsExcerpt(item.body),
           picture: item.image && contentPicture(item.image),
           href,

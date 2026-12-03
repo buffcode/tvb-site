@@ -3,6 +3,8 @@ import { COLLECTION_NAMES, emptyStore } from '../src/registry.ts';
 import {
   eventEnd,
   eventSchema,
+  feeTableSchema,
+  isScheduled,
   newsSchema,
   pageSchema,
   roleSchema,
@@ -71,6 +73,32 @@ describe('content types', () => {
         .success,
     ).toBe(true);
     expect(pageSchema.safeParse({ title: 'Impressum', section: 'legal' }).success).toBe(true);
+  });
+
+  it('accepts an optional publication date (publishAt) on news', () => {
+    const post = { title: 'Saisonstart', date: '2026-11-01' };
+    expect(newsSchema.safeParse({ ...post, publishAt: '2026-12-24' }).success).toBe(true);
+    expect(newsSchema.safeParse({ ...post, publishAt: '24.12.2026' }).success).toBe(false);
+  });
+
+  it('accepts validFrom and replaces on a fee table', () => {
+    const table = {
+      title: 'Beiträge 2027',
+      rows: [{ category: 'Erwachsene', amountEur: 10, period: 'month' }],
+    };
+    expect(
+      feeTableSchema.safeParse({ ...table, validFrom: '2027-01-01', replaces: 'beitraege' })
+        .success,
+    ).toBe(true);
+    expect(feeTableSchema.safeParse({ ...table, validFrom: '01.01.2027' }).success).toBe(false);
+    expect(feeTableSchema.safeParse({ ...table, replaces: 'Beiträge' }).success).toBe(false);
+  });
+
+  it('treats a post as scheduled only before its publishAt day', () => {
+    expect(isScheduled({ publishAt: '2026-12-24' }, '2026-12-23')).toBe(true);
+    expect(isScheduled({ publishAt: '2026-12-24' }, '2026-12-24')).toBe(false);
+    expect(isScheduled({ publishAt: '2026-12-24' }, '2026-12-25')).toBe(false);
+    expect(isScheduled({}, '2026-12-23')).toBe(false);
   });
 
   it('accepts an optional calendar date as the page date (updated)', () => {

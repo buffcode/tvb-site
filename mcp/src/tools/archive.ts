@@ -7,6 +7,7 @@ import {
 } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile } from '../content-files.ts';
+import { berlinToday, germanDate } from '../dates.ts';
 import { git } from '../git.ts';
 import { targetUsages } from '../references.ts';
 import { readDir, type ToolContext } from '../context.ts';
@@ -75,16 +76,6 @@ async function lastOfSeriesUsages(dir: string, id: string, series: unknown): Pro
 /** Collections a notice may point to (its `scope` lists). */
 const NOTICE_SCOPES: readonly CollectionName[] = ['teams', 'departments', 'venues'];
 
-const berlinFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Berlin',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/** "2020-12-31" → "31.12.2020" */
-const germanDate = (iso: string): string => iso.split('-').toReversed().join('.');
-
 interface NoticeUsage {
   text: string;
   expired: boolean;
@@ -100,7 +91,7 @@ async function noticeUsages(
   id: string,
 ): Promise<NoticeUsage[]> {
   if (!NOTICE_SCOPES.includes(collection)) return [];
-  const today = berlinFormat.format(new Date());
+  const today = berlinToday();
   const usages: NoticeUsage[] = [];
   for (const noticeId of await listIds(dir, 'notices')) {
     const notice = await readEntry(dir, 'notices', noticeId);

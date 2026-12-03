@@ -74,6 +74,16 @@ describe('preview targets', () => {
     expect(await latestPreview(paths)).toBe(join(paths.dist, 'preview', 'zora'));
   });
 
+  it('marks drafts as preview targets and live as not', async () => {
+    const pocDir = await mkdtemp(join(tmpdir(), 'tvb-targets-'));
+    await draft(pocDir, 'anna');
+    const targets = await listTargets(pocPaths(pocDir), async () => 1);
+    expect(targets.map(({ name, preview }) => [name, preview])).toEqual([
+      ['live', false],
+      ['preview-anna', true],
+    ]);
+  });
+
   it('reads the head time of a draft and gives undefined without one', async () => {
     const pocDir = await mkdtemp(join(tmpdir(), 'tvb-targets-'));
     const anna = await draft(pocDir, 'anna');

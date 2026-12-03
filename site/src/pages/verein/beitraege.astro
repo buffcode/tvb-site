@@ -3,13 +3,13 @@ import Markdown from '../../components/Markdown.astro';
 import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
 import { relatedLinks } from '../../lib/navigation.ts';
-import { formatEuro } from '../../lib/site.ts';
-import { active } from '../../lib/views.ts';
+import { formatEuro, today } from '../../lib/site.ts';
+import { feeTables } from '../../lib/views.ts';
 
 const PERIOD_LABELS = { month: 'pro Monat', quarter: 'pro Quartal', year: 'pro Jahr', once: 'einmalig' } as const;
 const store = await getStore();
-const tables = active(store.fees).toSorted((a, b) => a.order - b.order);
-const outline = tables.map((table) => ({ id: `beitrag-${table.id}`, text: table.title }));
+const tables = feeTables(store, today());
+const outline = tables.map(({ table, heading }) => ({ id: `beitrag-${table.id}`, text: heading }));
 ---
 
 <TextPage
@@ -22,10 +22,10 @@ const outline = tables.map((table) => ({ id: `beitrag-${table.id}`, text: table.
 >
   {tables.length === 0 && <p class="dp-empty">Noch keine Beiträge eingetragen.</p>}
   {
-    tables.map((table) => (
+    tables.map(({ table, heading }) => (
       <section aria-labelledby={`beitrag-${table.id}`}>
-        <h2 id={`beitrag-${table.id}`}>{table.title}</h2>
-        <table class="dp-table dp-table--stack" aria-label={table.title}>
+        <h2 id={`beitrag-${table.id}`}>{heading}</h2>
+        <table class="dp-table dp-table--stack" aria-label={heading}>
           <thead>
             <tr>
               <th scope="col">Gruppe</th>

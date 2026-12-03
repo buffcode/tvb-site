@@ -9,6 +9,7 @@ import Base from '../../layouts/Base.astro';
 import { getStore } from '../../lib/content.ts';
 import { slotVenueIds, visibleNotices } from '../../lib/notices.ts';
 import { contentPicture } from '../../lib/picture.ts';
+import { scheduledBadge } from '../../lib/schedule.ts';
 import { formatDate, mailAddress, today } from '../../lib/site.ts';
 import { active, ageLabel, latestNews, newsExcerpt, resolveRole } from '../../lib/views.ts';
 
@@ -101,6 +102,7 @@ const intro =
                       layout="tile"
                       title={item.title}
                       meta={['Beitrag', { date: item.date, label: formatDate(item.date) }]}
+                      badge={scheduledBadge(item, today())}
                       text={newsExcerpt(item.body)}
                       picture={item.image && contentPicture(item.image)}
                       action={{ href: `/aktuelles/${item.id}/`, label: 'Weiterlesen' }}

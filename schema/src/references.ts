@@ -108,6 +108,18 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
   for (const s of store.sponsors) {
     check(`sponsors/${s.id}.yaml`, one('logo', 'media', s.logo));
   }
+  for (const f of store.fees) {
+    const file = `fees/${f.id}.yaml`;
+    if (f.replaces === f.id) {
+      issues.push({
+        file,
+        path: 'replaces',
+        message: 'Eine Beitragstabelle kann nicht sich selbst ersetzen',
+      });
+    } else {
+      check(file, one('replaces', 'fees', f.replaces));
+    }
+  }
   const archived: Record<'teams' | 'departments' | 'venues', Set<string>> = {
     teams: new Set(store.teams.filter((e) => e.archived).map((e) => e.id)),
     departments: new Set(store.departments.filter((e) => e.archived).map((e) => e.id)),

@@ -10,6 +10,7 @@ import {
   defaultNavigation,
   entryAddress,
   homeSchema,
+  isScheduled,
   loadContent,
   navigationSchema,
   parseTarget,
@@ -22,6 +23,7 @@ import {
 } from '@tvb/schema';
 import type { ZodType } from 'zod';
 import { readEntry, readRootFile } from './content-files.ts';
+import { berlinToday, germanDate } from './dates.ts';
 
 export interface Current<T> {
   value: T;
@@ -92,7 +94,16 @@ export async function describeTarget(dir: string, target: string): Promise<strin
   if (!entry) return `FEHLT: ${label} "${parsed.id}" gibt es nicht`;
   const address = entryAddress(parsed.collection, parsed.id);
   const where = address === undefined ? '' : `${address}${anchor}`;
-  return entry.data.archived === true ? `${where} (ARCHIVIERT)` : where;
+  if (entry.data.archived === true) return `${where} (ARCHIVIERT)`;
+  const publishAt = entry.data.publishAt;
+  if (
+    parsed.collection === 'news' &&
+    typeof publishAt === 'string' &&
+    isScheduled({ publishAt }, berlinToday())
+  ) {
+    return `${where} (GEPLANT: erst ab ${germanDate(publishAt)} sichtbar, bis dahin zeigt die Website den Punkt nicht)`;
+  }
+  return where;
 }
 
 const quote = (labels: string[]): string => labels.map((label) => `„${label}“`).join(', ');

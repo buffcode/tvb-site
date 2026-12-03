@@ -8,7 +8,8 @@ import SectionHeading from '../../components/SectionHeading.astro';
 import Base from '../../layouts/Base.astro';
 import { getStore } from '../../lib/content.ts';
 import { contentPicture } from '../../lib/picture.ts';
-import { formatDate } from '../../lib/site.ts';
+import { scheduledBadge } from '../../lib/schedule.ts';
+import { formatDate, today } from '../../lib/site.ts';
 import { active, ageLabel, latestNews, newsExcerpt, trainingDays } from '../../lib/views.ts';
 
 export const getStaticPaths = (async () => {
@@ -28,6 +29,7 @@ export const getStaticPaths = (async () => {
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 const { item, teams, departments, more } = Astro.props;
 const related = teams.length + departments.length;
+const scheduled = scheduledBadge(item, today());
 ---
 
 <Base title={item.title} crumbs={[{ label: 'Aktuelles', href: '/aktuelles/' }, { label: item.title }]}>
@@ -45,6 +47,7 @@ const related = teams.length + departments.length;
             {teams.map((team) => <span class="pill pill--outline">{team.name}</span>)}
             {departments.map((department) => <span class="pill pill--outline">{department.name}</span>)}
             <time class="pill" datetime={item.date}>{formatDate(item.date)}</time>
+            {scheduled && <span class={`dp-badge dp-badge--${scheduled.tone}`}>{scheduled.label}</span>}
           </p>
           <h1 id="post-title">{item.title}</h1>
         </header>
@@ -106,6 +109,7 @@ const related = teams.length + departments.length;
                       layout="tile"
                       title={other.title}
                       meta={['Beitrag', { date: other.date, label: formatDate(other.date) }]}
+                      badge={scheduledBadge(other, today())}
                       text={newsExcerpt(other.body)}
                       picture={other.image && contentPicture(other.image)}
                       action={{ href: `/aktuelles/${other.id}/`, label: 'Weiterlesen' }}

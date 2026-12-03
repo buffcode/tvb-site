@@ -5,6 +5,7 @@ import {
   type ClubEvent,
   type ContentStore,
   type Entry,
+  type FeeTable,
   type MarkdownEntry,
   type News,
   type Person,
@@ -210,6 +211,33 @@ export function latestNews(
   return active(store.news)
     .toSorted((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'de'))
     .slice(0, limit);
+}
+
+export interface FeeTableView {
+  table: Entry<FeeTable>;
+  /** Title, with „ab <date>“ for a table that applies only from a later day. */
+  heading: string;
+}
+
+/**
+ * Active fee tables for `today`: tables in effect by `order` without the ones they replace,
+ * then tables that apply from a later day, earliest first, with their start date in the heading.
+ */
+export function feeTables(store: ContentStore, today: string): FeeTableView[] {
+  const tables = active(store.fees);
+  const inEffect = (table: FeeTable) => table.validFrom === undefined || table.validFrom <= today;
+  const replaced = new Set(
+    tables.filter(inEffect).flatMap((table) => (table.replaces ? [table.replaces] : [])),
+  );
+  const current = tables
+    .filter((table) => inEffect(table) && !replaced.has(table.id))
+    .toSorted((a, b) => a.order - b.order)
+    .map((table) => ({ table, heading: table.title }));
+  const upcoming = tables
+    .filter((table) => !inEffect(table))
+    .toSorted((a, b) => (a.validFrom ?? '').localeCompare(b.validFrom ?? '') || a.order - b.order)
+    .map((table) => ({ table, heading: `${table.title} ab ${formatDate(table.validFrom ?? '')}` }));
+  return [...current, ...upcoming];
 }
 
 /** Active events that have not ended by `today` (JJJJ-MM-TT), earliest first. */

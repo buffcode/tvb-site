@@ -30,6 +30,13 @@ export const saveNewsShape = {
       'Bild als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Bild',
     ),
   gallery: galleryInputSchema,
+  publishAt: newsSchema.shape.publishAt
+    .unwrap()
+    .nullable()
+    .optional()
+    .describe(
+      'Geplante Veröffentlichung im Format JJJJ-MM-TT: die Live-Seite zeigt den Beitrag erst ab diesem Tag, die Vorschau schon vorher mit dem Hinweis „Geplant für …“. Der Entwurf muss trotzdem vorher mit publish_draft veröffentlicht werden. null entfernt die Planung.',
+    ),
 };
 
 export type SaveNewsInput = z.infer<z.ZodObject<typeof saveNewsShape>>;

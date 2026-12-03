@@ -6,6 +6,8 @@ export interface Target {
   branch: string;
   contentDir: string;
   outDir: string;
+  /** Draft preview: the build gets `SITE_PREVIEW=1` and shows scheduled posts. */
+  preview: boolean;
 }
 
 export interface WatcherDeps {

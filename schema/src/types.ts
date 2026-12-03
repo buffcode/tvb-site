@@ -108,9 +108,16 @@ export const newsSchema = z.strictObject({
   departments: idListSchema,
   image: photoSchema.optional(),
   gallery: gallerySchema.optional(),
+  /** First day the post is on the live site; before it, only previews show it. */
+  publishAt: dateSchema.optional(),
   archived: archivedSchema,
 });
 export type News = z.infer<typeof newsSchema>;
+
+/** Whether a post with `publishAt` is still hidden from the live site on `today` (JJJJ-MM-TT). */
+export function isScheduled(post: { publishAt?: string | undefined }, today: string): boolean {
+  return post.publishAt !== undefined && post.publishAt > today;
+}
 
 const labelSchema = z.string().min(1).max(160);
 
@@ -205,6 +212,10 @@ export const feeTableSchema = z.strictObject({
     .min(1, 'Mindestens eine Zeile angeben'),
   notes: markdownSchema.optional(),
   order: orderSchema,
+  /** First day the table applies; before it, the site shows it as upcoming („ab …“). */
+  validFrom: dateSchema.optional(),
+  /** Id of the fee table this one replaces from `validFrom` on. */
+  replaces: idSchema.optional(),
   archived: archivedSchema,
 });
 export type FeeTable = z.infer<typeof feeTableSchema>;

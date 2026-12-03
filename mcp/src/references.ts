@@ -29,6 +29,7 @@ export const ID_REFERENCES: Partial<
   ],
   documents: [{ collection: 'events', path: ['documents', '[]'] }],
   sponsors: [{ collection: 'events', path: ['sponsors', '[]'] }],
+  fees: [{ collection: 'fees', path: ['replaces'] }],
 };
 
 /** Public address (path prefix) of an entry; null for entries without a page of their own. */

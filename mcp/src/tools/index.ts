@@ -115,7 +115,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Beitrag speichern',
       description:
-        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Galerie, Mannschaften) erhalten; Listen werden ganz ersetzt, auch die Galerie (gallery).',
+        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Galerie, Mannschaften) erhalten; Listen werden ganz ersetzt, auch die Galerie (gallery). publishAt plant die Veröffentlichung: die Live-Seite zeigt den Beitrag erst ab diesem Tag.',
       inputSchema: strictInput(saveNewsShape),
       annotations: write,
     },
@@ -225,7 +225,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Beitragstabelle speichern',
       description:
-        'Legt eine Beitragstabelle an (ohne id) oder ändert eine bestehende (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+        'Legt eine Beitragstabelle an (ohne id) oder ändert eine bestehende (mit id). Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt. Neue Beiträge ab einem Stichtag: neue Tabelle mit validFrom und replaces (die bisherige Tabelle) anlegen, die alte nicht ändern.',
       inputSchema: strictInput(saveFeesShape),
       annotations: write,
     },

@@ -33,12 +33,19 @@ async function draftsByHead(paths: Paths, headTime: HeadTime) {
 export async function listTargets(paths: Paths, headTime = gitHeadTime): Promise<Target[]> {
   const drafts = await draftsByHead(paths, headTime);
   return [
-    { name: 'live', branch: 'main', contentDir: paths.content, outDir: join(paths.dist, 'live') },
+    {
+      name: 'live',
+      branch: 'main',
+      contentDir: paths.content,
+      outDir: join(paths.dist, 'live'),
+      preview: false,
+    },
     ...drafts.map(({ slug }) => ({
       name: `preview-${slug}`,
       branch: `draft/${slug}`,
       contentDir: join(paths.drafts, slug),
       outDir: join(paths.dist, 'preview', slug),
+      preview: true,
     })),
   ];
 }

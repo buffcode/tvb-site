@@ -1,6 +1,7 @@
 import {
   emptyStore,
   eventSchema,
+  feeTableSchema,
   newsSchema,
   personSchema,
   roleSchema,
@@ -16,6 +17,7 @@ import {
   contactDirectory,
   currentEvent,
   currentSeason,
+  feeTables,
   latestNews,
   teamGroups,
   trainingTimes,
@@ -46,6 +48,15 @@ const news = (id: string, date: string) => ({
   ...newsSchema.parse({ title: id, date }),
   id,
   body: '',
+});
+
+const feeTable = (id: string, data: Record<string, unknown> = {}) => ({
+  ...feeTableSchema.parse({
+    title: id,
+    rows: [{ category: 'Erwachsene', amountEur: 10, period: 'month' }],
+    ...data,
+  }),
+  id,
 });
 
 function store(partial: Partial<ContentStore>): ContentStore {
@@ -214,5 +225,40 @@ describe('events and news', () => {
       news: [news('a', '2026-01-01'), news('b', '2026-03-01'), news('c', '2026-02-01')],
     });
     expect(latestNews(s, 2).map((n) => n.id)).toEqual(['b', 'c']);
+  });
+});
+
+describe('feeTables', () => {
+  const fees = [
+    feeTable('neu', { validFrom: '2027-01-01', replaces: 'alt', order: 1 }),
+    feeTable('alt', { order: 2 }),
+    feeTable('familie', { order: 3 }),
+    feeTable('archiv', { archived: true }),
+  ];
+  const view = (today: string) =>
+    feeTables(store({ fees }), today).map(({ table, heading }) => `${table.id}: ${heading}`);
+
+  it('shows an upcoming table after the current ones with its start date', () => {
+    expect(view('2026-12-31')).toEqual(['alt: alt', 'familie: familie', 'neu: neu ab 01.01.2027']);
+  });
+
+  it('hides the replaced table from validFrom on', () => {
+    expect(view('2027-01-01')).toEqual(['neu: neu', 'familie: familie']);
+    expect(view('2027-06-01')).toEqual(['neu: neu', 'familie: familie']);
+  });
+
+  it('keeps tables without the new fields in their order', () => {
+    const plain = [feeTable('b', { order: 2 }), feeTable('a', { order: 1 })];
+    expect(feeTables(store({ fees: plain }), '2026-12-03').map((v) => v.heading)).toEqual([
+      'a',
+      'b',
+    ]);
+  });
+
+  it('does not hide anything for an archived replacing table', () => {
+    const archived = [feeTable('neu', { replaces: 'alt', archived: true }), feeTable('alt')];
+    expect(feeTables(store({ fees: archived }), '2027-01-01').map((v) => v.table.id)).toEqual([
+      'alt',
+    ]);
   });
 });
