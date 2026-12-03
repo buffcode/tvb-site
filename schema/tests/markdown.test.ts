@@ -18,6 +18,21 @@ describe('markdown subset', () => {
     expect(html).toContain('&lt;script&gt;');
   });
 
+  it('allows HTML inside inline code and fenced code blocks', () => {
+    expect(checkMarkdown('Zeilenumbruch mit `<br>` geht nicht.')).toEqual([]);
+    expect(checkMarkdown('Mit ``a `<b>` c`` geschachtelt')).toEqual([]);
+    expect(checkMarkdown('```\n<div>Beispiel</div>\n```\nDanach Text.')).toEqual([]);
+    expect(checkMarkdown('~~~html\n<p>x</p>\n~~~')).toEqual([]);
+  });
+
+  it('still refuses raw HTML next to inline code or after an unclosed backtick', () => {
+    const html = 'HTML ist nicht erlaubt. Nutze **fett**, *kursiv*, Listen und ## Überschriften.';
+    expect(checkMarkdown('Text<br>mehr')).toEqual([html]);
+    expect(checkMarkdown('`a` <br> `b`')).toEqual([html]);
+    expect(checkMarkdown('offen ` <br>')).toEqual([html]);
+    expect(checkMarkdown('```\ncode\n```\n<br>')).toEqual([html]);
+  });
+
   it('does not render images or javascript links', () => {
     expect(renderMarkdown('![Bild](https://example.org/a.png)')).not.toContain('<img');
     expect(renderMarkdown('[x](javascript:alert(1))')).not.toContain('href="javascript');

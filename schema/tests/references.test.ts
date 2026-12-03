@@ -80,6 +80,15 @@ describe('reference integrity', () => {
     ]);
   });
 
+  it('ignores archived roles when checking for a shared mail alias', async () => {
+    const issues = await issuesFor({
+      'roles/jugendleitung.yaml': 'title: Jugendleitung\nkind: board\nmailAlias: jugend\n',
+      'roles/jugendwart.yaml':
+        'title: Jugendwart\nkind: board\nmailAlias: jugend\narchived: true\n',
+    });
+    expect(issues).toEqual([]);
+  });
+
   it('reports a mail alias that two roles share', async () => {
     const issues = await issuesFor({
       'roles/jugendleitung.yaml': 'title: Jugendleitung\nkind: board\nmailAlias: jugend\n',

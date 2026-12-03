@@ -1,6 +1,6 @@
 ---
 import type { OutlineEntry } from '../lib/headings.ts';
-import type { NavLink } from '../lib/navigation.ts';
+import type { RelatedLink } from '../lib/navigation.ts';
 import Base, { type Crumb } from './Base.astro';
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
   lead?: string | undefined;
   /** Sections for "Auf dieser Seite"; the list only appears with two or more entries. */
   outline?: OutlineEntry[];
-  related?: NavLink[];
+  related?: RelatedLink[];
 }
 
 const { title, description, crumbs, eyebrow, lead, outline = [], related = [] } = Astro.props;
@@ -60,6 +60,7 @@ const showToc = outline.length > 1;
                   <a href={link.href}>
                     <span class="related-name">
                       {link.label}
+                      {link.external && <span class="dp-visually-hidden"> (externer Link)</span>}
                       <svg viewBox="0 0 36 14" aria-hidden="true">
                         <line x1="2" y1="7" x2="34" y2="7" />
                         <line x1="26" y1="2" x2="34" y2="7" />

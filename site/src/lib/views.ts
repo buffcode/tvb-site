@@ -277,27 +277,26 @@ export function eventTimeLabel(
   return `${from ? 'ab ' : ''}${time} Uhr`;
 }
 
-const STATUS_LABELS: Partial<Record<ClubEvent['status'], string>> = {
-  cancelled: 'Abgesagt',
-  postponed: 'Verschoben',
-};
-
-/** Label of a cancelled or postponed event; undefined for a regular one. */
-export function eventStatusLabel(event: ClubEvent): string | undefined {
-  return STATUS_LABELS[event.status];
-}
-
 export interface StatusBadge {
   label: string;
   tone: 'danger' | 'warning';
 }
 
+/** Label and badge tone of each status that is shown; a regular event has none. */
+const STATUS_BADGES: Partial<Record<ClubEvent['status'], StatusBadge>> = {
+  cancelled: { label: 'Abgesagt', tone: 'danger' },
+  postponed: { label: 'Verschoben', tone: 'warning' },
+};
+
+/** Label of a cancelled or postponed event; undefined for a regular one. */
+export function eventStatusLabel(event: ClubEvent): string | undefined {
+  return STATUS_BADGES[event.status]?.label;
+}
+
 /** Badge of a cancelled or postponed event, for the `badge` prop of ContentItem. */
 export function eventBadge(event: ClubEvent): StatusBadge | undefined {
-  const label = eventStatusLabel(event);
-  return label === undefined
-    ? undefined
-    : { label, tone: event.status === 'cancelled' ? 'danger' : 'warning' };
+  const badge = STATUS_BADGES[event.status];
+  return badge && { ...badge };
 }
 
 /** Plain-text teaser from a Markdown body, cut at a word boundary. */

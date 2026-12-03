@@ -54,7 +54,7 @@ export const OVERVIEW_ADDRESS: Partial<Record<CollectionName, string>> = {
 };
 
 /** Pages of the site that exist independent of any entry. */
-const FIXED_ADDRESSES: readonly string[] = [
+export const FIXED_ADDRESSES: readonly string[] = [
   '/',
   '/aktuelles/',
   '/mannschaften/',

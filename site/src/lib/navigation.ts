@@ -127,11 +127,16 @@ function relatedText(store: ContentStore, href: string): string {
   return page?.section ? SECTION_TEXT[page.section] : '';
 }
 
+/** A link under "Verwandte Seiten"; an external one is marked for screen readers. */
+export interface RelatedLink extends NavLink {
+  external: boolean;
+}
+
 /**
  * Up to `limit` other pages of the submenu that contains `path`. Outside every submenu, the fixed
  * handball and legal groups apply.
  */
-export function relatedLinks(store: ContentStore, path: string, limit = 4): NavLink[] {
+export function relatedLinks(store: ContentStore, path: string, limit = 4): RelatedLink[] {
   const submenus = siteMenu(store).main.flatMap((item) => (item.children ? [item.children] : []));
   const fixed = [HANDBALL, LEGAL];
   const group =
@@ -140,5 +145,10 @@ export function relatedLinks(store: ContentStore, path: string, limit = 4): NavL
   return (group ?? [])
     .filter((link) => pathOf(link.href) !== path)
     .slice(0, limit)
-    .map((link) => ({ href: link.href, label: link.label, text: relatedText(store, link.href) }));
+    .map((link) => ({
+      href: link.href,
+      label: link.label,
+      text: relatedText(store, link.href),
+      external: link.href.startsWith('https://'),
+    }));
 }

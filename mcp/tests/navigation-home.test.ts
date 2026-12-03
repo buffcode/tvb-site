@@ -59,6 +59,69 @@ describe('get_navigation', () => {
   });
 });
 
+async function addClubPages(ctx: Parameters<typeof savePage>[0], count: number) {
+  for (let index = 1; index <= count; index += 1) {
+    const saved = await savePage(ctx, {
+      title: `Vereinsseite ${index}`,
+      section: 'club',
+      order: 30 + index,
+      text: 'Text',
+    });
+    expect(saved.isError).toBeUndefined();
+  }
+}
+
+describe('club pages the default menu leaves out', () => {
+  it('get_navigation names them and points to save_navigation', async () => {
+    const { ctx } = await createTestPoc();
+    expect(text(await getNavigation(ctx))).not.toContain('nicht im Menü');
+    await addClubPages(ctx, 5);
+    const answer = text(await getNavigation(ctx));
+    expect(answer).toContain('nicht im Menü');
+    expect(answer).toContain('„Vereinsseite 5“ (page:vereinsseite-5)');
+    expect(answer).not.toContain('„Vereinsseite 4“ (page:');
+    expect(answer).toContain('save_navigation');
+  });
+
+  it('save_page with section club gives the same hint when the page does not fit', async () => {
+    const { ctx } = await createTestPoc();
+    await addClubPages(ctx, 4);
+    const fits = await savePage(ctx, {
+      title: 'Passt noch',
+      section: 'club',
+      order: 1,
+      text: 'Text',
+    });
+    expect(text(fits)).not.toContain('nicht im Menü');
+    const left = await savePage(ctx, {
+      title: 'Ganz hinten',
+      section: 'club',
+      order: 99,
+      text: 'Text',
+    });
+    expect(left.isError).toBeUndefined();
+    expect(text(left)).toContain('nicht im Menü');
+    expect(text(left)).toContain('„Ganz hinten“ (page:ganz-hinten)');
+    expect(text(left)).toContain('save_navigation');
+    const changed = await savePage(ctx, { id: 'ganz-hinten', text: 'Neuer Text' });
+    expect(text(changed)).toContain('nicht im Menü');
+  });
+
+  it('gives no hint once navigation.yaml exists', async () => {
+    const { ctx } = await createTestPoc();
+    await saveNavigation(ctx, { main: MAIN });
+    await addClubPages(ctx, 4);
+    const left = await savePage(ctx, {
+      title: 'Ganz hinten',
+      section: 'club',
+      order: 99,
+      text: 'T',
+    });
+    expect(text(left)).not.toContain('nicht im Menü');
+    expect(text(await getNavigation(ctx))).not.toContain('nicht im Menü');
+  });
+});
+
 describe('save_navigation', () => {
   it('writes navigation.yaml, commits "Navigation geändert" and the file validates', async () => {
     const { ctx, repo } = await createTestPoc();

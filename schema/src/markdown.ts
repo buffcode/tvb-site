@@ -26,9 +26,36 @@ export function isAllowedHref(href: string): boolean {
 // A lone "<" ("3 < 5") and autolinks ("<https://...>") do not match.
 const RAW_HTML = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/;
 
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// A run of backticks, the shortest text up to a run of the same length, as in CommonMark.
+const INLINE_CODE = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g;
+
+/** The text without fenced code blocks and inline code, where `<br>` is an example, not HTML. */
+function withoutCode(text: string): string {
+  const kept: string[] = [];
+  let fence: string | undefined;
+  for (const line of text.split('\n')) {
+    if (fence === undefined) {
+      const open = FENCE.exec(line)?.[1];
+      if (open) fence = open;
+      else kept.push(line);
+    } else {
+      const close = FENCE.exec(line)?.[1];
+      if (
+        close &&
+        close[0] === fence[0] &&
+        close.length >= fence.length &&
+        !line.trim().slice(close.length).trim()
+      )
+        fence = undefined;
+    }
+  }
+  return kept.join('\n').replaceAll(INLINE_CODE, '');
+}
+
 export function checkMarkdown(text: string): string[] {
   const issues: string[] = [];
-  if (RAW_HTML.test(text)) {
+  if (RAW_HTML.test(withoutCode(text))) {
     issues.push('HTML ist nicht erlaubt. Nutze **fett**, *kursiv*, Listen und ## Überschriften.');
   }
   const visit = (tokens: Tokens): void => {

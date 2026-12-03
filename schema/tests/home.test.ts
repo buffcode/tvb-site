@@ -23,6 +23,10 @@ async function issues(home: string, files: Record<string, string | Uint8Array> =
 
 const sections = (...lines: string[]) => `sections:\n${lines.map((l) => `  - ${l}`).join('\n')}\n`;
 
+const VENUE = 'name: Halle\nkind: hall\nstreet: Weg 1\npostalCode: "12345"\ncity: Ort\n';
+const event = (extra = '') =>
+  `title: Turnier\nseries: turnier\nstart: 2026-07-11\nvenue: halle\n${extra}`;
+
 describe('home.yaml in loadContent', () => {
   it('loads a full home page into store.home', async () => {
     const result = await load(
@@ -42,6 +46,10 @@ describe('home.yaml in loadContent', () => {
         'teams/damen-1.yaml': TEAM,
         'news/2026-12-01-derby.md': NEWS,
         'media/hero.webp': 'x',
+        'venues/halle.yaml':
+          'name: Halle\nkind: hall\nstreet: Weg 1\npostalCode: "12345"\ncity: Ort\n',
+        'events/turnier.yaml':
+          'title: Turnier\nseries: jugendturnier\nstart: 2026-07-11\nvenue: halle\n',
       },
     );
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
@@ -281,6 +289,30 @@ describe('home.yaml in loadContent', () => {
     );
     const department = await issues(sections('{ type: news, department: weg }'));
     expect(department.map((i) => i.path)).toContain('sections.0.department');
+  });
+
+  it('reports a series of series and events sections that no active event uses', async () => {
+    const found = await issues(
+      sections('{ type: series, series: turnier }', '{ type: events, series: turnier }'),
+      { 'venues/halle.yaml': VENUE, 'events/turnier.yaml': event('archived: true\n') },
+    );
+    expect(found).toEqual([
+      {
+        file: 'home.yaml',
+        path: 'sections.0.series',
+        message: 'Reihe „turnier“ hat keinen Termin',
+      },
+      {
+        file: 'home.yaml',
+        path: 'sections.1.series',
+        message: 'Reihe „turnier“ hat keinen Termin',
+      },
+    ]);
+    const fine = await load(
+      sections('{ type: series, series: turnier }', '{ type: events, series: turnier }'),
+      { 'venues/halle.yaml': VENUE, 'events/turnier.yaml': event() },
+    );
+    expect(fine.ok).toBe(true);
   });
 
   it('refuses a file that is not a mapping or has no sections', async () => {

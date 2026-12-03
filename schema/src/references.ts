@@ -101,7 +101,7 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
   }
   const aliasOwner = new Map<string, string>();
   for (const r of store.roles) {
-    if (!r.mailAlias) continue;
+    if (!r.mailAlias || r.archived) continue;
     const owner = aliasOwner.get(r.mailAlias);
     if (owner === undefined) {
       aliasOwner.set(r.mailAlias, r.title);

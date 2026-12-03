@@ -5,6 +5,7 @@ import {
   HOME_FILE,
   NAVIGATION_FILE,
   REPEATABLE_SECTION_TYPES,
+  clubPagesOutsideDefaultMenu,
   collections,
   defaultNavigation,
   entryAddress,
@@ -146,4 +147,24 @@ export function homeRemovals(before: Home, after: Home): string[] {
     })
     .map(sectionName);
   return removed.length > 0 ? [`Entfernte Abschnitte: ${removed.join(', ')}.`] : [];
+}
+
+/**
+ * Hint that the default menu (no `navigation.yaml`) leaves out club pages, naming them; with
+ * `pageId`, only when that page is one of them. Undefined when there is nothing to say.
+ */
+export async function clubMenuHint(dir: string, pageId?: string): Promise<string | undefined> {
+  if ((await readRootFile(dir, NAVIGATION_FILE)) !== undefined) return undefined;
+  const loaded = await loadContent(dir);
+  if (!loaded.ok) return undefined;
+  const left = clubPagesOutsideDefaultMenu(loaded.store);
+  if (left.length === 0 || (pageId !== undefined && !left.some((page) => page.id === pageId))) {
+    return undefined;
+  }
+  return (
+    `Hinweis: Das Standardmenü hat unter „Verein“ keinen Platz mehr; nicht im Menü: ${left
+      .map((page) => `„${page.title}“ (page:${page.id})`)
+      .join(', ')}. ` +
+    'Mit save_navigation lässt sich ein eigenes Menü speichern, das sie aufführt (vorher get_navigation lesen).'
+  );
 }

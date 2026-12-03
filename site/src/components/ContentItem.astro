@@ -13,6 +13,7 @@ interface Props {
   meta?: Meta[];
   /** Status of an event (cancelled, postponed), shown as text badge in the meta line. */
   badge?: StatusBadge | undefined;
+  /** Plain text; the slot `text` takes markup such as names with phone links instead. */
   text?: string | undefined;
   picture?: Picture | undefined;
   /** sizes attribute for the image; defaults depend on the layout. */
@@ -39,6 +40,8 @@ const {
   class: className,
 } = Astro.props;
 const Title = `h${titleLevel}` as const;
+// Rendered first: a conditional slot that renders nothing must not leave an empty paragraph.
+const slotText = Astro.slots.has('text') ? (await Astro.slots.render('text')).trim() : '';
 // The status badge follows the first meta item (an event's date), as on the event page.
 const metaLine: (Meta | StatusBadge)[] = [
   ...meta.slice(0, 1),
@@ -84,7 +87,13 @@ const defaultSizes = {
     )
   }
   <Title class="dp-content-item__title" id={titleId}>{title}</Title>
-  {text && <p class="dp-content-item__text">{text}</p>}
+  {
+    slotText ? (
+      <p class="dp-content-item__text" set:html={slotText} />
+    ) : (
+      text && <p class="dp-content-item__text">{text}</p>
+    )
+  }
   {
     action && (
       <a class="dp-content-item__action" href={action.href}>

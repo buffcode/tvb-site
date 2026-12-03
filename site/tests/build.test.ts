@@ -68,4 +68,26 @@ describe('site build', () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 180_000);
+
+  it('lists the coaches of a team on /kontakt/ with their phone numbers', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tvb-coach-phone-'));
+    try {
+      await cp('content-template', dir, { recursive: true });
+      const person = join(dir, 'people', 'max-mustermann.yaml');
+      await writeFile(person, `${await readFile(person, 'utf8')}phone: '0170 1234567'\n`);
+      const run = build(dir);
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+      const html = await readFile(
+        join(process.cwd(), 'site', 'dist', 'kontakt', 'index.html'),
+        'utf8',
+      );
+      const teams = html.slice(html.indexOf('id="trainerteams"'));
+      expect(teams).toContain(
+        'Max Mustermann Tel. <a class="dp-link" href="tel:01701234567">0170 1234567</a>',
+      );
+      expect(teams).not.toMatch(/<p class="dp-content-item__text"[^>]*><\/p>/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 });

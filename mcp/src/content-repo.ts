@@ -83,7 +83,11 @@ export class ContentRepo {
     return out ? out.split('\n') : [];
   }
 
-  /** Files that differ from live (`main`), with git's one-letter state; renames carry `oldPath`. */
+  /**
+   * Files the draft's commits changed, with git's one-letter state; renames carry `oldPath`. Like
+   * `changes()` (`git log main..HEAD`) this is about the commits on the draft: `git diff main...HEAD`
+   * compares from where the draft branched off, so a later change on live does not show up reversed.
+   */
   async changedFiles(): Promise<ChangedFile[]> {
     const out = await git(this.draftDir, ['diff', '--name-status', '-M', 'main...HEAD']);
     if (!out) return [];

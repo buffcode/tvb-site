@@ -97,4 +97,15 @@ describe('ContentRepo', () => {
     await expect(repo.publish(checked ?? '')).rejects.toThrow(/während der Prüfung geändert/);
     expect(await git(contentDir, ['rev-parse', 'main'])).toBe(mainBefore);
   });
+
+  it('lists only the files the draft changed, also after live moved on', async () => {
+    const { repo, contentDir } = await createTestPoc();
+    const dir = await repo.ensureDraft();
+    await writeFile(join(dir, 'teams/kiga.yaml'), 'name: KiGa\n');
+    await repo.commit(['teams/kiga.yaml'], 'Entwurf');
+    await writeFile(join(contentDir, 'teams/damen-1.yaml'), 'name: Damen\n');
+    await git(contentDir, ['commit', '-q', '-am', 'Live', '--author', 'L <l@localhost>']);
+    expect(await repo.changes()).toEqual(['Entwurf']);
+    expect(await repo.changedFiles()).toEqual([{ status: 'M', path: 'teams/kiga.yaml' }]);
+  });
 });

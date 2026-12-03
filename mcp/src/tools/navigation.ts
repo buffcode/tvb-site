@@ -1,7 +1,12 @@
 import { NAVIGATION_FILE, navigationSchema, type NavItem, type NavLink } from '@tvb/schema';
 import { stringify } from 'yaml';
 import { readDir, type ToolContext } from '../context.ts';
-import { currentNavigation, describeTarget, navigationRemovals } from '../root-content.ts';
+import {
+  clubMenuHint,
+  currentNavigation,
+  describeTarget,
+  navigationRemovals,
+} from '../root-content.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
 
@@ -62,6 +67,8 @@ export async function getNavigation(ctx: ToolContext): Promise<ToolResult> {
   );
   if (footer.length === 0) lines.push('- keine');
   for (const link of footer) lines.push(`- ${await line(dir, link)}`);
+  const hint = current.isDefault ? await clubMenuHint(dir) : undefined;
+  if (hint) lines.push('', hint);
   lines.push(
     '',
     TARGET_HELP,

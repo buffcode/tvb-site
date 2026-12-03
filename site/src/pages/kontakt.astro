@@ -76,7 +76,7 @@ const formRoles = contactDirectory(store).flatMap((resolved) =>
                 <div class="teams-list">
                   {coaches.map((row) => {
                     const alias = row.coaches.find((coach) => coach.role.mailAlias)?.role.mailAlias;
-                    const names = row.coaches.flatMap((coach) => coach.people.map((person) => person.name));
+                    const hasCoaches = row.coaches.some((coach) => coach.people.length > 0);
                     return (
                       <div class="slot">
                         <ContentItem
@@ -89,14 +89,15 @@ const formRoles = contactDirectory(store).flatMap((resolved) =>
                               ? [`Training ${trainingDays(row.team.trainingSlots)}`]
                               : []),
                           ]}
-                          text={names.length > 0 ? names.join(', ') : undefined}
                           picture={row.team.photo && contentPicture(row.team.photo)}
                           action={
                             alias
                               ? { href: `mailto:${mailAddress(alias)}`, label: 'E-Mail schreiben' }
                               : { href: `/mannschaften/${row.team.id}/`, label: 'Zur Mannschaft' }
                           }
-                        />
+                        >
+                          {hasCoaches && <PeopleList slot="text" roles={row.coaches} />}
+                        </ContentItem>
                       </div>
                     );
                   })}

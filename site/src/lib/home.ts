@@ -20,12 +20,12 @@ import {
   currentEvent,
   eventBadge,
   eventTimeLabel,
-  type StatusBadge,
   latestNews,
   newsExcerpt,
   teamGroups,
   trainingDays,
   upcomingEvents,
+  type StatusBadge,
 } from './views.ts';
 
 type SectionOf<T extends Section['type']> = Extract<Section, { type: T }>;
