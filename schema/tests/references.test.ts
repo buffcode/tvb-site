@@ -145,7 +145,7 @@ describe('reference integrity', () => {
       {
         file: 'fees/selbst.yaml',
         path: 'replaces',
-        message: 'Eine Beitragstabelle kann nicht sich selbst ersetzen',
+        message: 'Eine Beitragstabelle kann sich nicht selbst ersetzen',
       },
     ]);
   });

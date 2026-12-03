@@ -109,7 +109,7 @@ describe('fee tables valid from a date', () => {
       replaces: 'mitgliedsbeitraege-2027',
     });
     expect(own.isError).toBe(true);
-    expect(text(own)).toContain('nicht sich selbst ersetzen');
+    expect(text(own)).toContain('sich nicht selbst ersetzen');
   });
 
   it('rewrites replaces when the replaced table is renamed', async () => {

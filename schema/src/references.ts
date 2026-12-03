@@ -114,7 +114,7 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
       issues.push({
         file,
         path: 'replaces',
-        message: 'Eine Beitragstabelle kann nicht sich selbst ersetzen',
+        message: 'Eine Beitragstabelle kann sich nicht selbst ersetzen',
       });
     } else {
       check(file, one('replaces', 'fees', f.replaces));
