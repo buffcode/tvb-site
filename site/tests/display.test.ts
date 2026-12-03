@@ -2,7 +2,13 @@ import { emptyStore, eventSchema, teamSchema, type ContentStore } from '@tvb/sch
 import { describe, expect, it } from 'vitest';
 import { addHeadingAnchors } from '../src/lib/headings.ts';
 import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from '../src/lib/images.ts';
-import { formatDateRange, formatWeekdayDate, telHref, today } from '../src/lib/site.ts';
+import {
+  documentTitle,
+  formatDateRange,
+  formatWeekdayDate,
+  telHref,
+  today,
+} from '../src/lib/site.ts';
 import {
   ageGroup,
   ageLabel,
@@ -14,6 +20,7 @@ import {
   newsExcerpt,
   trainingDays,
   upcomingEvents,
+  updatedLabel,
 } from '../src/lib/views.ts';
 
 const event = (
@@ -276,5 +283,29 @@ describe('telHref', () => {
   it('drops the (0) after a country code', () => {
     expect(telHref('+49 (0)2234 12')).toBe('tel:+49223412');
     expect(telHref('+49(0) 261 12')).toBe('tel:+4926112');
+  });
+});
+
+describe('updatedLabel', () => {
+  it('shows the page date as "Stand" in German date format', () => {
+    expect(updatedLabel('2026-12-03')).toBe('Stand: 03.12.2026');
+  });
+
+  it('shows nothing for a page without date', () => {
+    expect(updatedLabel(undefined)).toBeUndefined();
+  });
+});
+
+describe('documentTitle', () => {
+  it('adds the site name to the visible title, except on the home page', () => {
+    expect(documentTitle('Geschichte')).toBe('Geschichte – TV Biefang 1912 e.V.');
+    expect(documentTitle('TV Biefang 1912 e.V.')).toBe('TV Biefang 1912 e.V.');
+  });
+
+  it('uses the SEO title instead of the visible title when it is set', () => {
+    expect(documentTitle('Geschichte', 'Vereinsgeschichte seit 1912')).toBe(
+      'Vereinsgeschichte seit 1912 – TV Biefang 1912 e.V.',
+    );
+    expect(documentTitle('Geschichte', undefined)).toBe('Geschichte – TV Biefang 1912 e.V.');
   });
 });

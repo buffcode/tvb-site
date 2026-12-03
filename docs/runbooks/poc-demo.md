@@ -65,19 +65,21 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `get_content` | Einen Eintrag vollständig lesen (vor jeder Änderung) |
 | `list_drafts` | Alle Entwürfe mit Zahl der Änderungen; der eigene ist markiert |
 | `get_preview` | Vorschau-Link, Build-Stand und offene Änderungen, je Eintrag eine Zeile (neu, geändert, entfernt, umbenannt) |
-| `save_news` | Beitrag anlegen oder ändern (nicht genannte Felder bleiben) |
+| `save_news` | Beitrag anlegen oder ändern (nicht genannte Felder bleiben); `seoTitle`/`seoDescription` für Suchmaschinen |
 | `save_event` | Termin anlegen oder ändern |
-| `save_team` | Mannschaft anlegen oder ändern |
+| `save_team` | Mannschaft anlegen oder ändern; `seoTitle`/`seoDescription` für Suchmaschinen |
 | `save_department` | Abteilung anlegen oder ändern |
 | `save_person` | Person anlegen oder ändern |
 | `assign_role` | Rolle besetzen oder anlegen |
-| `save_venue` | Ort anlegen oder ändern |
+| `save_venue` | Ort anlegen oder ändern (`notes` nur für dauerhafte Hinweise) |
+| `save_notice` | Zeitlich begrenzten Hinweis (Hallensperrung, Trainingsausfall) anlegen oder ändern; `from`/`to` begrenzen die Sichtbarkeit, `scope` sagt wo (global, Mannschaften, Abteilungen, Orte); nach `to` verschwindet er von selbst |
 | `save_document` | Dokument (PDF oder Bild) anlegen oder ändern |
 | `save_sponsor` | Sponsor anlegen oder ändern |
 | `save_fees` | Beitragstabelle anlegen oder ändern |
-| `save_page` | Textseite anlegen oder ändern |
+| `save_page` | Textseite anlegen oder ändern; `seoTitle`/`seoDescription` für Suchmaschinen |
 | `request_upload` | Upload-Link für Foto oder PDF |
 | `view_upload` | Hochgeladenes Foto ansehen (kleine Vorschau als Bild), bevor Claude die Bildbeschreibung schreibt; bei PDFs nur ein Hinweis |
+| `check_accessibility` | Barrierefreiheit prüfen (Entwurf, sonst live; ändert nichts): Bildbeschreibungen von Fotos, Galerien und Startseiten-Bildern, leere oder übersprungene Überschriften, Linktexte (nackte Adresse, „hier“/„mehr“, über 100 Zeichen), Bilder im Text (zeigt die Website nicht); je Eintrag mit dem Werkzeug zum Beheben |
 | `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
 | `discard_draft` | Entwurf verwerfen |
 | `discard_entry` | Änderungen an einem einzelnen Eintrag (samt Fotos und PDFs) zurücknehmen; der Rest des Entwurfs bleibt |
@@ -118,15 +120,20 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
     die Vorschau zeigt Menü und Startseite. `rename_content` der Seite passt Menü und Startseite mit an;
     `archive_content` einer Seite im Menü wird abgelehnt und nennt die Fundstellen.
 12. Zum Zeigen der Prüfung: „Leg einen Termin am 31.02. an.“ → Claude bekommt eine Fehlerliste und korrigiert.
+13. „Die Sporthalle ist vom 23.12. bis 6.1. gesperrt.“ → `save_notice` mit `from`, `to` und
+    `scope.venues`; die Vorschau zeigt den Hinweis bei den Mannschaften dieser Halle, auf `/hallen/` und
+    `/trainingszeiten/`. Nach dem letzten Tag verschwindet er beim nächtlichen Neubau von selbst.
 
 Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder starten.
 
 ## Grenzen des Proof of Concept
 
 - Es arbeitet immer nur eine Person gleichzeitig.
-- Die Vorschau zeigt den zuletzt gebauten Entwurf.
-- Ein fehlgeschlagener Build wird erst nach der nächsten Änderung oder nach einem Neustart von
-  `npm run poc` wiederholt.
+- Die Vorschau zeigt den zuletzt bearbeiteten Entwurf.
+- Ein fehlgeschlagener Build wird erst nach der nächsten Änderung, am nächsten Tag oder nach einem
+  Neustart von `npm run poc` wiederholt.
+- Live und jede Vorschau werden einmal neu gebaut, wenn in Berlin ein neuer Tag beginnt, damit
+  zeitlich begrenzte Hinweise erscheinen und verschwinden. Das gilt nur, solange `npm run poc` läuft.
 - Der Build nutzt den Stand des Arbeitsverzeichnisses; ein Commit während eines Builds wird vom
   folgenden Build geprüft.
 - Fehlermeldungen zu falschen Eingabeformaten kommen mit einem englischen Präfix vom SDK.

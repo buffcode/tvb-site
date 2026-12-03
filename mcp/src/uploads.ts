@@ -8,7 +8,7 @@ const UPLOAD_FILE = /^[0-9a-f]{32}\.(jpg|png|webp|pdf)$/;
 const LIFETIME_MS = 30 * 60_000;
 
 /**
- * `.poc/uploads/<id>.json`; `file` and `preview` (`<id>-preview.jpg`, a small JPEG of a photo)
+ * `.poc/uploads/<id>.json`; `file` and `preview` (`<id>-preview.jpg`, a small JPEG of a photo, sent in the same request)
  * are set by the upload page, `usedAt` and `usedAs` (the media file it became) by the save tools.
  */
 export interface UploadRecord {

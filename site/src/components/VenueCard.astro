@@ -1,7 +1,8 @@
 ---
-import type { Entry, Venue } from '@tvb/schema';
+import type { Entry, Notice, Venue } from '@tvb/schema';
 import { mapUrl } from '../lib/site.ts';
 import Markdown from './Markdown.astro';
+import Notices from './Notices.astro';
 
 interface Props {
   venue: Entry<Venue>;
@@ -14,10 +15,12 @@ interface Props {
   map?: boolean;
   /** Small kind line above the name ("Halle"). */
   showKind?: boolean;
+  /** Time-bound notices for this venue, shown below the address. */
+  notices?: Entry<Notice>[];
 }
 
 const KIND_LABELS = { hall: 'Halle', field: 'Sportplatz', clubhouse: 'Vereinsheim' } as const;
-const { venue, titleLevel = 3, details = false, link, map = true, showKind = true } = Astro.props;
+const { venue, titleLevel = 3, details = false, link, map = true, showKind = true, notices = [] } = Astro.props;
 const Title = `h${titleLevel}` as const;
 const hint = [venue.notes, venue.parking].filter(Boolean).join(' ');
 ---
@@ -42,6 +45,7 @@ const hint = [venue.notes, venue.parking].filter(Boolean).join(' ');
         hint && <p class="dp-help">{hint}</p>
       )
     }
+    <Notices notices={notices} level={titleLevel === 2 ? 3 : 4} idPrefix={`${venue.id}-`} />
     <div class="actions">
       {
         map && (

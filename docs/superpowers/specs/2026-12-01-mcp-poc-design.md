@@ -87,10 +87,11 @@ poc/  (npm run poc)    astro build --outDir .poc/dist/<target>
 | File | Job |
 |---|---|
 | `src/init.ts` | `npm run poc:init`: create `.poc/content` from `content-template/`, commit as "Vorlage" |
-| `src/watcher.ts` | Poll branch heads; on change, queue one build per target; never two builds of one target at once |
+| `src/watcher.ts` | Poll branch heads; on change, queue one build per target; never two builds of one target at once; rebuild every target once when the Berlin date changes (dated content such as notices) |
 | `src/build.ts` | Run `astro build` with `CONTENT_DIR` and `--outDir`; write the status file |
 | `src/static-server.ts` | Serve a built site directory on 127.0.0.1 |
 | `src/upload-server.ts` | Upload page and endpoint |
+| `src/targets.ts` | Build targets (live, then drafts with the oldest head commit first) and the preview the port serves: the built draft with the newest head commit, so the nightly rebuild does not switch it |
 | `src/main.ts` | `npm run poc`: start watcher and the three servers |
 
 ## 4. Tools
@@ -102,24 +103,26 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `list_content` | `readOnlyHint` | `collection` | IDs and titles or names of the entries |
 | `get_content` | `readOnlyHint` | `collection`, `id` | The entry as data (Markdown body as text) |
 | `list_drafts` | `readOnlyHint` | – | Every `draft/*` branch with the number of commits not yet on `main`; the caller's own draft is marked |
-| `save_news` | write | `id?`, `title?`, `date?`, `text?`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }` | Create a post (`title`, `date` and `text` required) or merge the given fields into an existing one (`id`). New ID: `<date>-<slug of title>`; refused if it exists |
+| `save_news` | write | `id?`, `title?`, `date?`, `text?`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }`, `gallery?`, `publishAt?`, `seoTitle?`, `seoDescription?` | Create a post (`title`, `date` and `text` required) or merge the given fields into an existing one (`id`). New ID: `<date>-<slug of title>`; refused if it exists |
 | `save_event` | write | `id?` plus event fields | Create, or merge the given fields into an existing event |
-| `save_team` | write | `id?` plus team fields | Create a team, or merge the given fields into an existing one (for example `trainingSlots`) |
+| `save_team` | write | `id?` plus team fields (incl. `seoTitle`, `seoDescription`) | Create a team, or merge the given fields into an existing one (for example `trainingSlots`) |
 | `save_department` | write | `id?` plus department fields | Create or merge a department |
 | `save_person` | write | `id?` plus person fields | Create or merge a person (photo via `uploadId`) |
 | `assign_role` | write | `id?`, `people?`, `title?`, `kind?` | Set the people of a role, or create or change a role |
 | `save_venue` | write | `id?` plus venue fields | Create or merge a venue |
+| `save_notice` | write | `id?` plus notice fields (`title`, `text`, `tone`, `from`, `to`, `scope`) | Create a time-bound notice (`title`, `text` and `scope` required; ID from the title) or merge the given fields into an existing one; `scope` (`global`, `teams`, `departments`, `venues`) is replaced as a whole; `null` removes `from` or `to`. The site shows it from `from` to `to` (Berlin build date) |
 | `save_document` | write | `id?` plus document fields, `file?: { uploadId \| file }` | Create or merge a download; the file is an image or a PDF |
 | `save_sponsor` | write | `id?` plus sponsor fields, `logo?: { uploadId \| file }` | Create or merge a sponsor |
 | `save_fees` | write | `id?` plus fee table fields | Create or merge a fee table |
-| `save_page` | write | `id?` plus page fields, `text?` | Create or merge a text page; the body stays when `text` is omitted |
+| `save_page` | write | `id?` plus page fields (incl. `seoTitle`, `seoDescription`), `text?` | Create or merge a text page; the body stays when `text` is omitted |
 | `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes; the answer asks to call `view_upload` before saving a photo |
 | `view_upload` | `readOnlyHint` | `uploadId` | Text plus MCP image content: the JPEG preview, else the uploaded image with its mime type; a PDF gives text only. Errors as `resolveUpload` (unknown, foreign, expired, not yet uploaded); an upload already used still shows and names the media file it became. The text asks Claude to describe the photo, write `alt` from it and ask for consent when children or young people are recognisable |
+| `check_accessibility` | `readOnlyHint` | – | Checks every entry that is not archived (notices only until their `to`), and `home.yaml`, in the draft (else live): alt text of photos, gallery photos and home images missing, shorter than 5 characters, generic (`bild`, `foto`, `image`, `photo`, `logo`, also with a number like „Bild 1“) or the file name; Markdown headings that are empty or skip a level, counted from the heading the site puts above the text (page title for news and page bodies and the hero text, an h2 for the other fields and home sections); links whose text is empty, a bare address or domain, a generic phrase (`hier`, `mehr`, `klicken`, `link`) or longer than 100 characters; every Markdown image (the site does not show them). Backticks and fences count as text, as on the site. German answer grouped by entry, each finding with the tool call that fixes it; says so when there are none; adds a line when `home.yaml` is unreadable and the scheduled-post note for home texts that link to a post not yet published |
 | `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, open changes against `main` grouped per entry (`neu`, `geändert`, `entfernt`, `umbenannt`, with media files), derived from `git diff --name-status` |
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
-| `discard_entry` | `destructiveHint` | `collection`, `id` | Restore one entry and its `media/<id>.*` and `media/<id>-*.*` files from `main` (delete them if not on `main`) in one commit; refuses when nothing differs from live; a rename is not undone |
-| `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted. Entries with a page of their own get the redirect `address → overview` (teams `/mannschaften/`, departments `/abteilungen/`, news `/aktuelles/`, events `/termine/`, pages `/`); restoring removes it again |
+| `discard_entry` | `destructiveHint` | `collection`, `id` | Restore one entry and the media files its live and draft versions reference (and no other entry uses) from `main` (delete them if not on `main`) in one commit; refuses when nothing differs from live; a rename is not undone |
+| `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted. Entries with a page of their own get the redirect `address → overview` (teams `/mannschaften/`, departments `/abteilungen/`, news `/aktuelles/`, events `/termine/`, pages `/`); restoring removes it again and points the redirects of the entry's former ids (from earlier renames) back at it when they still lead to the overview |
 | `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. For teams, departments, news, events and pages it also adds the redirect `old address → new address` (venues have no page of their own, so none) and rewrites redirects that led to the old address. Refuses unknown or taken IDs and the required pages; an unchanged ID gets the normal answer "Die Adresse passt bereits zum Namen."; validation failure restores everything |
 | `get_history` | `readOnlyHint` | `collection?`, `id?`, `limit? = 20` | Newest commits of `main`: short id, date (`TT.MM.JJJJ HH:MM`), author, subject and the changed entries from `git log --name-status`; with `collection` and `id` only that entry (`--follow`, renames included); `id` needs `collection` |
 | `revert_change` | `destructiveHint` | `commit` | `git revert --no-commit` of a commit that is on `main` into the draft (hex id, 4 to 40 digits), validates the whole content, commits with the editor as author; a conflict or an invalid result resets the draft to its head and explains in German. Goes live only with `publish_draft` |
@@ -131,7 +134,7 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `get_home` | `readOnlyHint` | – | The sections of `home.yaml` numbered with options and targets, plus the structure to send back; without the file today's home page, said so |
 | `save_home` | write | `sections` | Replace the section list; images of `hero` and `text-image` as `{ uploadId \| file, alt, caption? }` stored as `{ file, alt, caption? }` (`media/home-<type>-<upload>.<ext>`); validate, commit `Startseite geändert`; the answer names removed sections by type and title |
 
-`rename_content` also rewrites `page:`, `team:`, `department:`, `event:` and `news:` targets (with or without `#anchor`) and internal links in `navigation.yaml` and `home.yaml` in the same commit; `archive_content` refuses to archive an entry that menu or home page still point to and names the places. Design: `docs/superpowers/specs/2026-12-02-navigation-home-and-roadmap-design.md`.
+`rename_content` also rewrites `page:`, `team:`, `department:`, `event:` and `news:` targets (with or without `#anchor`) and internal links in `navigation.yaml` and `home.yaml` in the same commit; `archive_content` refuses to archive an entry that menu or home page still point to and names the places; it also refuses to archive a team, department or venue that a notice which is not archived (expired ones included) lists in its `scope`, names the notices, marks expired ones („abgelaufen am TT.MM.JJJJ“) and suggests archiving those first. `rename_content` rewrites those `scope` lists. Design: `docs/superpowers/specs/2026-12-02-navigation-home-and-roadmap-design.md`.
 
 Tool input schemas are derived from the collection schemas in `@tvb/schema`, so the tools accept exactly
 what the build accepts. Every `save_*` creates or merges: without `id` a new entry gets the
@@ -172,9 +175,11 @@ redirects; the preview server answers 301 for the entries of the `_redirects` it
    on the long side and re-encodes it as WebP on a canvas, which drops EXIF and GPS data.
 3. The endpoint accepts the upload only if the ID exists and has not expired or been used, the body is at most 2 MB,
    and the magic bytes say JPEG, PNG or WebP. It stores the file and records it in the JSON.
-   Before that, for a photo the page posts a JPEG preview (longest side at most 1024 px, quality 0.8) to
-   `/u/<id>/preview` (at most 300 KB, JPEG only, refused once the main file exists); it is stored as
-   `<id>-preview.jpg` and recorded as `preview`. A failed preview does not stop the main upload.
+   The page sends the file in one `multipart/form-data` POST with the field `file`; for a photo it adds
+   a JPEG preview (longest side at most 1024 px, quality 0.8) as the field `preview` (at most 300 KB,
+   JPEG only). The server writes both and then updates the record once; the preview is stored as
+   `<id>-preview.jpg` and recorded as `preview`. An oversized or non-JPEG preview is dropped and the
+   main file is kept.
    `view_upload` shows the preview to Claude before it writes the alt text.
 4. `save_news` with `image.uploadId` copies the file into the draft and commits it with the post.
 
@@ -201,7 +206,7 @@ TDD, vitest, in the existing root test run.
 | `publish_draft` | Refused for missing, building, failed and stale status; succeeds for `ok` on the head |
 | `uploads` | Unknown, expired and reused IDs; image copied into `media/` and referenced |
 | Upload endpoint | Wrong magic bytes, over 2 MB, unknown ID rejected; valid WebP accepted |
-| `watcher` and `build` | With a fake build command: one build per changed head, no parallel builds per target, status written |
+| `watcher` and `build` | With a fake build command: one build per changed head, no parallel builds per target, status written; with an injected clock: one rebuild per target on a new Berlin date |
 | `instructions` | Contain the editorial rules from `content-template/AGENTS.md` |
 | Smoke | In-process MCP client (SDK in-memory transport): list tools, `save_news`, commit exists |
 

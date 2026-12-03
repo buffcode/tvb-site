@@ -1,6 +1,9 @@
+import { isScheduled } from '@tvb/schema';
 import { describeChanges } from '../changes.ts';
+import { listIds, readEntry } from '../content-files.ts';
 import { PublishError } from '../content-repo.ts';
-import type { ToolContext } from '../context.ts';
+import { readDir, type ToolContext } from '../context.ts';
+import { berlinToday, germanDate } from '../dates.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { readStatus } from '../status.ts';
 
@@ -16,8 +19,30 @@ async function buildState(ctx: ToolContext, head: string) {
     : { state: 'failed' as const, log: status.log ?? '' };
 }
 
+/**
+ * Posts of `dir` that the live site does not show yet (publishAt after today in Berlin), earliest
+ * first, as a paragraph; empty without any.
+ */
+async function scheduledPosts(dir: string): Promise<string> {
+  const today = berlinToday();
+  const posts: { id: string; title: string; publishAt: string }[] = [];
+  for (const id of await listIds(dir, 'news')) {
+    const entry = await readEntry(dir, 'news', id);
+    const publishAt = entry?.data.publishAt;
+    if (!entry || entry.data.archived === true || typeof publishAt !== 'string') continue;
+    if (isScheduled({ publishAt }, today))
+      posts.push({ id, title: String(entry.data.title), publishAt });
+  }
+  if (posts.length === 0) return '';
+  const lines = posts
+    .toSorted((a, b) => a.publishAt.localeCompare(b.publishAt) || a.id.localeCompare(b.id))
+    .map((post) => `- „${post.title}“ (${post.id}): ab ${germanDate(post.publishAt)}`);
+  return `\n\nGeplante Beiträge (die Live-Seite zeigt sie erst ab dem Tag, die Vorschau schon jetzt mit dem Hinweis „Geplant für …“):\n${lines.join('\n')}`;
+}
+
 export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
-  if (!(await ctx.repo.hasDraft())) return ok(NO_DRAFT);
+  if (!(await ctx.repo.hasDraft()))
+    return ok(`${NO_DRAFT}${await scheduledPosts(await readDir(ctx))}`);
   const changes = await describeChanges(ctx);
   const list = changes.length
     ? `Offene Änderungen gegenüber Live:\n${changes.join('\n')}`
@@ -29,7 +54,7 @@ export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
       : build.state === 'building'
         ? `Die Vorschau wird gebaut (meist unter 30 Sekunden): ${ctx.config.previewUrl}`
         : `Der Vorschau-Build ist fehlgeschlagen. Die alte Vorschau bleibt sichtbar.\n${build.log}`;
-  return ok(`${state}\n\n${list}`);
+  return ok(`${state}\n\n${list}${await scheduledPosts(ctx.repo.draftDir)}`);
 }
 
 export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {

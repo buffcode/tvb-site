@@ -1,8 +1,9 @@
 import { HOME_FILE, MAX_SECTIONS, SECTION_TYPES, sectionSchema, type Section } from '@tvb/schema';
 import { stringify } from 'yaml';
 import { z } from 'zod';
+import { readRootFile } from '../content-files.ts';
 import { readDir, type ToolContext } from '../context.ts';
-import { photoInputSchema, resolveMedia } from '../media.ts';
+import { mediaRefs, ownersLookup, photoInputSchema, resolveMedia, unusedMedia } from '../media.ts';
 import { currentHome, describeTarget, homeRemovals } from '../root-content.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
@@ -11,13 +12,16 @@ import { markUploadUsed } from '../uploads.ts';
 
 type SectionShape = Record<string, z.ZodType>;
 
-/** Input of one section: the stored shape, but images come in as upload or existing file. */
+/**
+ * Input of one section: the stored shape, but images come in as upload or existing file; an
+ * optional image also accepts `null`, which removes it.
+ */
 function sectionInput(option: (typeof sectionSchema.options)[number]) {
   const shape: SectionShape = { ...option.shape };
   const image = shape.image;
   if (image)
     shape.image = image.safeParse(undefined).success
-      ? photoInputSchema.optional()
+      ? photoInputSchema.nullable().optional()
       : photoInputSchema;
   return strictObjectWithHelp(shape);
 }
@@ -37,7 +41,7 @@ export const saveHomeShape = {
     .min(1, 'mindestens 1 Abschnitt')
     .max(MAX_SECTIONS, `höchstens ${MAX_SECTIONS} Abschnitte`)
     .describe(
-      `Alle Abschnitte der Startseite in der Reihenfolge, in der sie erscheinen (1 bis ${MAX_SECTIONS}). Jeder hat type: ${SECTION_TYPES.join(', ')}. Nur notice, highlight und text-image dürfen mehrfach vorkommen. Die Liste wird ganz ersetzt. Bilder (hero, text-image) als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei.`,
+      `Alle Abschnitte der Startseite in der Reihenfolge, in der sie erscheinen (1 bis ${MAX_SECTIONS}). Jeder hat type: ${SECTION_TYPES.join(', ')}. Nur notice, highlight und text-image dürfen mehrfach vorkommen. Die Liste wird ganz ersetzt. Bilder (hero, text-image) als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; image: null entfernt das Bild eines hero-Abschnitts. Ein Bild, das danach nichts mehr verwendet, wird gelöscht.`,
     ),
 };
 
@@ -103,15 +107,18 @@ export async function getHome(ctx: ToolContext): Promise<ToolResult> {
 export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<ToolResult> {
   const dir = await ctx.repo.ensureDraft();
   const before = (await currentHome(dir)).value;
+  // Files the stored home page names; the defaults of the site have no images of their own.
+  const storedRefs = mediaRefs(JSON.stringify((await readRootFile(dir, HOME_FILE)) ?? null));
 
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const sections: Record<string, unknown>[] = [];
+  const owners = ownersLookup(dir);
   for (const [index, section] of input.sections.entries()) {
     const { image, ...rest } = section;
-    if (image === undefined) {
-      sections.push(section);
+    if (image === undefined || image === null) {
+      sections.push(image === null ? rest : section);
       continue;
     }
     const { alt, caption, ...source } = image as Record<string, unknown>;
@@ -122,6 +129,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
       field: uploadId ? `${String(section.type)}-${uploadId.slice(0, 8)}` : String(section.type),
       input: source,
       kinds: ['image'],
+      owners,
     });
     if (!resolved.ok) {
       return fail(`Abschnitt ${index + 1} (${String(section.type)}): ${resolved.message}`);
@@ -134,6 +142,15 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
       image: { file: resolved.ref, alt, ...(caption ? { caption } : {}) },
     });
   }
+
+  const unused = await unusedMedia(
+    dir,
+    HOME_FILE,
+    storedRefs,
+    mediaRefs(JSON.stringify(sections)),
+    owners,
+  );
+  removeFiles.push(...unused.filter((path) => !removeFiles.includes(path)));
 
   const notes = homeRemovals(before, { sections: sections as unknown as Section[] });
   const result = await saveChanges(ctx, {

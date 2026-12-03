@@ -128,3 +128,19 @@ describe('get_preview grouped changes', () => {
     expect(text(await getPreview(ctx))).not.toContain('(2026-12-01-zwei-mal)\n- ');
   });
 });
+
+async function greenBuild(ctx: Parameters<typeof publishDraft>[0], pocDir: string) {
+  await setStatus(pocDir, { commit: await ctx.repo.head(), state: 'ok' });
+}
+
+describe('publish_draft and the required pages', () => {
+  it('publishes the template as shipped: open notes on the legal pages are editorial', async () => {
+    const { ctx, pocDir, contentDir } = await createTestPoc();
+    await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
+    await greenBuild(ctx, pocDir);
+
+    const result = await publishDraft(ctx);
+    expect(text(result)).toContain('Veröffentlicht');
+    expect(await git(contentDir, ['rev-parse', 'main'])).toBe(await ctx.repo.head());
+  });
+});

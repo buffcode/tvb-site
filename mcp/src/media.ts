@@ -9,6 +9,7 @@ import {
 } from '@tvb/schema';
 import { z } from 'zod';
 import { listIds, readEntry, readRootFile } from './content-files.ts';
+import { git } from './git.ts';
 import type { ToolContext } from './context.ts';
 import { resolveUpload } from './uploads.ts';
 
@@ -26,6 +27,18 @@ export const photoInputSchema = mediaInputSchema.extend({
   caption: z.string().optional(),
 });
 
+/**
+ * A gallery field: photos in display order; the list is replaced whole and `null` removes it.
+ * Nullable and optional here, so the description stays on the tool's top-level property.
+ */
+export const galleryInputSchema = z
+  .array(photoInputSchema)
+  .nullable()
+  .optional()
+  .describe(
+    'Fotogalerie (2 bis 30 Fotos) in Anzeigereihenfolge: je Foto { uploadId, alt, caption? } nach request_upload oder { file, alt, caption? } für eine vorhandene Datei. Die Liste wird ganz ersetzt; zum Umsortieren die vorhandenen Fotos mit file in neuer Reihenfolge senden. null entfernt die Galerie.',
+  );
+
 export type MediaInput = z.infer<typeof mediaInputSchema>;
 
 export interface MediaOptions {
@@ -37,6 +50,27 @@ export interface MediaOptions {
   kinds: MediaKind[];
   /** The entry's main media field is named `<id>.<ext>`, any other `<id>-<field>.<ext>`. */
   main?: boolean;
+  /** Exact file name without extension, e.g. `<id>-gallery-3`; overrides `main`. */
+  stem?: string;
+  /** Shared lookup of {@link mediaOwners}, so one save scans the draft only once. */
+  owners?: OwnersLookup;
+  /**
+   * Files the same owner keeps using elsewhere (another field, the body). A new upload never
+   * takes their name, so it neither overwrites nor deletes them.
+   */
+  kept?: readonly string[];
+}
+
+/** Lazily scans the draft for media references, at most once per lookup. */
+export type OwnersLookup = () => Promise<Map<string, Set<string>>>;
+
+/**
+ * One scan of `dir` shared by all media of a save. The draft does not change before the save
+ * commits, so the result stays valid for its whole duration.
+ */
+export function ownersLookup(dir: string): OwnersLookup {
+  let scan: Promise<Map<string, Set<string>>> | undefined;
+  return () => (scan ??= mediaOwners(dir));
 }
 
 export type ResolvedMedia =
@@ -52,6 +86,11 @@ export type ResolvedMedia =
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 const KNOWN_EXTENSIONS = [...IMAGE_EXTENSIONS, 'pdf'];
 const MEDIA_REF = /media\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:jpg|jpeg|png|webp|pdf)\b/g;
+
+/** Every `media/...` file named in `text` (entry fields as JSON, Markdown body). */
+export function mediaRefs(text: string): string[] {
+  return [...new Set([...text.matchAll(MEDIA_REF)].map(([path]) => path))];
+}
 
 /** Owner key of an entry's media references; root files use their file name (`home.yaml`). */
 export const mediaOwner = (collection: CollectionName, id: string): string => `${collection}/${id}`;
@@ -71,7 +110,7 @@ export function ownerLabel(owner: string): string {
 export async function mediaOwners(dir: string): Promise<Map<string, Set<string>>> {
   const owners = new Map<string, Set<string>>();
   const collect = (owner: string, text: string): void => {
-    for (const [path] of text.matchAll(MEDIA_REF)) {
+    for (const path of mediaRefs(text)) {
       const set = owners.get(path) ?? new Set<string>();
       set.add(owner);
       owners.set(path, set);
@@ -100,6 +139,26 @@ export function otherOwner(
   return [...(owners.get(path) ?? [])].find((other) => other !== owner);
 }
 
+/**
+ * Files of `candidates` that may be deleted once `owner` stops using them: they exist, `owner` no
+ * longer names them (`kept`), and no other entry, menu or home page references them.
+ */
+export async function unusedMedia(
+  dir: string,
+  owner: string,
+  candidates: readonly string[],
+  kept: readonly string[],
+  owners: OwnersLookup = ownersLookup(dir),
+): Promise<string[]> {
+  const known = await owners();
+  const unused: string[] = [];
+  for (const path of new Set(candidates)) {
+    if (kept.includes(path) || otherOwner(known, path, owner)) continue;
+    if (await exists(join(dir, path))) unused.push(path);
+  }
+  return unused;
+}
+
 /** Message for a media file name that is taken by another entry. */
 export function takenMessage(path: string, other: string): string {
   return `Die Datei ${path} gehört schon zu ${ownerLabel(other)} und wird nicht überschrieben. Bitte für diesen Eintrag eine andere ID wählen (beim Anlegen id angeben, sonst rename_content).`;
@@ -110,6 +169,11 @@ const exists = (path: string) =>
     () => true,
     () => false,
   );
+
+/** Whether `path` is a file of live (`main`). */
+async function existsOnLive(dir: string, path: string): Promise<boolean> {
+  return (await git(dir, ['ls-tree', '--name-only', 'main', '--', path])) === path;
+}
 
 function allowed(kinds: MediaKind[], ext: string): boolean {
   return kinds.some((kind) => (kind === 'pdf' ? ext === 'pdf' : IMAGE_EXTENSIONS.includes(ext)));
@@ -139,7 +203,15 @@ export async function resolveMedia(
       message: `${options.field}: bitte genau eines von uploadId oder file angeben.`,
     };
   }
-  if (file) return { ok: true, ref: file, extraFiles: [], removeFiles: [] };
+  if (file) {
+    // A live file the draft deleted (an image a save dropped) comes back from live, so sending the
+    // earlier structure again undoes the change.
+    const restore =
+      !(await exists(join(dir, file))) && (await existsOnLive(dir, file))
+        ? [{ path: file, source: join(ctx.repo.contentDir, file) }]
+        : [];
+    return { ok: true, ref: file, extraFiles: restore, removeFiles: [] };
+  }
 
   const upload = await resolveUpload(ctx.config.pocDir, uploadId ?? '', ctx.config.editor);
   if (!upload.ok) {
@@ -152,11 +224,17 @@ export async function resolveMedia(
   if (!allowed(options.kinds, upload.ext)) {
     return { ok: false, message: `${options.field}: ${kindMessage(options.kinds)}` };
   }
-  const name = options.main ? options.entryId : `${options.entryId}-${options.field}`;
+  const kept = new Set(options.kept ?? []);
+  const usedElsewhere = (stem: string) =>
+    KNOWN_EXTENSIONS.some((ext) => kept.has(`media/${stem}.${ext}`));
+  const base =
+    options.stem ?? (options.main ? options.entryId : `${options.entryId}-${options.field}`);
+  let name = base;
+  for (let n = 2; usedElsewhere(name); n += 1) name = `${base}-${n}`;
   const ref = `media/${name}.${upload.ext}`;
   // `media/<name>.*` may already be referenced by another entry whose file happens to have this
   // name (same id, or a file named after something else); replacing or deleting it would break it.
-  const owners = await mediaOwners(dir);
+  const owners = await (options.owners ?? ownersLookup(dir))();
   for (const ext of KNOWN_EXTENSIONS) {
     const path = `media/${name}.${ext}`;
     const other = otherOwner(owners, path, options.owner);

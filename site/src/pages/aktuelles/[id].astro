@@ -1,12 +1,15 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import ContentItem from '../../components/ContentItem.astro';
+import ContentPhoto from '../../components/ContentPhoto.astro';
+import Gallery from '../../components/Gallery.astro';
 import Markdown from '../../components/Markdown.astro';
 import SectionHeading from '../../components/SectionHeading.astro';
 import Base from '../../layouts/Base.astro';
 import { getStore } from '../../lib/content.ts';
 import { contentPicture } from '../../lib/picture.ts';
-import { formatDate } from '../../lib/site.ts';
+import { scheduledBadge } from '../../lib/schedule.ts';
+import { formatDate, today } from '../../lib/site.ts';
 import { active, ageLabel, latestNews, newsExcerpt, trainingDays } from '../../lib/views.ts';
 
 export const getStaticPaths = (async () => {
@@ -26,9 +29,14 @@ export const getStaticPaths = (async () => {
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 const { item, teams, departments, more } = Astro.props;
 const related = teams.length + departments.length;
+const scheduled = scheduledBadge(item, today());
 ---
 
-<Base title={item.title} crumbs={[{ label: 'Aktuelles', href: '/aktuelles/' }, { label: item.title }]}>
+<Base
+  title={item.title}
+  seoTitle={item.seoTitle}
+  description={item.seoDescription}
+  crumbs={[{ label: 'Aktuelles', href: '/aktuelles/' }, { label: item.title }]}>
   <div class="wrap">
     <div class="layout">
       <article class="post" aria-labelledby="post-title">
@@ -43,28 +51,15 @@ const related = teams.length + departments.length;
             {teams.map((team) => <span class="pill pill--outline">{team.name}</span>)}
             {departments.map((department) => <span class="pill pill--outline">{department.name}</span>)}
             <time class="pill" datetime={item.date}>{formatDate(item.date)}</time>
+            {scheduled && <span class={`dp-badge dp-badge--${scheduled.tone}`}>{scheduled.label}</span>}
           </p>
           <h1 id="post-title">{item.title}</h1>
         </header>
-        {
-          item.image && (
-            <figure class="photo">
-              <div class="frame">
-                <img
-                  src={contentPicture(item.image).src}
-                  srcset={contentPicture(item.image).srcset}
-                  sizes="(min-width: 1024px) 760px, 100vw"
-                  alt={item.image.alt}
-                  decoding="async"
-                />
-              </div>
-              {item.image.caption && <figcaption>{item.image.caption}</figcaption>}
-            </figure>
-          )
-        }
+        {item.image && <ContentPhoto photo={item.image} />}
         <div class="prose">
           <Markdown text={item.body} />
         </div>
+        <Gallery gallery={item.gallery} />
       </article>
 
       <aside class="side" aria-label="Weitere Informationen zum Beitrag">
@@ -118,6 +113,7 @@ const related = teams.length + departments.length;
                       layout="tile"
                       title={other.title}
                       meta={['Beitrag', { date: other.date, label: formatDate(other.date) }]}
+                      badge={scheduledBadge(other, today())}
                       text={newsExcerpt(other.body)}
                       picture={other.image && contentPicture(other.image)}
                       action={{ href: `/aktuelles/${other.id}/`, label: 'Weiterlesen' }}
@@ -213,29 +209,6 @@ const related = teams.length + departments.length;
     .head {
       padding: var(--dp-space-6) var(--dp-space-6) var(--dp-space-8);
     }
-  }
-  .photo {
-    display: flex;
-    flex-direction: column;
-    gap: var(--dp-space-2);
-    margin-top: var(--dp-space-5);
-  }
-  .frame {
-    overflow: hidden;
-    aspect-ratio: 16 / 9;
-    border: 1px solid var(--dp-color-border);
-    border-radius: var(--dp-radius-md);
-    background: var(--art-bg);
-  }
-  .frame img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .photo figcaption {
-    color: var(--dp-color-muted);
-    font-size: var(--dp-text-sm);
   }
   .prose {
     max-width: 68ch;

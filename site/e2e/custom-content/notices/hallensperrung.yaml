@@ -1,0 +1,8 @@
+title: Sporthalle gesperrt
+text: In der Sporthalle findet **kein** Training statt.
+tone: warning
+from: 2020-01-01
+to: 2099-12-31
+scope:
+  venues:
+    - sporthalle-beispiel

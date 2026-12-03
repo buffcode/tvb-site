@@ -9,18 +9,40 @@ export interface BuildResult {
   log: string;
 }
 
-export type RunBuild = (contentDir: string, outDir: string) => Promise<BuildResult>;
+export interface BuildOptions {
+  /** Preview of a draft: the site also shows scheduled posts, with a badge. */
+  preview: boolean;
+}
+
+export type RunBuild = (
+  contentDir: string,
+  outDir: string,
+  options: BuildOptions,
+) => Promise<BuildResult>;
+
+/**
+ * Environment of a site build: `CONTENT_DIR`, and `SITE_PREVIEW=1` only for previews; an inherited
+ * `SITE_PREVIEW` never reaches a live build.
+ */
+export function buildEnv(
+  contentDir: string,
+  preview: boolean,
+  base: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const { SITE_PREVIEW: _inherited, ...rest } = base;
+  return { ...rest, ...(preview ? { SITE_PREVIEW: '1' } : {}), CONTENT_DIR: contentDir };
+}
 
 /** Runs `astro build` of the site with the given content directory. */
 export function astroBuild(repoRoot: string): RunBuild {
-  return (contentDir, outDir) =>
+  return (contentDir, outDir, { preview }) =>
     new Promise((resolve) => {
       execFile(
         join(repoRoot, 'node_modules', '.bin', 'astro'),
         ['build', '--outDir', outDir],
         {
           cwd: join(repoRoot, 'site'),
-          env: { ...process.env, CONTENT_DIR: contentDir },
+          env: buildEnv(contentDir, preview),
           maxBuffer: 16 * 1024 * 1024,
         },
         (error, stdout, stderr) => resolve({ ok: !error, log: `${stdout}${stderr}`.slice(-4000) }),
@@ -31,11 +53,11 @@ export function astroBuild(repoRoot: string): RunBuild {
 /** Builds into a temporary directory and swaps it in only on success, so a failed build keeps the old site. */
 export async function buildTarget(
   run: RunBuild,
-  target: { contentDir: string; outDir: string },
+  target: { contentDir: string; outDir: string; preview?: boolean },
 ): Promise<BuildResult> {
   const temporary = `${target.outDir}.tmp`;
   await rm(temporary, { recursive: true, force: true });
-  const result = await run(target.contentDir, temporary);
+  const result = await run(target.contentDir, temporary, { preview: target.preview ?? false });
   if (result.ok) {
     const previous = `${target.outDir}.old`;
     await rm(previous, { recursive: true, force: true });
@@ -57,7 +79,7 @@ export async function buildTarget(
  */
 export async function buildCommit(
   run: RunBuild,
-  target: { contentDir: string; outDir: string },
+  target: { contentDir: string; outDir: string; preview?: boolean },
   commit: string,
 ): Promise<BuildResult> {
   const root = await mkdtemp(join(tmpdir(), 'tvb-snapshot-'));
@@ -67,7 +89,7 @@ export async function buildCommit(
     await git(target.contentDir, ['archive', '--format=tar', '-o', archive, commit]);
     await mkdir(contentDir);
     await extract(archive, contentDir);
-    return await buildTarget(run, { contentDir, outDir: target.outDir });
+    return await buildTarget(run, { ...target, contentDir });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

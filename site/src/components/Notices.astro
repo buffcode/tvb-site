@@ -1,0 +1,42 @@
+---
+import type { Entry, Notice } from '@tvb/schema';
+import Markdown from './Markdown.astro';
+
+interface Props {
+  notices: Entry<Notice>[];
+  /** Heading level: 2 on a page, one below the card title inside a card. */
+  level?: 2 | 3 | 4;
+  /** Makes the heading ids unique where one notice shows more than once on a page (venue cards). */
+  idPrefix?: string;
+}
+
+const { notices, level = 2, idPrefix = '' } = Astro.props;
+const Heading = `h${level}` as const;
+const headingId = (notice: Entry<Notice>): string => `hinweis-${idPrefix}${notice.id}`;
+---
+
+{
+  notices.length > 0 && (
+    <div class="notices">
+      {notices.map((notice) => (
+        <section class:list={['dp-alert', `dp-alert--${notice.tone}`]} aria-labelledby={headingId(notice)}>
+          <Heading id={headingId(notice)}>{notice.title}</Heading>
+          <Markdown text={notice.text} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  .notices {
+    display: grid;
+    gap: var(--dp-space-3);
+  }
+  h2,
+  h3,
+  h4 {
+    margin-bottom: var(--dp-space-2);
+    font-size: var(--dp-text-lg);
+  }
+</style>

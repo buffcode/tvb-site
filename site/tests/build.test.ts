@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-function build(dir: string) {
+function build(dir: string, env: Record<string, string> = {}) {
+  const { SITE_PREVIEW: _inherited, ...base } = process.env;
   return spawnSync('npm', ['run', 'build', '-w', 'site'], {
     encoding: 'utf8',
-    env: { ...process.env, CONTENT_DIR: dir },
+    env: { ...base, CONTENT_DIR: dir, ...env },
   });
 }
 
@@ -64,6 +65,62 @@ describe('site build', () => {
       const run = build(dir);
       expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
       await expect(readFile(join(process.cwd(), 'site', 'dist', '_redirects'))).rejects.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('leaves a scheduled post and its media out of a live build, not out of a preview', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tvb-scheduled-media-'));
+    const media = join(process.cwd(), 'site', 'dist', 'media');
+    try {
+      await cp('content-template', dir, { recursive: true });
+      await cp(join(dir, 'media', 'sprungwurf.webp'), join(dir, 'media', 'geheim-weihnacht.webp'));
+      await writeFile(
+        join(dir, 'news', '2099-12-24-weihnachten.md'),
+        '---\ntitle: Weihnachten\ndate: 2099-12-24\npublishAt: 2099-12-24\nimage: { file: media/geheim-weihnacht.webp, alt: Baum }\n---\nText\n',
+      );
+      const run = build(dir);
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+      await expect(readFile(join(media, 'geheim-weihnacht.webp'))).rejects.toThrow();
+      await expect(readFile(join(media, 'w480', 'geheim-weihnacht.webp'))).rejects.toThrow();
+      expect((await readFile(join(media, 'sprungwurf.webp'))).length).toBeGreaterThan(0);
+      const page = join(
+        process.cwd(),
+        'site',
+        'dist',
+        'aktuelles',
+        '2099-12-24-weihnachten',
+        'index.html',
+      );
+      await expect(readFile(page)).rejects.toThrow();
+
+      const preview = build(dir, { SITE_PREVIEW: '1' });
+      expect(preview.status, `${preview.stdout}${preview.stderr}`).toBe(0);
+      expect(await readFile(page, 'utf8')).toContain('Geplant für 24.12.2099');
+      expect((await readFile(join(media, 'geheim-weihnacht.webp'))).length).toBeGreaterThan(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('lists the coaches of a team on /kontakt/ with their phone numbers', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tvb-coach-phone-'));
+    try {
+      await cp('content-template', dir, { recursive: true });
+      const person = join(dir, 'people', 'max-mustermann.yaml');
+      await writeFile(person, `${await readFile(person, 'utf8')}phone: '0170 1234567'\n`);
+      const run = build(dir);
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+      const html = await readFile(
+        join(process.cwd(), 'site', 'dist', 'kontakt', 'index.html'),
+        'utf8',
+      );
+      const teams = html.slice(html.indexOf('id="trainerteams"'));
+      expect(teams).toContain(
+        'Max Mustermann Tel. <a class="dp-link" href="tel:01701234567">0170 1234567</a>',
+      );
+      expect(teams).not.toMatch(/<p class="dp-content-item__text"[^>]*><\/p>/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

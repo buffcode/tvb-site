@@ -208,6 +208,15 @@ export function checkHome(store: ContentStore): ContentIssue[] {
       add(path, `Verweis ins Leere: Datei "${file}" gibt es nicht`);
     }
   };
+  const series = (path: string, value: string | undefined): void => {
+    if (value === undefined) return;
+    if (!store.events.some((event) => !event.archived && event.series === value)) {
+      add(
+        path,
+        `Reihe „${value}“ hat keinen Termin. Den Abschnitt mit save_home ändern oder einen Termin der Reihe anlegen`,
+      );
+    }
+  };
   home.sections.forEach((section, index) => {
     const at = (field: string): string => `sections.${index}.${field}`;
     switch (section.type) {
@@ -218,6 +227,10 @@ export function checkHome(store: ContentStore): ContentIssue[] {
         break;
       case 'highlight':
         target(at('target'), section.target);
+        break;
+      case 'series':
+      case 'events':
+        series(at('series'), section.series);
         break;
       case 'news':
         exists(at('team'), 'Mannschaft', section.team, store.teams);

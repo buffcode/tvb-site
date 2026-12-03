@@ -58,6 +58,31 @@ describe('relatedLinks', () => {
     expect(relatedLinks(store(), '/trainer/').map((link) => link.href)).toContain('/mannschaften/');
   });
 
+  it('marks external links of the submenu, as the menu does', () => {
+    const withShop: ContentStore = {
+      ...store(),
+      navigation: navigationSchema.parse({
+        main: [
+          {
+            label: 'Verein',
+            children: [
+              { label: 'Geschichte', target: 'page:geschichte' },
+              { label: 'Vereinsshop', target: 'https://shop.example.org/' },
+              { label: 'Mitglied werden', target: 'page:mitglied-werden' },
+            ],
+          },
+        ],
+      }),
+    };
+    expect(
+      relatedLinks(withShop, '/geschichte/').map(({ href, external }) => ({ href, external })),
+    ).toEqual([
+      { href: 'https://shop.example.org/', external: true },
+      { href: '/mitglied-werden/', external: false },
+    ]);
+    expect(relatedLinks(store(), '/impressum/').every((link) => !link.external)).toBe(true);
+  });
+
   it('returns nothing for pages outside every group', () => {
     expect(relatedLinks(store(), '/unbekannt/')).toEqual([]);
   });

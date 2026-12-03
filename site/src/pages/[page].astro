@@ -1,11 +1,13 @@
 ---
 import { renderMarkdown } from '@tvb/schema';
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import ContentPhoto from '../components/ContentPhoto.astro';
+import Gallery from '../components/Gallery.astro';
 import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
 import { addHeadingAnchors } from '../lib/headings.ts';
 import { SECTION_LABELS, relatedLinks } from '../lib/navigation.ts';
-import { active } from '../lib/views.ts';
+import { active, updatedLabel } from '../lib/views.ts';
 
 export const getStaticPaths = (async () => {
   const store = await getStore();
@@ -20,9 +22,40 @@ const { page, related } = Astro.props;
 const section = page.section ? SECTION_LABELS[page.section] : undefined;
 // Safe: the renderer escapes HTML and the loader has checked the Markdown subset.
 const { html, outline } = addHeadingAnchors(renderMarkdown(page.body));
+const updated = updatedLabel(page.updated);
 const crumbs = page.section === 'club' ? [{ label: 'Verein' }, { label: page.title }] : [{ label: page.title }];
 ---
 
-<TextPage title={page.title} crumbs={crumbs} eyebrow={section} outline={outline} related={related}>
+<TextPage
+  title={page.title}
+  seoTitle={page.seoTitle}
+  description={page.seoDescription}
+  crumbs={crumbs} eyebrow={section} outline={outline} related={related}>
+  {
+    updated && (
+      <p class="updated" slot="head">
+        <time datetime={page.updated}>{updated}</time>
+      </p>
+    )
+  }
+  {
+    page.image && (
+      <div class="lead-photo">
+        <ContentPhoto photo={page.image} />
+      </div>
+    )
+  }
   <div class="markdown" set:html={html} />
+  <Gallery gallery={page.gallery} />
 </TextPage>
+
+<style>
+  .lead-photo {
+    margin-bottom: var(--dp-space-6);
+  }
+  .updated {
+    margin-top: var(--dp-space-4);
+    color: var(--dp-color-muted);
+    font-size: var(--dp-text-sm);
+  }
+</style>

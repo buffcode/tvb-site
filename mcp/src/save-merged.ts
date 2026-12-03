@@ -1,20 +1,41 @@
-import { ID_PATTERN, type CollectionName, type Redirect } from '@tvb/schema';
-import { readEntry } from './content-files.ts';
+import {
+  ID_PATTERN,
+  entryAddress,
+  normalizeAddress,
+  type CollectionName,
+  type Redirect,
+} from '@tvb/schema';
+import { readEntry, readRedirects } from './content-files.ts';
 import type { ToolContext } from './context.ts';
-import { mediaOwner, resolveMedia, type MediaKind } from './media.ts';
-import { fail, type ToolResult } from './result.ts';
+import { galleryFiles, resolveGallery } from './gallery.ts';
+import { withoutRedirect } from './redirects.ts';
+import {
+  mediaOwner,
+  mediaRefs,
+  ownersLookup,
+  resolveMedia,
+  unusedMedia,
+  type MediaKind,
+} from './media.ts';
+import { fail, withNote, type ToolResult } from './result.ts';
 import { saveEntry } from './save-entry.ts';
+import { scheduledLinkNotes } from './scheduled-links.ts';
 import { slugify } from './slug.ts';
 import { markUploadUsed } from './uploads.ts';
 
 export interface MediaRequest {
   field: string;
-  /** What the caller sent for the field: `{ uploadId | file }`, plus `alt`/`caption` for photos. */
+  /**
+   * What the caller sent for the field: `{ uploadId | file }`, plus `alt`/`caption` for photos;
+   * `null` removes the field and deletes its file when nothing else uses it.
+   */
   input: unknown;
   kinds: MediaKind[];
   main?: boolean;
   /** Store `{ file, alt, caption? }` instead of the plain `media/...` string. */
   photo?: boolean;
+  /** A list of photos (see resolveGallery), replaced whole; `null` removes the list. */
+  gallery?: boolean;
 }
 
 export interface MergeRequest {
@@ -61,15 +82,7 @@ function withEmptiedNotes(
       return isList(value) && value.length === 0 && isList(old) && old.length > 0;
     })
     .map(([key]) => `Hinweis: ${key} ist jetzt leer.`);
-  const first = result.content[0];
-  if (notes.length === 0 || first?.type !== 'text') return result;
-  return {
-    ...result,
-    content: [
-      { type: 'text', text: `${first.text}\n${notes.join('\n')}` },
-      ...result.content.slice(1),
-    ],
-  };
+  return withNote(result, notes.length > 0 ? notes.join('\n') : undefined);
 }
 
 /** Creates an entry, or merges the given fields into the stored one, then saves the draft. */
@@ -117,8 +130,46 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
+  const dropped: string[] = [];
+  const owners = ownersLookup(dir);
+  /** Files the stored entry references outside `field` (all of them for `field` undefined). */
+  const storedRefsBesides = (field?: string): string[] => {
+    if (!existing) return [];
+    const { [field ?? '']: _replaced, ...rest } = existing.data;
+    return mediaRefs(
+      `${JSON.stringify(field === undefined ? existing.data : rest)}\n${existing.body}`,
+    );
+  };
   for (const media of request.media ?? []) {
     if (media.input === undefined) continue;
+    if (media.gallery) {
+      dropped.push(...galleryFiles(existing?.data[media.field]));
+      if (media.input === null) {
+        delete data[media.field];
+        continue;
+      }
+      const gallery = await resolveGallery(ctx, dir, {
+        owner: mediaOwner(collection, id),
+        entryId: id,
+        field: media.field,
+        input: media.input,
+        owners,
+        kept: storedRefsBesides(),
+      });
+      if (!gallery.ok) return fail(gallery.message);
+      extraFiles.push(...gallery.extraFiles);
+      removeFiles.push(...gallery.removeFiles);
+      uploads.push(...gallery.uploads);
+      data[media.field] = gallery.photos;
+      continue;
+    }
+    if (media.input === null) {
+      const old = existing?.data[media.field];
+      const file = typeof old === 'string' ? old : (old as { file?: unknown } | undefined)?.file;
+      if (typeof file === 'string') dropped.push(file);
+      delete data[media.field];
+      continue;
+    }
     const { alt, caption, ...rest } = (media.input ?? {}) as Record<string, unknown>;
     const source = media.photo ? rest : media.input;
     const resolved = await resolveMedia(ctx, dir, {
@@ -128,6 +179,8 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
       input: source,
       kinds: media.kinds,
       main: media.main,
+      owners,
+      kept: storedRefsBesides(media.field),
     });
     if (!resolved.ok) return fail(resolved.message);
     extraFiles.push(...resolved.extraFiles);
@@ -140,16 +193,49 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     }
   }
 
+  const body = request.body ?? existing?.body ?? '';
+  if (dropped.length > 0) {
+    const kept = mediaRefs(`${JSON.stringify(data)}\n${body}`);
+    removeFiles.push(
+      ...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept, owners)),
+    );
+  }
+
+  // A new entry takes over its address: an old redirect from there would hide it.
+  const address = existing ? undefined : entryAddress(collection, id);
+  const freed =
+    address !== undefined &&
+    (await readRedirects(dir)).some(
+      (redirect) => normalizeAddress(redirect.from) === normalizeAddress(address),
+    )
+      ? address
+      : undefined;
+  const updateRedirects =
+    freed === undefined
+      ? request.updateRedirects
+      : (list: Redirect[]) =>
+          withoutRedirect(request.updateRedirects ? request.updateRedirects(list) : list, freed);
+
   const result = await saveEntry(ctx, {
     collection,
     id,
-    entry: { data, body: request.body ?? existing?.body ?? '' },
+    entry: { data, body },
     extraFiles,
     removeFiles,
-    updateRedirects: request.updateRedirects,
+    updateRedirects,
     label: String(data[nameField] ?? id),
   });
   if (result.isError) return result;
   for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
-  return withEmptiedNotes(result, existing?.data, data);
+  const linkNotes = await scheduledLinkNotes(dir, collection, id);
+  const saved = withNote(
+    withEmptiedNotes(result, existing?.data, data),
+    linkNotes.length > 0 ? linkNotes.join('\n') : undefined,
+  );
+  return freed === undefined
+    ? saved
+    : withNote(
+        saved,
+        `Weiterleitung von ${freed} entfernt, die Adresse gehört jetzt dem neuen Eintrag.`,
+      );
 }

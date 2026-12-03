@@ -1,9 +1,10 @@
 import { idSchema, newsSchema } from '@tvb/schema';
 import { z } from 'zod';
 import type { ToolContext } from '../context.ts';
-import { photoInputSchema } from '../media.ts';
+import { galleryInputSchema, photoInputSchema } from '../media.ts';
 import type { ToolResult } from '../result.ts';
 import { saveMerged } from '../save-merged.ts';
+import { seoShape } from '../seo.ts';
 import { slugify } from '../slug.ts';
 
 export const saveNewsShape = {
@@ -23,14 +24,28 @@ export const saveNewsShape = {
     ),
   teams: z.array(idSchema).optional().describe('IDs der Mannschaften, siehe list_content teams'),
   departments: z.array(idSchema).optional().describe('IDs der Abteilungen'),
-  image: photoInputSchema.optional(),
+  image: photoInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Bild als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Bild',
+    ),
+  gallery: galleryInputSchema,
+  publishAt: newsSchema.shape.publishAt
+    .unwrap()
+    .nullable()
+    .optional()
+    .describe(
+      'Geplante Veröffentlichung im Format JJJJ-MM-TT: die Live-Seite zeigt den Beitrag erst ab diesem Tag, die Vorschau schon vorher mit dem Hinweis „Geplant für …“. Der Entwurf muss trotzdem vorher mit publish_draft veröffentlicht werden. null entfernt die Planung.',
+    ),
+  ...seoShape,
 };
 
 export type SaveNewsInput = z.infer<z.ZodObject<typeof saveNewsShape>>;
 
 /** Creates a post (title, date and text are needed) or merges the given fields into an existing one. */
 export function saveNews(ctx: ToolContext, input: SaveNewsInput): Promise<ToolResult> {
-  const { id, text, image, ...fields } = input;
+  const { id, text, image, gallery, ...fields } = input;
   return saveMerged(ctx, {
     collection: 'news',
     id,
@@ -47,6 +62,9 @@ export function saveNews(ctx: ToolContext, input: SaveNewsInput): Promise<ToolRe
       typeof title === 'string' && typeof date === 'string'
         ? `${date}-${slugify(title, 50)}`
         : undefined,
-    media: [{ field: 'image', input: image, kinds: ['image'], main: true, photo: true }],
+    media: [
+      { field: 'image', input: image, kinds: ['image'], main: true, photo: true },
+      { field: 'gallery', input: gallery, kinds: ['image'], gallery: true },
+    ],
   });
 }

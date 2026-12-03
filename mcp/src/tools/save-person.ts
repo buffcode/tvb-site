@@ -18,7 +18,12 @@ export const savePersonShape = {
     .describe(
       'Telefonnummer; wird öffentlich neben der Person angezeigt (Kontakt-, Mannschafts-, Vorstands-, Abteilungs- und Trainerseite). Nur auf eigenen Wunsch der Person speichern; null entfernt sie',
     ),
-  photo: photoInputSchema.optional(),
+  photo: photoInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Foto als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Foto',
+    ),
 };
 
 export type SavePersonInput = { id?: string; photo?: unknown } & Record<string, unknown>;

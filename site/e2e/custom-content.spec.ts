@@ -153,3 +153,58 @@ test.describe('Startseite aus home.yaml', () => {
     });
   }
 });
+
+const notice = (page: Page, title: string) =>
+  page.locator('section.dp-alert').filter({ has: page.getByRole('heading', { name: title }) });
+
+test.describe('Zeitlich begrenzte Hinweise', () => {
+  test('Mannschaft: Hinweise ihrer Halle, nicht die anderer Mannschaften', async ({ page }) => {
+    await page.goto('/mannschaften/damen-1/');
+    await expect(notice(page, 'Sporthalle gesperrt')).toHaveClass(/dp-alert--warning/);
+    await expect(notice(page, 'Sporthalle gesperrt').locator('strong')).toHaveText('kein');
+    await expect(page.getByText('KiGa-Training fällt aus')).toHaveCount(0);
+    await expect(page.getByText('Tischtennis-Turnier')).toHaveCount(0);
+    await expect(page.getByText('Abgelaufener Vereinshinweis')).toHaveCount(0);
+    await expectNoViolations(page);
+
+    await page.goto('/mannschaften/kiga/');
+    await expect(notice(page, 'KiGa-Training fällt aus')).toHaveClass(/dp-alert--info/);
+    await expect(page.getByText('Sporthalle gesperrt')).toHaveCount(0);
+  });
+
+  test('Abteilung: eigener Hinweis', async ({ page }) => {
+    await page.goto('/abteilungen/tischtennis/');
+    await expect(notice(page, 'Tischtennis-Turnier')).toBeVisible();
+    await expect(page.getByText('Sporthalle gesperrt')).toHaveCount(0);
+    await expectNoViolations(page);
+  });
+
+  test('Hallen: Hinweis steht in der Karte seiner Halle', async ({ page }) => {
+    await page.goto('/hallen/');
+    await expect(
+      page.locator('#sporthalle-beispiel').getByRole('heading', { name: 'Sporthalle gesperrt' }),
+    ).toHaveJSProperty('tagName', 'H3');
+    await expect(page.locator('#schule-beispiel section.dp-alert')).toHaveCount(0);
+    await expectNoViolations(page);
+  });
+
+  test('Trainingszeiten: Hinweise der Hallen über der Tabelle', async ({ page }) => {
+    await page.goto('/trainingszeiten/');
+    const alert = notice(page, 'Sporthalle gesperrt');
+    await expect(alert).toBeVisible();
+    const before = await alert.evaluate(
+      (element) =>
+        (element.compareDocumentPosition(document.getElementById('training-table')!) &
+          Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0,
+    );
+    expect(before).toBe(true);
+    await expect(page.getByText('KiGa-Training fällt aus')).toHaveCount(0);
+    await expectNoViolations(page);
+  });
+
+  test('Startseite: abgelaufener globaler Hinweis fehlt', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('Abgelaufener Vereinshinweis')).toHaveCount(0);
+  });
+});

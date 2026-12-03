@@ -1,4 +1,5 @@
 export * from './primitives.ts';
+export * from './dates.ts';
 export * from './markdown.ts';
 export * from './types.ts';
 export * from './registry.ts';

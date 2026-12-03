@@ -5,6 +5,7 @@ import {
   type ClubEvent,
   type ContentStore,
   type Entry,
+  type FeeTable,
   type MarkdownEntry,
   type News,
   type Person,
@@ -14,7 +15,7 @@ import {
   type TrainingSlot,
   type Venue,
 } from '@tvb/schema';
-import { WEEKDAY_SHORT, formatMonth } from './site.ts';
+import { WEEKDAY_SHORT, formatDate, formatMonth } from './site.ts';
 
 export function active<T extends { archived: boolean }>(items: readonly T[]): T[] {
   return items.filter((item) => !item.archived);
@@ -212,6 +213,34 @@ export function latestNews(
     .slice(0, limit);
 }
 
+export interface FeeTableView {
+  table: Entry<FeeTable>;
+  /** Title, with „ab <date>“ for a table that applies only from a later day. */
+  heading: string;
+}
+
+/**
+ * Active fee tables for `today`: tables in effect by `order` without the ones they replace,
+ * then tables that apply from a later day (unless a table in effect replaces them), earliest first,
+ * with their start date in the heading.
+ */
+export function feeTables(store: ContentStore, today: string): FeeTableView[] {
+  const tables = active(store.fees);
+  const inEffect = (table: FeeTable) => table.validFrom === undefined || table.validFrom <= today;
+  const replaced = new Set(
+    tables.filter(inEffect).flatMap((table) => (table.replaces ? [table.replaces] : [])),
+  );
+  const current = tables
+    .filter((table) => inEffect(table) && !replaced.has(table.id))
+    .toSorted((a, b) => a.order - b.order)
+    .map((table) => ({ table, heading: table.title }));
+  const upcoming = tables
+    .filter((table) => !inEffect(table) && !replaced.has(table.id))
+    .toSorted((a, b) => (a.validFrom ?? '').localeCompare(b.validFrom ?? '') || a.order - b.order)
+    .map((table) => ({ table, heading: `${table.title} ab ${formatDate(table.validFrom ?? '')}` }));
+  return [...current, ...upcoming];
+}
+
 /** Active events that have not ended by `today` (JJJJ-MM-TT), earliest first. */
 export function upcomingEvents(
   store: ContentStore,
@@ -277,27 +306,26 @@ export function eventTimeLabel(
   return `${from ? 'ab ' : ''}${time} Uhr`;
 }
 
-const STATUS_LABELS: Partial<Record<ClubEvent['status'], string>> = {
-  cancelled: 'Abgesagt',
-  postponed: 'Verschoben',
-};
-
-/** Label of a cancelled or postponed event; undefined for a regular one. */
-export function eventStatusLabel(event: ClubEvent): string | undefined {
-  return STATUS_LABELS[event.status];
-}
-
 export interface StatusBadge {
   label: string;
   tone: 'danger' | 'warning';
 }
 
+/** Label and badge tone of each status that is shown; a regular event has none. */
+const STATUS_BADGES: Partial<Record<ClubEvent['status'], StatusBadge>> = {
+  cancelled: { label: 'Abgesagt', tone: 'danger' },
+  postponed: { label: 'Verschoben', tone: 'warning' },
+};
+
+/** Label of a cancelled or postponed event; undefined for a regular one. */
+export function eventStatusLabel(event: ClubEvent): string | undefined {
+  return STATUS_BADGES[event.status]?.label;
+}
+
 /** Badge of a cancelled or postponed event, for the `badge` prop of ContentItem. */
 export function eventBadge(event: ClubEvent): StatusBadge | undefined {
-  const label = eventStatusLabel(event);
-  return label === undefined
-    ? undefined
-    : { label, tone: event.status === 'cancelled' ? 'danger' : 'warning' };
+  const badge = STATUS_BADGES[event.status];
+  return badge && { ...badge };
 }
 
 /** Plain-text teaser from a Markdown body, cut at a word boundary. */
@@ -341,4 +369,9 @@ export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
 export function ageGroup(ageClass: AgeClass): AgeGroup {
   if (ageClass === 'senior') return 'erwachsene';
   return ['A', 'B', 'C', 'D'].includes(ageClass) ? 'jugend' : 'kinder';
+}
+
+/** "Stand: 03.12.2026" for a page with a change date (`updated`), otherwise nothing. */
+export function updatedLabel(updated: string | undefined): string | undefined {
+  return updated ? `Stand: ${formatDate(updated)}` : undefined;
 }

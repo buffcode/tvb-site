@@ -275,18 +275,32 @@ export const DEFAULT_NAVIGATION: Navigation = {
   footer: [{ label: 'Kontakt', target: 'area:kontakt' }],
 };
 
+/** Active club pages (`section: club`) in the order of the "Verein" submenu. */
+function clubPages(store: ContentStore) {
+  return store.pages
+    .filter((page) => !page.archived && page.section === 'club')
+    .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'));
+}
+
+/** Room for club pages next to the fixed entries of the default "Verein" submenu. */
+const clubRoom = (): number => MAX_CHILDREN - (DEFAULT_NAVIGATION.main[0]?.children?.length ?? 0);
+
+/** Club pages the default menu leaves out because its "Verein" submenu is full. */
+export function clubPagesOutsideDefaultMenu(store: ContentStore): { id: string; title: string }[] {
+  return clubPages(store)
+    .slice(clubRoom())
+    .map((page) => ({ id: page.id, title: page.title }));
+}
+
 /** The menu a site without `navigation.yaml` shows: the default plus the club pages, in today's order. */
 export function defaultNavigation(store: ContentStore): Navigation {
   const [club, ...rest] = DEFAULT_NAVIGATION.main;
   const fixed = club?.children ?? [];
   // The fixed entries always stay; only the club pages are capped.
-  const room = MAX_CHILDREN - fixed.length;
-  const clubPages = store.pages
-    .filter((page) => !page.archived && page.section === 'club')
-    .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'))
-    .slice(0, room)
+  const pages = clubPages(store)
+    .slice(0, clubRoom())
     .map((page) => ({ label: page.title.slice(0, MAX_LABEL_LENGTH), target: `page:${page.id}` }));
   // Today: Vorstand, Beiträge, club pages, then the remaining fixed entries.
-  const children = [...fixed.slice(0, 2), ...clubPages, ...fixed.slice(2)];
+  const children = [...fixed.slice(0, 2), ...pages, ...fixed.slice(2)];
   return { ...DEFAULT_NAVIGATION, main: [{ label: 'Verein', children }, ...rest] };
 }

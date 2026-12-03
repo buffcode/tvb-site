@@ -2,7 +2,8 @@
 import type { ContentStore, Section } from '@tvb/schema';
 import { newsForSection } from '../../lib/home.ts';
 import { contentPicture } from '../../lib/picture.ts';
-import { formatDate } from '../../lib/site.ts';
+import { scheduledBadge } from '../../lib/schedule.ts';
+import { formatDate, today } from '../../lib/site.ts';
 import { newsExcerpt } from '../../lib/views.ts';
 import ContentItem from '../ContentItem.astro';
 import SectionHeading from '../SectionHeading.astro';
@@ -29,6 +30,7 @@ const cards = section.variant === 'cards';
               layout={cards ? 'tile' : 'row'}
               title={item.title}
               meta={[{ date: item.date, label: formatDate(item.date) }]}
+              badge={scheduledBadge(item, today())}
               text={newsExcerpt(item.body)}
               picture={item.image && contentPicture(item.image)}
               action={{ href: `/aktuelles/${item.id}/`, label: 'Beitrag lesen' }}

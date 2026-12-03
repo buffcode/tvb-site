@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildStatus } from '../src/status.ts';
-import { createWatcher, type Target } from '../src/watcher.ts';
+import { berlinDate, createWatcher, type Target } from '../src/watcher.ts';
 
-const live: Target = { name: 'live', branch: 'main', contentDir: '/c', outDir: '/d/live' };
+const live: Target = {
+  name: 'live',
+  branch: 'main',
+  contentDir: '/c',
+  outDir: '/d/live',
+  preview: false,
+};
 const preview: Target = {
   name: 'preview-erika',
   branch: 'draft/erika',
   contentDir: '/w',
   outDir: '/d/p',
+  preview: true,
 };
 
 function setup(heads: Record<string, string>, ok = true) {
@@ -158,5 +165,78 @@ describe('watcher', () => {
     await watcher.tick();
     await watcher.tick();
     expect(builds).toEqual(['b1']);
+  });
+
+  it('rebuilds every target once when the Berlin date changes', async () => {
+    const builds: string[] = [];
+    let now = new Date('2026-12-03T22:00:00Z'); // 23:00 in Berlin
+    const watcher = createWatcher({
+      listTargets: async () => [live, preview],
+      head: async (target) => (target.name === 'live' ? 'a1' : 'b1'),
+      build: async (target, commit) => {
+        builds.push(`${target.name}@${commit}`);
+        return { ok: true, log: '' };
+      },
+      writeStatus: async () => {},
+      now: () => now,
+    });
+    await watcher.tick();
+    now = new Date('2026-12-03T22:59:00Z'); // still 3 December in Berlin
+    await watcher.tick();
+    expect(builds).toEqual(['live@a1', 'preview-erika@b1']);
+    now = new Date('2026-12-03T23:00:00Z'); // midnight in Berlin
+    await watcher.tick();
+    await watcher.tick();
+    expect(builds).toEqual(['live@a1', 'preview-erika@b1', 'live@a1', 'preview-erika@b1']);
+  });
+
+  it('tries a failing build only once per day', async () => {
+    const builds: string[] = [];
+    let now = new Date('2026-12-03T12:00:00Z');
+    const watcher = createWatcher({
+      listTargets: async () => [preview],
+      head: async () => 'b1',
+      build: async (_target, commit) => {
+        builds.push(commit);
+        return { ok: false, log: 'Fehler' };
+      },
+      writeStatus: async () => {},
+      now: () => now,
+    });
+    await watcher.tick();
+    await watcher.tick();
+    now = new Date('2026-12-04T12:00:00Z');
+    await watcher.tick();
+    await watcher.tick();
+    expect(builds).toEqual(['b1', 'b1']);
+  });
+
+  it('builds again when midnight passes during a build', async () => {
+    const builds: string[] = [];
+    let now = new Date('2026-12-03T22:59:00Z');
+    const watcher = createWatcher({
+      listTargets: async () => [preview],
+      head: async () => 'b1',
+      build: async (_target, commit) => {
+        builds.push(commit);
+        now = new Date('2026-12-03T23:01:00Z');
+        return { ok: true, log: '' };
+      },
+      writeStatus: async () => {},
+      now: () => now,
+    });
+    await watcher.tick();
+    await watcher.tick();
+    await watcher.tick();
+    expect(builds).toEqual(['b1', 'b1']);
+  });
+});
+
+describe('berlinDate', () => {
+  it('gives the calendar day in Berlin, also across daylight saving time', () => {
+    expect(berlinDate(new Date('2026-12-03T22:59:59Z'))).toBe('2026-12-03');
+    expect(berlinDate(new Date('2026-12-03T23:00:00Z'))).toBe('2026-12-04');
+    expect(berlinDate(new Date('2026-07-01T21:59:59Z'))).toBe('2026-07-01');
+    expect(berlinDate(new Date('2026-07-01T22:00:00Z'))).toBe('2026-07-02');
   });
 });

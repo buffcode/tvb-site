@@ -1,13 +1,16 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import ContentItem from '../../components/ContentItem.astro';
+import Notices from '../../components/Notices.astro';
 import PeopleList from '../../components/PeopleList.astro';
 import SectionHeading from '../../components/SectionHeading.astro';
 import TrainingTable from '../../components/TrainingTable.astro';
 import Base from '../../layouts/Base.astro';
 import { getStore } from '../../lib/content.ts';
+import { slotVenueIds, visibleNotices } from '../../lib/notices.ts';
 import { contentPicture } from '../../lib/picture.ts';
-import { formatDate, mailAddress } from '../../lib/site.ts';
+import { scheduledBadge } from '../../lib/schedule.ts';
+import { formatDate, mailAddress, today } from '../../lib/site.ts';
 import { active, ageLabel, latestNews, newsExcerpt, resolveRole } from '../../lib/views.ts';
 
 export const getStaticPaths = (async () => {
@@ -24,12 +27,17 @@ export const getStaticPaths = (async () => {
     const news = latestNews(store)
       .filter((item) => item.teams.includes(team.id))
       .slice(0, 4);
-    return { params: { id: team.id }, props: { team, coaches, rows, news } };
+    const notices = visibleNotices(store, today(), {
+      global: true,
+      teams: [team.id],
+      venues: slotVenueIds(team),
+    });
+    return { params: { id: team.id }, props: { team, coaches, rows, news, notices } };
   });
 }) satisfies GetStaticPaths;
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
-const { team, coaches, rows, news } = Astro.props;
+const { team, coaches, rows, news, notices } = Astro.props;
 const contact = coaches.find((coach) => coach.role.mailAlias !== undefined)?.role.mailAlias;
 const matchModeText = { league: team.league, tournaments: 'Nur Turniere', none: 'Kein Spielbetrieb' }[team.matchMode];
 const firstVenue = rows.find((row) => row.venueId);
@@ -39,7 +47,11 @@ const intro =
   sessions > 0 ? `${TIMES[sessions] ?? `${sessions}-mal`} pro Woche Training, Saison ${team.season}.` : `Saison ${team.season}.`;
 ---
 
-<Base title={team.name} crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: team.name }]}>
+<Base
+  title={team.name}
+  seoTitle={team.seoTitle}
+  description={team.seoDescription}
+  crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: team.name }]}>
   <div class="wrap">
     <div class="cols">
       <div>
@@ -59,6 +71,14 @@ const intro =
             />
           </div>
         </section>
+
+        {
+          notices.length > 0 && (
+            <div class="sec">
+              <Notices notices={notices} />
+            </div>
+          )
+        }
 
         <section class="sec" id="training" aria-labelledby="training-title">
           <SectionHeading id="training-title">Training</SectionHeading>
@@ -86,6 +106,7 @@ const intro =
                       layout="tile"
                       title={item.title}
                       meta={['Beitrag', { date: item.date, label: formatDate(item.date) }]}
+                      badge={scheduledBadge(item, today())}
                       text={newsExcerpt(item.body)}
                       picture={item.image && contentPicture(item.image)}
                       action={{ href: `/aktuelles/${item.id}/`, label: 'Weiterlesen' }}

@@ -3,10 +3,13 @@ import VenueCard from '../components/VenueCard.astro';
 import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
 import { relatedLinks } from '../lib/navigation.ts';
+import { visibleNotices } from '../lib/notices.ts';
+import { today } from '../lib/site.ts';
 import { active } from '../lib/views.ts';
 
 const store = await getStore();
 const venues = active(store.venues).toSorted((a, b) => a.name.localeCompare(b.name, 'de'));
+const day = today();
 ---
 
 <TextPage
@@ -23,7 +26,7 @@ const venues = active(store.venues).toSorted((a, b) => a.name.localeCompare(b.na
       <ul class="cards">
         {venues.map((venue) => (
           <li>
-            <VenueCard venue={venue} titleLevel={2} details />
+            <VenueCard venue={venue} titleLevel={2} details notices={visibleNotices(store, day, { venues: [venue.id] })} />
           </li>
         ))}
       </ul>

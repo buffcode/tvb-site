@@ -5,10 +5,12 @@ import {
   HOME_FILE,
   NAVIGATION_FILE,
   REPEATABLE_SECTION_TYPES,
+  clubPagesOutsideDefaultMenu,
   collections,
   defaultNavigation,
   entryAddress,
   homeSchema,
+  isScheduled,
   loadContent,
   navigationSchema,
   parseTarget,
@@ -21,6 +23,7 @@ import {
 } from '@tvb/schema';
 import type { ZodType } from 'zod';
 import { readEntry, readRootFile } from './content-files.ts';
+import { berlinToday, germanDate } from './dates.ts';
 
 export interface Current<T> {
   value: T;
@@ -91,7 +94,16 @@ export async function describeTarget(dir: string, target: string): Promise<strin
   if (!entry) return `FEHLT: ${label} "${parsed.id}" gibt es nicht`;
   const address = entryAddress(parsed.collection, parsed.id);
   const where = address === undefined ? '' : `${address}${anchor}`;
-  return entry.data.archived === true ? `${where} (ARCHIVIERT)` : where;
+  if (entry.data.archived === true) return `${where} (ARCHIVIERT)`;
+  const publishAt = entry.data.publishAt;
+  if (
+    parsed.collection === 'news' &&
+    typeof publishAt === 'string' &&
+    isScheduled({ publishAt }, berlinToday())
+  ) {
+    return `${where} (GEPLANT: erst ab ${germanDate(publishAt)} sichtbar, bis dahin zeigt die Website den Punkt nicht)`;
+  }
+  return where;
 }
 
 const quote = (labels: string[]): string => labels.map((label) => `„${label}“`).join(', ');
@@ -146,4 +158,24 @@ export function homeRemovals(before: Home, after: Home): string[] {
     })
     .map(sectionName);
   return removed.length > 0 ? [`Entfernte Abschnitte: ${removed.join(', ')}.`] : [];
+}
+
+/**
+ * Hint that the default menu (no `navigation.yaml`) leaves out club pages, naming them; with
+ * `pageId`, only when that page is one of them. Undefined when there is nothing to say.
+ */
+export async function clubMenuHint(dir: string, pageId?: string): Promise<string | undefined> {
+  if ((await readRootFile(dir, NAVIGATION_FILE)) !== undefined) return undefined;
+  const loaded = await loadContent(dir);
+  if (!loaded.ok) return undefined;
+  const left = clubPagesOutsideDefaultMenu(loaded.store);
+  if (left.length === 0 || (pageId !== undefined && !left.some((page) => page.id === pageId))) {
+    return undefined;
+  }
+  return (
+    `Hinweis: Das Standardmenü hat unter „Verein“ keinen Platz mehr; nicht im Menü: ${left
+      .map((page) => `„${page.title}“ (page:${page.id})`)
+      .join(', ')}. ` +
+    'Mit save_navigation lässt sich ein eigenes Menü speichern, das sie aufführt (vorher get_navigation lesen).'
+  );
 }

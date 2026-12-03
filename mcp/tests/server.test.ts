@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
+import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { buildInstructions } from '../src/instructions.ts';
 import { createServer } from '../src/server.ts';
@@ -11,6 +12,7 @@ import { createTestPoc, TEMPLATE_DIR } from './helpers.ts';
 const TOOLS = [
   'archive_content',
   'assign_role',
+  'check_accessibility',
   'discard_draft',
   'discard_entry',
   'get_content',
@@ -32,6 +34,7 @@ const TOOLS = [
   'save_home',
   'save_navigation',
   'save_news',
+  'save_notice',
   'save_page',
   'save_person',
   'save_redirect',
@@ -55,6 +58,17 @@ describe('instructions', () => {
     expect(instructions).not.toContain('rufe danach rename_content auf');
     expect(instructions).toContain('request_upload, warten, view_upload');
     expect(instructions).toContain('Erfinde nie eine Bildbeschreibung');
+    expect(instructions).toContain('gehören in save_notice, mit from und to');
+    expect(instructions).toContain('Nach to verschwindet der Hinweis von selbst');
+    expect(instructions).toContain(
+      'notes eines Ortes (save_venue) ist nur für dauerhafte Hinweise',
+    );
+    expect(instructions).toContain('setze publishAt in save_news');
+    expect(instructions).toContain('mit validFrom (erster gültiger Tag) und replaces');
+    expect(instructions).toContain(
+      'seoTitle (bis 60 Zeichen) und seoDescription (50 bis 160 Zeichen)',
+    );
+    expect(instructions).toContain('vor dem Veröffentlichen check_accessibility');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));
@@ -91,7 +105,8 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(31);
+    expect(tools).toHaveLength(33);
+    expect(byName('check_accessibility')?.readOnlyHint).toBe(true);
     expect(byName('view_upload')?.readOnlyHint).toBe(true);
     expect(byName('discard_entry')?.destructiveHint).toBe(true);
     const rename = tools.find((tool) => tool.name === 'rename_content')?.description ?? '';
@@ -104,14 +119,31 @@ describe('MCP server', () => {
       | undefined;
     expect(phoneSchema?.description).toContain('öffentlich');
     expect(phoneSchema?.description).toContain('eigenen Wunsch');
+    for (const name of ['save_news', 'save_page']) {
+      const gallery = tools.find((tool) => tool.name === name)?.inputSchema.properties?.[
+        'gallery'
+      ] as { description?: string } | undefined;
+      expect(gallery?.description, name).toContain('zum Umsortieren');
+      expect(gallery?.description, name).toContain('null entfernt die Galerie');
+    }
     expect(client.getInstructions()).toContain('Telefonnummer');
     expect(client.getInstructions()).toContain(
-      'Ein optionales Feld entfernst du mit null; Fotos, Bilder und Dateien lassen sich so nicht entfernen.',
+      'Fotogalerien (gallery in save_news und save_page, 2 bis 30 Fotos): für jedes Foto ein eigenes request_upload und danach view_upload, dann alle Fotos in einem Aufruf speichern, jedes mit eigener Bildbeschreibung alt. Die Liste wird ganz ersetzt: vorhandene Fotos mit file (siehe get_content) mitschicken, sonst fallen sie weg; zum Umsortieren dieselben file-Einträge in neuer Reihenfolge senden.',
+    );
+    expect(client.getInstructions()).toContain(
+      'Ein optionales Feld entfernst du mit null. So entfernst du auch ein Foto (photo bzw. image null in save_person, save_team, save_news und save_page, image null im hero-Abschnitt von save_home) und eine Fotogalerie (gallery null in save_news und save_page); die Datei wird gelöscht, wenn nichts anderes sie verwendet. Logos (save_sponsor) und Dateien von Dokumenten (save_document) lassen sich nur ersetzen.',
     );
     const eventTool = tools.find((tool) => tool.name === 'save_event');
     const eventField = (key: string) =>
       (eventTool?.inputSchema.properties?.[key] as { description?: string } | undefined)
         ?.description;
+    for (const name of ['save_news', 'save_page', 'save_team']) {
+      const properties = tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {};
+      const field = (key: string) =>
+        (properties[key] as { description?: string } | undefined)?.description;
+      expect(field('seoTitle'), name).toContain('Suchmaschinen');
+      expect(field('seoDescription'), name).toContain('50 bis 160 Zeichen');
+    }
     expect(eventField('status')).toContain('Titel nicht ändern');
     expect(eventField('time')).toContain('HH:MM');
     expect(eventField('endTime')).toContain('letzten Tag');
@@ -226,11 +258,11 @@ describe('MCP server', () => {
       expect(message).not.toMatch(/Invalid input|expected|received/);
       expect(message).toMatch(/Ungültige Eingabe|erwartet/);
     }
-    const photo = await client.callTool({
-      name: 'save_person',
-      arguments: { id: 'erika-mustermann', photo: null },
+    const logo = await client.callTool({
+      name: 'save_sponsor',
+      arguments: { id: 'beispiel-sponsor', logo: null },
     });
-    expect(photo.isError).toBe(true);
+    expect(logo.isError).toBe(true);
     expect(await repo.changes()).toEqual(changes);
     await client.close();
   });
@@ -254,6 +286,33 @@ describe('MCP server', () => {
         'Unbekannte Felder „bonus“, „extra“',
       );
     }
+    await client.close();
+  });
+
+  it('saves a notice through the protocol with the scope defaults filled in', async () => {
+    const { client, repo } = await connect();
+    const result = await client.callTool({
+      name: 'save_notice',
+      arguments: {
+        title: 'Halle zu',
+        text: 'Kein Training.',
+        to: '2026-12-24',
+        scope: { venues: ['sporthalle-beispiel'] },
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    const entry = await readEntry(repo.draftDir, 'notices', 'halle-zu');
+    expect(entry?.data.scope).toEqual({
+      global: false,
+      teams: [],
+      departments: [],
+      venues: ['sporthalle-beispiel'],
+    });
+    const unknown = await client.callTool({
+      name: 'save_notice',
+      arguments: { id: 'halle-zu', scope: { rooms: ['a'] } },
+    });
+    expect(unknown.isError).toBe(true);
     await client.close();
   });
 });

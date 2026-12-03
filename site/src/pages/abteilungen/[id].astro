@@ -1,11 +1,13 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import Markdown from '../../components/Markdown.astro';
+import Notices from '../../components/Notices.astro';
 import PeopleList from '../../components/PeopleList.astro';
 import TrainingTable from '../../components/TrainingTable.astro';
 import TextPage from '../../layouts/TextPage.astro';
 import { getStore } from '../../lib/content.ts';
-import { mailAddress } from '../../lib/site.ts';
+import { slotVenueIds, visibleNotices } from '../../lib/notices.ts';
+import { mailAddress, today } from '../../lib/site.ts';
 import { active, resolveRole } from '../../lib/views.ts';
 
 export const getStaticPaths = (async () => {
@@ -17,12 +19,17 @@ export const getStaticPaths = (async () => {
       ...slot,
       venueName: store.venues.find((venue) => venue.id === slot.venue)?.name ?? slot.venue,
     }));
-    return { params: { id: department.id }, props: { department, leader, rows } };
+    const notices = visibleNotices(store, today(), {
+      global: true,
+      departments: [department.id],
+      venues: slotVenueIds(department),
+    });
+    return { params: { id: department.id }, props: { department, leader, rows, notices } };
   });
 }) satisfies GetStaticPaths;
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
-const { department, leader, rows } = Astro.props;
+const { department, leader, rows, notices } = Astro.props;
 ---
 
 <TextPage
@@ -39,6 +46,13 @@ const { department, leader, rows } = Astro.props;
     department.intake === 'full' && (
       <div class="dp-alert dp-alert--warning" role="status">
         <p>Die Gruppe ist voll. Bitte vorher Kontakt aufnehmen.</p>
+      </div>
+    )
+  }
+  {
+    notices.length > 0 && (
+      <div class="notices">
+        <Notices notices={notices} />
       </div>
     )
   }
@@ -76,7 +90,8 @@ const { department, leader, rows } = Astro.props;
 </TextPage>
 
 <style>
-  .dp-alert {
+  .dp-alert,
+  .notices {
     margin-top: var(--dp-space-4);
     max-width: 44rem;
   }

@@ -4,6 +4,7 @@ import { photoInputSchema } from '../media.ts';
 import { patchShape } from '../patch-shape.ts';
 import type { ToolResult } from '../result.ts';
 import { saveMerged } from '../save-merged.ts';
+import { seoShape } from '../seo.ts';
 
 export const saveTeamShape = {
   id: idSchema
@@ -12,7 +13,13 @@ export const saveTeamShape = {
       'Zum Ändern einer bestehenden Mannschaft (siehe list_content teams); ohne ID wird eine neue angelegt',
     ),
   ...patchShape(teamSchema),
-  photo: photoInputSchema.optional(),
+  ...seoShape,
+  photo: photoInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Foto als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Foto',
+    ),
 };
 
 export type SaveTeamInput = { id?: string; photo?: unknown } & Record<string, unknown>;

@@ -1,9 +1,10 @@
-import { COLLECTION_NAMES, collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
+import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath } from '../content-files.ts';
 import { join } from 'node:path';
 import type { ToolContext } from '../context.ts';
 import { git } from '../git.ts';
+import { mediaOwner, mediaOwners, mediaRefs, otherOwner } from '../media.ts';
 import { fail, ok, resultText, type ToolResult } from '../result.ts';
 import { saveChanges } from '../save-entry.ts';
 import { collectionSchema } from './read.ts';
@@ -18,7 +19,7 @@ export interface DiscardEntryInput {
   id: string;
 }
 
-/** Paths below `media/` and the entry file that exist at `ref`, as a set. */
+/** Those of `paths` that exist at `ref`, as a set. */
 async function pathsAt(dir: string, ref: string, paths: string[]): Promise<Set<string>> {
   const out = await git(dir, ['ls-tree', '-r', '--name-only', ref, '--', ...paths]);
   return new Set(out ? out.split('\n') : []);
@@ -32,17 +33,13 @@ async function blobAt(dir: string, ref: string, path: string): Promise<string | 
   }
 }
 
-/** Entry ids of one collection at `ref`, to tell `media/<id>-<field>.<ext>` from a longer id's `media/<id>.<ext>`. */
-async function idsAt(dir: string, ref: string, collection: CollectionName): Promise<Set<string>> {
-  const extension = collections[collection].format === 'yaml' ? '.yaml' : '.md';
-  const out = await git(dir, ['ls-tree', '--name-only', ref, `${collection}/`]);
-  const names = out ? out.split('\n') : [];
-  return new Set(
-    names
-      .map((name) => name.slice(collection.length + 1))
-      .filter((name) => name.endsWith(extension))
-      .map((name) => name.slice(0, -extension.length)),
-  );
+/** Text of `path` at `ref`, undefined when it does not exist there. */
+async function fileAt(dir: string, ref: string, path: string): Promise<string | undefined> {
+  try {
+    return await git(dir, ['show', `${ref}:${path}`]);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Puts one entry (its file and its media files) back to its live state inside the draft. */
@@ -59,23 +56,22 @@ export async function discardEntry(
   const dir = ctx.repo.draftDir;
   const entry = entryPath(collection, id);
 
-  const live = await pathsAt(dir, 'main', [entry, 'media']);
-  const draft = await pathsAt(dir, 'HEAD', [entry, 'media']);
-  const otherIds = new Set<string>();
-  for (const name of COLLECTION_NAMES) {
-    for (const ref of ['main', 'HEAD']) {
-      for (const other of await idsAt(dir, ref, name)) otherIds.add(other);
+  // The entry's media are the files its live and draft versions reference, not files that merely
+  // carry its id in the name: another collection may have an entry with the same id. Files that
+  // another entry, the menu or the home page of the draft still uses are left alone.
+  const owners = await mediaOwners(dir);
+  const self = mediaOwner(collection, id);
+  const media = new Set<string>();
+  // Every version on the draft counts: an upload replaced later in the draft is still its file.
+  const draftVersions = await git(dir, ['log', '--format=%H', 'main..HEAD', '--', entry]);
+  for (const ref of ['main', ...(draftVersions ? draftVersions.split('\n') : [])]) {
+    for (const path of mediaRefs((await fileAt(dir, ref, entry)) ?? '')) {
+      if (!otherOwner(owners, path, self)) media.add(path);
     }
   }
-  otherIds.delete(id);
-  const belongsToEntry = (path: string): boolean => {
-    if (path === entry) return true;
-    const stem = /^media\/([^/]+)\.[a-z0-9]+$/.exec(path)?.[1];
-    if (!stem) return false;
-    if (stem === id) return true;
-    return stem.startsWith(`${id}-`) && !otherIds.has(stem);
-  };
-  const targets = [...new Set([...live, ...draft])].filter(belongsToEntry).toSorted();
+  const live = await pathsAt(dir, 'main', [entry, ...media]);
+  const draft = await pathsAt(dir, 'HEAD', [entry, ...media]);
+  const targets = [...new Set([...live, ...draft])].toSorted();
 
   const differing: string[] = [];
   for (const path of targets) {

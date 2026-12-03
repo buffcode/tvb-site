@@ -1,0 +1,6 @@
+title: Tischtennis-Turnier
+text: Am Samstag ist die Schule belegt.
+from: 2020-01-01
+scope:
+  departments:
+    - tischtennis

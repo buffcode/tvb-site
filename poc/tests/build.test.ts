@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildCommit, buildTarget, type RunBuild } from '../src/build.ts';
+import { buildCommit, buildEnv, buildTarget, type RunBuild } from '../src/build.ts';
 import { git } from '../src/git.ts';
 
 function fakeBuild(ok: boolean, content: string): RunBuild {
@@ -60,7 +60,34 @@ async function dirtyRepo(): Promise<{ repo: string; commit: string }> {
   return { repo, commit };
 }
 
+describe('buildEnv', () => {
+  it('sets SITE_PREVIEW only for preview builds, never inherited into live', () => {
+    const base = { PATH: '/bin', SITE_PREVIEW: '1' };
+    expect(buildEnv('/content', true, base)).toEqual({
+      PATH: '/bin',
+      SITE_PREVIEW: '1',
+      CONTENT_DIR: '/content',
+    });
+    expect(buildEnv('/content', false, base)).toEqual({ PATH: '/bin', CONTENT_DIR: '/content' });
+  });
+});
+
 describe('buildCommit', () => {
+  it('passes the preview flag of the target to the build', async () => {
+    const { repo, commit } = await dirtyRepo();
+    const out = await mkdtemp(join(tmpdir(), 'tvb-snapshot-out-'));
+    const flags: boolean[] = [];
+    const run: RunBuild = async (_contentDir, outDir, options) => {
+      flags.push(options.preview);
+      await mkdir(outDir, { recursive: true });
+      return { ok: true, log: '' };
+    };
+    await buildCommit(run, { contentDir: repo, outDir: join(out, 'p'), preview: true }, commit);
+    await buildCommit(run, { contentDir: repo, outDir: join(out, 'l'), preview: false }, commit);
+    await buildCommit(run, { contentDir: repo, outDir: join(out, 'x') }, commit);
+    expect(flags).toEqual([true, false, false]);
+  });
+
   it('builds the committed files only, from a snapshot that is removed afterwards', async () => {
     const { repo, commit } = await dirtyRepo();
     const out = await mkdtemp(join(tmpdir(), 'tvb-snapshot-out-'));

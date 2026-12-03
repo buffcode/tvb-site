@@ -41,9 +41,15 @@ async function setup(record: Record<string, unknown> = {}, now = new Date('2026-
   return { pocDir, port: (server.address() as AddressInfo).port };
 }
 
-function call(port: number, method: string, path: string, body?: Buffer) {
+function call(
+  port: number,
+  method: string,
+  path: string,
+  body?: Buffer,
+  headers: Record<string, string> = {},
+) {
   return new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, method }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
       let text = '';
       res.on('data', (chunk) => (text += chunk));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }));
@@ -51,6 +57,23 @@ function call(port: number, method: string, path: string, body?: Buffer) {
     req.on('error', reject);
     req.end(body);
   });
+}
+
+/** A multipart body as the upload page sends it: `file` and optionally `preview`. */
+async function multipart(file: Buffer, preview?: Buffer) {
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(file)]), 'datei');
+  if (preview) form.append('preview', new Blob([new Uint8Array(preview)]), 'vorschau.jpg');
+  const encoded = new Request('http://localhost/', { method: 'POST', body: form });
+  return {
+    body: Buffer.from(await encoded.arrayBuffer()),
+    headers: { 'content-type': encoded.headers.get('content-type') ?? '' },
+  };
+}
+
+async function upload(port: number, file: Buffer, preview?: Buffer, id = ID) {
+  const { body, headers } = await multipart(file, preview);
+  return call(port, 'POST', `/u/${id}`, body, headers);
 }
 
 const PDF = Buffer.from('%PDF-1.7\n');
@@ -66,6 +89,13 @@ describe('detectUploadType', () => {
   });
 });
 
+const jpeg = (size: number) =>
+  Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size - 4)]);
+
+async function readRecordOf(pocDir: string) {
+  return JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
+}
+
 describe('upload server', () => {
   it('shows the upload page for a valid id', async () => {
     const { port } = await setup();
@@ -76,7 +106,10 @@ describe('upload server', () => {
     expect(page.body).toContain('application/pdf');
     expect(page.body).toContain('PDF wird hochgeladen');
     expect(page.body).toContain('1024');
-    expect(page.body).toContain("location.pathname + '/preview'");
+    expect(page.body).toContain('new FormData()');
+    expect(page.body).toContain("form.append('file', blob");
+    expect(page.body).toContain("form.append('preview', preview");
+    expect(page.body).not.toContain("'/preview'");
     for (const step of ['[1024, 0.8]', '[1024, 0.6]', '[1024, 0.45]', '[768, 0.6]'])
       expect(page.body).toContain(step);
     expect(page.body).toContain('300 * 1024');
@@ -84,147 +117,122 @@ describe('upload server', () => {
 
   it('stores a PDF unchanged as <id>.pdf', async () => {
     const { port, pocDir } = await setup();
-    expect((await call(port, 'POST', `/u/${ID}`, PDF)).status).toBe(200);
+    expect((await upload(port, PDF)).status).toBe(200);
     expect(await readFile(join(pocDir, 'uploads', `${ID}.pdf`))).toEqual(PDF);
-    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
-    expect(record.file).toBe(`${ID}.pdf`);
+    expect((await readRecordOf(pocDir)).file).toBe(`${ID}.pdf`);
   });
 
   it('accepts a PDF of exactly 5 MB and rejects 5 MB + 1 byte', async () => {
     expect(MAX_PDF_BYTES).toBe(5_242_880);
     const { port } = await setup();
-    expect((await call(port, 'POST', `/u/${ID}`, pdf(MAX_PDF_BYTES + 1))).status).toBe(413);
-    expect((await call(port, 'POST', `/u/${ID}`, pdf(MAX_PDF_BYTES))).status).toBe(200);
+    expect((await upload(port, pdf(MAX_PDF_BYTES + 1))).status).toBe(413);
+    expect((await upload(port, pdf(MAX_PDF_BYTES))).status).toBe(200);
   });
 
   it('rejects an image over 2 MB with 413 after type detection', async () => {
     const { port } = await setup();
     const big = Buffer.concat([WEBP, Buffer.alloc(MAX_IMAGE_BYTES)]);
-    expect((await call(port, 'POST', `/u/${ID}`, big)).status).toBe(413);
+    expect((await upload(port, big)).status).toBe(413);
   });
 
-  it('stores a valid image once and records it', async () => {
+  it('stores the main file alone and records it; a second POST gets 409', async () => {
     const { port, pocDir } = await setup();
-    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
+    expect((await upload(port, WEBP)).status).toBe(200);
     expect(await readFile(join(pocDir, 'uploads', `${ID}.webp`))).toEqual(WEBP);
-    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
+    const record = await readRecordOf(pocDir);
     expect(record.file).toBe(`${ID}.webp`);
-    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(409);
+    expect(record.preview).toBeUndefined();
+    expect((await upload(port, WEBP, jpeg(1000))).status).toBe(409);
+    await expect(readFile(join(pocDir, 'uploads', `${ID}-preview.jpg`))).rejects.toThrow();
+    expect(await readRecordOf(pocDir)).toEqual(record);
+  });
+
+  it('accepts only one of two simultaneous uploads to the same link', async () => {
+    const { port, pocDir } = await setup();
+    const results = await Promise.all([upload(port, WEBP), upload(port, jpeg(1000))]);
+    expect(results.map((result) => result.status).toSorted()).toEqual([200, 409]);
+    const winner = results[0]?.status === 200 ? 'webp' : 'jpg';
+    const loser = winner === 'webp' ? 'jpg' : 'webp';
+    expect((await readRecordOf(pocDir)).file).toBe(`${ID}.${winner}`);
+    await expect(readFile(join(pocDir, 'uploads', `${ID}.${loser}`))).rejects.toThrow();
   });
 
   it('rejects wrong types, oversize bodies, unknown and expired ids', async () => {
     const { port } = await setup();
-    expect((await call(port, 'POST', `/u/${ID}`, Buffer.from('plain text'))).status).toBe(415);
-    expect((await call(port, 'POST', `/u/${ID}`, Buffer.alloc(MAX_PDF_BYTES + 1))).status).toBe(
-      413,
-    );
-    expect((await call(port, 'POST', `/u/${'b'.repeat(32)}`, WEBP)).status).toBe(404);
+    expect((await upload(port, Buffer.from('plain text'))).status).toBe(415);
+    expect((await upload(port, Buffer.alloc(MAX_PDF_BYTES + 1))).status).toBe(413);
+    expect((await upload(port, WEBP, undefined, 'b'.repeat(32))).status).toBe(404);
     expect((await call(port, 'GET', '/u/../../etc/passwd')).status).toBe(404);
     server?.close();
     const expired = await setup({}, new Date('2026-12-01T10:31:00Z'));
-    expect((await call(expired.port, 'POST', `/u/${ID}`, WEBP)).status).toBe(410);
+    expect((await upload(expired.port, WEBP)).status).toBe(410);
+  });
+
+  it('refuses a body that is not multipart or cannot be read, without storing anything', async () => {
+    const { port, pocDir } = await setup();
+    const raw = await call(port, 'POST', `/u/${ID}`, WEBP, { 'content-type': 'image/webp' });
+    expect(raw.status).toBe(415);
+    expect(raw.body).toContain('Upload-Seite');
+    const broken = await call(port, 'POST', `/u/${ID}`, Buffer.from('kaputt'), {
+      'content-type': 'multipart/form-data; boundary=xyz',
+    });
+    expect(broken.status).toBe(400);
+    expect(broken.body).toContain('erneut');
+    const form = new FormData();
+    form.append('other', 'x');
+    const encoded = new Request('http://localhost/', { method: 'POST', body: form });
+    const missing = await call(port, 'POST', `/u/${ID}`, Buffer.from(await encoded.arrayBuffer()), {
+      'content-type': encoded.headers.get('content-type') ?? '',
+    });
+    expect(missing.status).toBe(400);
+    expect((await readRecordOf(pocDir)).file).toBeUndefined();
   });
 });
-
-const jpeg = (size: number) =>
-  Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size - 4)]);
 
 describe('upload preview', () => {
-  it('stores a JPEG preview before the main file and records both', async () => {
+  it('stores main file and preview from one request and updates the record once', async () => {
     const { port, pocDir } = await setup();
     const preview = jpeg(1000);
-    expect((await call(port, 'POST', `/u/${ID}/preview`, preview)).status).toBe(200);
+    expect((await upload(port, WEBP, preview)).status).toBe(200);
+    expect(await readFile(join(pocDir, 'uploads', `${ID}.webp`))).toEqual(WEBP);
     expect(await readFile(join(pocDir, 'uploads', `${ID}-preview.jpg`))).toEqual(preview);
-    const recordPath = join(pocDir, 'uploads', `${ID}.json`);
-    expect(JSON.parse(await readFile(recordPath, 'utf8')).preview).toBe(`${ID}-preview.jpg`);
-    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
-    const record = JSON.parse(await readFile(recordPath, 'utf8'));
-    expect(record).toMatchObject({ preview: `${ID}-preview.jpg`, file: `${ID}.webp` });
+    expect(await readRecordOf(pocDir)).toMatchObject({
+      file: `${ID}.webp`,
+      preview: `${ID}-preview.jpg`,
+    });
   });
 
-  it('accepts a preview of exactly 300 KB and rejects larger ones and other types', async () => {
+  it('accepts a preview of exactly 300 KB', async () => {
     expect(MAX_PREVIEW_BYTES).toBe(300 * 1024);
-    const { port } = await setup();
-    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(MAX_PREVIEW_BYTES + 1))).status).toBe(
-      413,
-    );
-    expect((await call(port, 'POST', `/u/${ID}/preview`, WEBP)).status).toBe(415);
-    expect((await call(port, 'POST', `/u/${ID}/preview`, PDF)).status).toBe(415);
-    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(MAX_PREVIEW_BYTES))).status).toBe(
-      200,
-    );
-  });
-
-  it('refuses a preview after the main file, for unknown and expired ids, and on GET', async () => {
-    const { port } = await setup();
-    expect((await call(port, 'GET', `/u/${ID}/preview`)).status).toBe(405);
-    expect((await call(port, 'POST', `/u/${'b'.repeat(32)}/preview`, jpeg(100))).status).toBe(404);
-    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
-    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(100))).status).toBe(409);
-    server?.close();
-    const expired = await setup({}, new Date('2026-12-01T10:31:00Z'));
-    expect((await call(expired.port, 'POST', `/u/${ID}/preview`, jpeg(100))).status).toBe(410);
-  });
-});
-
-/** Starts a POST, sends the first chunk and returns a function that finishes it. */
-function startCall(port: number, path: string, first: Buffer, rest: Buffer) {
-  let finish: (() => Promise<{ status: number; body: string }>) | undefined;
-  const done = new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const req = request(
-      {
-        host: '127.0.0.1',
-        port,
-        path,
-        method: 'POST',
-        headers: { 'content-length': first.length + rest.length },
-      },
-      (res) => {
-        let text = '';
-        res.on('data', (chunk) => (text += chunk));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }));
-      },
-    );
-    req.on('error', reject);
-    req.write(first);
-    finish = () => {
-      req.end(rest);
-      return done;
-    };
-  });
-  return async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    return finish?.() ?? done;
-  };
-}
-
-describe('upload preview races', () => {
-  it('refuses a preview with 409 when the main file arrived while it was sent', async () => {
     const { port, pocDir } = await setup();
-    const preview = jpeg(1000);
-    const finishPreview = startCall(
-      port,
-      `/u/${ID}/preview`,
-      preview.subarray(0, 10),
-      preview.subarray(10),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect((await call(port, 'POST', `/u/${ID}`, WEBP)).status).toBe(200);
-    expect((await finishPreview()).status).toBe(409);
-    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
-    expect(record.file).toBe(`${ID}.webp`);
-    expect(record.preview).toBeUndefined();
-    await expect(readFile(join(pocDir, 'uploads', `${ID}-preview.jpg`))).rejects.toThrow();
+    expect((await upload(port, WEBP, jpeg(MAX_PREVIEW_BYTES))).status).toBe(200);
+    expect((await readRecordOf(pocDir)).preview).toBe(`${ID}-preview.jpg`);
   });
 
-  it('keeps a preview stored while the main file was being sent', async () => {
+  for (const [name, bad] of [
+    ['larger than 300 KB', jpeg(MAX_PREVIEW_BYTES + 1)],
+    ['a WebP', WEBP],
+    ['a PDF', PDF],
+  ] as const) {
+    it(`drops a preview that is ${name} and keeps the main file`, async () => {
+      const { port, pocDir } = await setup();
+      expect((await upload(port, WEBP, bad)).status).toBe(200);
+      const record = await readRecordOf(pocDir);
+      expect(record.file).toBe(`${ID}.webp`);
+      expect(record.preview).toBeUndefined();
+      await expect(readFile(join(pocDir, 'uploads', `${ID}-preview.jpg`))).rejects.toThrow();
+    });
+  }
+
+  it('keeps the main file of the largest size with a preview a little over its limit', async () => {
     const { port, pocDir } = await setup();
-    const finishMain = startCall(port, `/u/${ID}`, WEBP.subarray(0, 12), WEBP.subarray(12));
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(1000))).status).toBe(200);
-    expect((await finishMain()).status).toBe(200);
-    const record = JSON.parse(await readFile(join(pocDir, 'uploads', `${ID}.json`), 'utf8'));
-    expect(record).toMatchObject({ file: `${ID}.webp`, preview: `${ID}-preview.jpg` });
+    expect((await upload(port, pdf(MAX_PDF_BYTES), jpeg(MAX_PREVIEW_BYTES + 1))).status).toBe(200);
+    expect((await readRecordOf(pocDir)).file).toBe(`${ID}.pdf`);
+  });
+
+  it('has no separate preview route any more', async () => {
+    const { port } = await setup();
+    expect((await call(port, 'POST', `/u/${ID}/preview`, jpeg(100))).status).toBe(404);
   });
 });
 
@@ -250,7 +258,7 @@ describe('upload handler robustness', () => {
     const { port, pocDir } = await setup();
     await rm(join(pocDir, 'uploads', `${ID}.webp`), { force: true });
     await mkdir(join(pocDir, 'uploads', `${ID}.webp`));
-    expect(await call(port, 'POST', `/u/${ID}`, WEBP)).toMatchObject({
+    expect(await upload(port, WEBP)).toMatchObject({
       status: 500,
       body: 'Upload fehlgeschlagen.',
     });

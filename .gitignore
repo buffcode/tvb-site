@@ -7,3 +7,7 @@ site/playwright-report/
 .poc/
 site/.e2e-content/
 site/.e2e-dist/
+site/.e2e-notice-content/
+site/.e2e-notice-dist/
+site/.e2e-gallery-content/
+site/.e2e-gallery-dist/

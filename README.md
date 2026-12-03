@@ -30,4 +30,4 @@ npm run mcp                         # MCP server on stdio (needs TVB_EDITOR="Nam
 
 Demo of the editing process: docs/runbooks/poc-demo.md.
 
-Build against real content: `CONTENT_DIR=../tvb-content npm run build`.
+Build against real content: `CONTENT_DIR=../tvb-content npm run build`. `SITE_PREVIEW=1` builds a preview: scheduled posts (`publishAt` after today) show with a badge instead of being left out; poc sets it for draft previews only.
