@@ -64,7 +64,9 @@ export interface ChangeRequest {
  *
  * `backend.commit` checks the parent and then writes, which is not atomic: a commit landing in
  * between would go unnoticed. That is safe only because the tool queue in `tools/index.ts` runs one
- * tool call at a time; keep every tool that saves on that queue.
+ * tool call at a time; keep every tool that saves on that queue. The queue belongs to one process,
+ * so this assumes one MCP process per editor: two clients started with the same `TVB_EDITOR` share
+ * the draft branch, and their saves are not serialized against each other.
  */
 export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Promise<ToolResult> {
   try {

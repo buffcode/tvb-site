@@ -1,6 +1,10 @@
 import type { ContentSource } from '@tvb/schema';
 
-/** The content of one branch at one commit. */
+/**
+ * The content of one branch at one commit. A draft snapshot of `LocalGitBackend` reads the draft's
+ * worktree, which equals the head while the worktree is clean (between commits); a snapshot from
+ * `snapshotAt` reads the commit itself.
+ */
 export interface Snapshot extends ContentSource {
   readonly ref: string;
   readonly commit: string;
