@@ -10,8 +10,29 @@ import { describeContentBackend } from './backend-contract.ts';
 import { createTestPoc } from './helpers.ts';
 
 describeContentBackend('LocalGitBackend', async () => {
-  const { pocDir } = await createTestPoc();
-  return new LocalGitBackend(pocDir);
+  const { pocDir, contentDir } = await createTestPoc();
+  const backend = new LocalGitBackend(pocDir);
+  const emptyCommit = (message: string) =>
+    git(contentDir, [
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      message,
+      '--author',
+      'X <x@localhost>',
+    ]);
+  return {
+    backend,
+    async addMergeCommitToMain() {
+      await git(contentDir, ['checkout', '-q', '-b', 'seite']);
+      await emptyCommit('Seite');
+      await git(contentDir, ['checkout', '-q', 'main']);
+      await emptyCommit('Haupt');
+      await git(contentDir, ['merge', '-q', '--no-ff', '-m', 'Zusammenführung', 'seite']);
+      return git(contentDir, ['rev-parse', 'HEAD']);
+    },
+  };
 });
 
 const AUTHOR = { name: 'Erika Muster', email: 'erika@example.org' };
@@ -79,37 +100,6 @@ describe('LocalGitBackend layout', () => {
 });
 
 describe('LocalGitBackend.commit', () => {
-  it('writes bytes as they are and reads them back from any commit', async () => {
-    const { backend, main } = await withDraft();
-    const bytes = new Uint8Array([0, 255, 10, 13, 128, 10]);
-    const head = await backend.commit({
-      branch: 'draft/erika',
-      expectedParent: main,
-      author: AUTHOR,
-      message: 'Bild',
-      writes: [{ path: 'media/neu/bild.bin', content: bytes }],
-      deletes: [],
-    });
-    expect(await (await backend.snapshot('draft/erika'))?.readBytes('media/neu/bild.bin')).toEqual(
-      bytes,
-    );
-    const atHead = await backend.snapshotAt(head);
-    expect(atHead.commit).toBe(head);
-    expect(await atHead.readBytes('media/neu/bild.bin')).toEqual(bytes);
-    expect(await atHead.size('media/neu/bild.bin')).toBe(6);
-    expect(await atHead.list('media/neu')).toEqual([{ name: 'bild.bin', kind: 'file' }]);
-    expect(await atHead.list('media/fehlt')).toBeUndefined();
-    expect(await atHead.readBytes('media/fehlt.bin')).toBeUndefined();
-    expect(await atHead.size('media/fehlt.bin')).toBeUndefined();
-    expect(await atHead.readText('media/neu')).toBeUndefined();
-    expect(await atHead.readBytes('media/neu')).toBeUndefined();
-    expect(await atHead.size('media/neu')).toBeUndefined();
-    expect((await atHead.list(''))?.find((entry) => entry.name === 'teams')).toEqual({
-      name: 'teams',
-      kind: 'directory',
-    });
-  });
-
   it('records the author and keeps the text exactly', async () => {
     const { backend, main } = await withDraft();
     const head = await backend.commit({
@@ -197,26 +187,6 @@ describe('LocalGitBackend.commit', () => {
     expect(((error as Error).cause as Error).message).toBe('git add fehlgeschlagen');
   });
 
-  it('removes folders that a delete leaves empty', async () => {
-    const { backend, main } = await withDraft();
-    const input = { branch: 'draft/erika', author: AUTHOR, message: 'x' };
-    const added = await backend.commit({
-      ...input,
-      expectedParent: main,
-      writes: [{ path: 'teams/ordner/tief/x.yaml', content: 'name: X\n' }],
-      deletes: [],
-    });
-    await backend.commit({
-      ...input,
-      expectedParent: added,
-      writes: [],
-      deletes: ['teams/ordner/tief/x.yaml'],
-    });
-    const snapshot = (await backend.snapshot('draft/erika'))!;
-    expect(await snapshot.list('teams/ordner')).toBeUndefined();
-    expect(await snapshot.list('teams')).toBeDefined();
-  });
-
   it.each([
     { writes: [{ path: '.git', content: 'gitdir: /tmp/x\n' }], deletes: [] },
     { writes: [{ path: '.GIT/config', content: 'x' }], deletes: [] },
@@ -240,25 +210,6 @@ describe('LocalGitBackend.commit', () => {
     expect(await readFile(join(dir, '.git'), 'utf8')).toBe(before);
     expect(await git(dir, ['status', '--porcelain'])).toBe('');
     expect(await backend.head('draft/erika')).toBe(main);
-  });
-
-  it('ignores deletes of files that do not exist', async () => {
-    const { backend, main } = await withDraft();
-    const gone = 'teams/gibt-es-nicht.yaml';
-    const input = { branch: 'draft/erika', author: AUTHOR, message: 'weg' };
-    expect(
-      await backend.commit({ ...input, expectedParent: main, writes: [], deletes: [gone] }),
-    ).toBe(main);
-    const head = await backend.commit({
-      ...input,
-      expectedParent: main,
-      writes: [{ path: 'teams/da.yaml', content: 'name: Da\n' }],
-      deletes: [gone],
-    });
-    expect(await backend.diff('main', 'draft/erika')).toEqual([
-      { status: 'A', path: 'teams/da.yaml' },
-    ]);
-    expect(head).not.toBe(main);
   });
 
   it('refuses to commit to a draft whose worktree is missing', async () => {
@@ -306,108 +257,6 @@ describe('LocalGitBackend revisions', () => {
     await expect(backend.resetBranch('draft/erika', `--output=${out}`)).rejects.toThrow();
     await expect(backend.createBranch('draft/neu', `--output=${out}`)).rejects.toThrow();
     await expect(access(out)).rejects.toThrow();
-  });
-});
-
-describe('LocalGitBackend history', () => {
-  it('lists the former paths of a renamed file and the changes of a deletion', async () => {
-    const { backend, main } = await withDraft();
-    const added = await backend.commit({
-      branch: 'draft/erika',
-      expectedParent: main,
-      author: AUTHOR,
-      message: 'neu',
-      writes: [{ path: 'teams/alt.yaml', content: 'name: Eine Mannschaft mit Namen\n' }],
-      deletes: [],
-    });
-    const renamed = await backend.commit({
-      branch: 'draft/erika',
-      expectedParent: added,
-      author: AUTHOR,
-      message: 'umbenannt',
-      writes: [{ path: 'teams/neu.yaml', content: 'name: Eine Mannschaft mit Namen\n' }],
-      deletes: ['teams/alt.yaml'],
-    });
-    expect(await backend.formerPaths('draft/erika', 'teams/neu.yaml')).toEqual([
-      'teams/neu.yaml',
-      'teams/alt.yaml',
-    ]);
-    expect(await backend.diff('main', 'draft/erika')).toEqual([
-      { status: 'A', path: 'teams/neu.yaml' },
-    ]);
-    const changes = await backend.changesOf(renamed);
-    expect(
-      changes.map((c) => [
-        c.path,
-        c.before && new TextDecoder().decode(c.before),
-        c.after && new TextDecoder().decode(c.after),
-      ]),
-    ).toEqual([
-      ['teams/alt.yaml', 'name: Eine Mannschaft mit Namen\n', undefined],
-      ['teams/neu.yaml', undefined, 'name: Eine Mannschaft mit Namen\n'],
-    ]);
-    const history = await backend.history('draft/erika', {
-      limit: 5,
-      path: 'teams/neu.yaml',
-      follow: true,
-    });
-    expect(history.map((c) => c.subject)).toEqual(['umbenannt', 'neu']);
-    expect(history[0]).toMatchObject({
-      id: renamed,
-      author: 'Erika Muster',
-      files: [{ status: 'R', path: 'teams/neu.yaml', oldPath: 'teams/alt.yaml' }],
-    });
-    expect(history[1]?.files).toEqual([{ status: 'A', path: 'teams/alt.yaml' }]);
-    expect((await backend.history('draft/erika', { limit: 1 }))[0]?.files).toEqual([
-      { status: 'R', path: 'teams/neu.yaml', oldPath: 'teams/alt.yaml' },
-    ]);
-    expect(history[0]?.short).toBe(renamed.slice(0, history[0]!.short.length));
-    expect(history[0]?.date).toMatch(/^\d\d\.\d\d\.\d{4} \d\d:\d\d$/);
-    expect((await backend.log('main', 'draft/erika', 'teams/alt.yaml')).map((c) => c.id)).toEqual([
-      renamed,
-      added,
-    ]);
-  });
-
-  it('finds only commits of the given branch', async () => {
-    const { backend, main } = await withDraft();
-    const head = await backend.commit({
-      branch: 'draft/erika',
-      expectedParent: main,
-      author: AUTHOR,
-      message: 'nur im Entwurf',
-      writes: [{ path: 'teams/x.yaml', content: 'name: X\n' }],
-      deletes: [],
-    });
-    expect(await backend.findCommit('main', head.slice(0, 8))).toBeUndefined();
-    expect(await backend.findCommit('draft/erika', head.slice(0, 8))).toMatchObject({ id: head });
-    expect(await backend.findCommit('main', 'zz')).toBeUndefined();
-  });
-});
-
-describe('LocalGitBackend.merge', () => {
-  it('refuses when main is no ancestor of the draft head', async () => {
-    const { backend, main } = await withDraft();
-    const head = await backend.commit({
-      branch: 'draft/erika',
-      expectedParent: main,
-      author: AUTHOR,
-      message: 'Entwurf',
-      writes: [{ path: 'teams/x.yaml', content: 'name: X\n' }],
-      deletes: [],
-    });
-    await git(backend.contentDir, [
-      'commit',
-      '-q',
-      '--allow-empty',
-      '-m',
-      'live',
-      '--author',
-      'X <x@localhost>',
-    ]);
-    const error = await backend.merge('draft/erika', head, 'main').catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(MergeRefusedError);
-    expect((error as Error).message).toContain('Live-Seite hat sich inzwischen geändert');
   });
 });
 
