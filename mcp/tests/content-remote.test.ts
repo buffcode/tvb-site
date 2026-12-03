@@ -13,7 +13,7 @@ import { createTestPoc, editor } from './helpers.ts';
 async function withRemote() {
   const poc = await createTestPoc();
   const remote = join(await mkdtemp(join(tmpdir(), 'tvb-remote-')), 'tvb-content.git');
-  await git(poc.contentDir, ['init', '-q', '--bare', remote]);
+  await git(poc.contentDir, ['init', '-q', '--bare', '-b', 'main', remote]);
   await git(poc.contentDir, ['push', '-q', remote, 'main']);
   const repo = new ContentRepo(poc.pocDir, editor, { remote });
   const config = { ...poc.config, contentRemote: remote };
@@ -180,7 +180,7 @@ describe('pushing never hangs', () => {
     captureStderr();
     await saveNews(ctx, { title: 'Eins', date: '2026-12-01', text: 'Text' });
     expect(repo.syncError).toBeDefined();
-    await git(poc.contentDir, ['init', '-q', '--bare', remote]);
+    await git(poc.contentDir, ['init', '-q', '--bare', '-b', 'main', remote]);
     await saveNews(ctx, { title: 'Zwei', date: '2026-12-02', text: 'Text' });
     expect(repo.syncError).toBeUndefined();
     expect(await remoteHead(remote, 'draft/erika-muster')).toBe(await repo.head());
