@@ -62,7 +62,9 @@ export async function discardEntry(
   const owners = await mediaOwners(dir);
   const self = mediaOwner(collection, id);
   const media = new Set<string>();
-  for (const ref of ['main', 'HEAD']) {
+  // Every version on the draft counts: an upload replaced later in the draft is still its file.
+  const draftVersions = await git(dir, ['log', '--format=%H', 'main..HEAD', '--', entry]);
+  for (const ref of ['main', ...(draftVersions ? draftVersions.split('\n') : [])]) {
     for (const path of mediaRefs((await fileAt(dir, ref, entry)) ?? '')) {
       if (!otherOwner(owners, path, self)) media.add(path);
     }

@@ -251,8 +251,10 @@ describe('redirects of former ids', () => {
     await removeRedirect(ctx, { from: '/geschichte/' });
     const created = await savePage(ctx, { title: 'Geschichte', section: 'club', text: 'Neu' });
     expect(created.isError).toBeUndefined();
+    // The new page's own archive redirect must not be taken for one of chronik's former ids.
+    await archiveContent(ctx, { collection: 'pages', id: 'geschichte' });
     await archiveContent(ctx, { collection: 'pages', id: 'chronik', archived: false });
-    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect(await readRedirects(repo.draftDir)).toEqual([{ from: '/geschichte/', to: '/' }]);
     expect((await loadContent(repo.draftDir)).ok).toBe(true);
   });
 

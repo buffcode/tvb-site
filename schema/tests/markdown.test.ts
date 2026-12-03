@@ -30,6 +30,8 @@ describe('markdown subset', () => {
     expect(checkMarkdown('Text<br>mehr')).toEqual([html]);
     expect(checkMarkdown('`a` <br> `b`')).toEqual([html]);
     expect(checkMarkdown('offen ` <br>')).toEqual([html]);
+    expect(checkMarkdown('a `x\n\n<br> y` b')).toEqual([html]);
+    expect(checkMarkdown('a `x\n<br> y` b')).toEqual([]);
     expect(checkMarkdown('```\ncode\n```\n<br>')).toEqual([html]);
   });
 

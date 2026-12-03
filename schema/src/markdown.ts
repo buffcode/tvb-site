@@ -27,8 +27,9 @@ export function isAllowedHref(href: string): boolean {
 const RAW_HTML = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-// A run of backticks, the shortest text up to a run of the same length, as in CommonMark.
-const INLINE_CODE = /(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g;
+// A run of backticks, the shortest text up to a run of the same length, as in CommonMark; a code
+// span ends with its paragraph, so it never spans a blank line.
+const INLINE_CODE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\1(?!`)/g;
 
 /** The text without fenced code blocks and inline code, where `<br>` is an example, not HTML. */
 function withoutCode(text: string): string {

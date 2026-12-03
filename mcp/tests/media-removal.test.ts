@@ -107,7 +107,7 @@ describe('removing a photo with null', () => {
     );
   });
 
-  it('is accepted by the tool input of save_person, save_team and save_news', async () => {
+  it('is accepted by the tool input of save_person, save_team, save_news and save_home', async () => {
     const poc = await createTestPoc();
     const server = await createServer(poc.config);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -118,6 +118,7 @@ describe('removing a photo with null', () => {
       ['save_person', { id: 'max-mustermann', photo: null }],
       ['save_team', { id: 'kiga', photo: null }],
       ['save_news', { id: '2026-11-01-saisonstart', image: null }],
+      ['save_home', { sections: [{ type: 'hero', title: 'Hallo', image: null }] }],
     ] as const) {
       const result = await client.callTool({ name, arguments: args });
       expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy();
@@ -195,6 +196,18 @@ describe('save_home images', () => {
 });
 
 describe('discard_entry decides media by references', () => {
+  it('removes a draft upload the entry referenced only in an earlier draft version', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const uploadId = await receiveUpload(ctx, pocDir);
+    await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Neu' } });
+    expect(await exists(join(repo.draftDir, 'media/kiga.webp'))).toBe(true);
+    await saveTeam(ctx, { id: 'kiga', photo: { file: 'media/sprungwurf.webp', alt: 'Wurf' } });
+    const result = await discardEntry(ctx, { collection: 'teams', id: 'kiga' });
+    expect(result.isError).toBeUndefined();
+    expect(await exists(join(repo.draftDir, 'media/kiga.webp'))).toBe(false);
+    expect(await git(repo.draftDir, ['diff', '--name-only', 'main', 'HEAD'])).toBe('');
+  });
+
   it('leaves the media of an entry with the same id in another collection alone', async () => {
     const { ctx, repo, pocDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir);
