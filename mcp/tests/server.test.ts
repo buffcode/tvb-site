@@ -105,7 +105,9 @@ describe('MCP server', () => {
     expect(phoneSchema?.description).toContain('öffentlich');
     expect(phoneSchema?.description).toContain('eigenen Wunsch');
     expect(client.getInstructions()).toContain('Telefonnummer');
-    expect(client.getInstructions()).toContain('Ein optionales Feld entfernst du mit null.');
+    expect(client.getInstructions()).toContain(
+      'Ein optionales Feld entfernst du mit null; Fotos, Bilder und Dateien lassen sich so nicht entfernen.',
+    );
     const eventTool = tools.find((tool) => tool.name === 'save_event');
     const eventField = (key: string) =>
       (eventTool?.inputSchema.properties?.[key] as { description?: string } | undefined)
@@ -158,7 +160,10 @@ describe('MCP server', () => {
   it('returns an uploaded photo as image content through the protocol', async () => {
     const { client, pocDir } = await connect();
     const answer = await client.callTool({ name: 'request_upload', arguments: {} });
-    const id = /u\/([0-9a-f]{32})/.exec((answer.content as { text: string }[])[0]?.text ?? '')?.[1];
+    const answerText = (answer.content as { text: string }[])[0]?.text ?? '';
+    expect(answerText).toContain('save_home');
+    expect(answerText).toMatch(/save_document[^.]*Bild/);
+    const id = /u\/([0-9a-f]{32})/.exec(answerText)?.[1];
     const recordPath = join(pocDir, 'uploads', `${id}.json`);
     const record = JSON.parse(await readFile(recordPath, 'utf8'));
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9]);
