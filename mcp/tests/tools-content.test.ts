@@ -359,3 +359,37 @@ describe('save_team id guard', () => {
     expect(text(result)).toContain('Ungültige ID');
   });
 });
+
+describe('SEO fields', () => {
+  const seo = {
+    seoTitle: 'Handball für Kindergartenkinder',
+    seoDescription:
+      'Die KiGa-Liga des TV Biefang 1912 spielt samstags – Ballspiele für die Kleinsten.',
+  };
+
+  it('saves and removes seoTitle and seoDescription on pages, news and teams', async () => {
+    const { ctx, repo } = await createTestPoc();
+    expect((await savePage(ctx, { id: 'geschichte', ...seo })).isError).toBeUndefined();
+    expect((await saveTeam(ctx, { id: 'kiga', ...seo })).isError).toBeUndefined();
+    expect((await saveNews(ctx, { id: '2026-11-01-saisonstart', ...seo })).isError).toBeUndefined();
+    for (const [collection, id] of [
+      ['pages', 'geschichte'],
+      ['teams', 'kiga'],
+      ['news', '2026-11-01-saisonstart'],
+    ] as const) {
+      expect((await readEntry(repo.draftDir, collection, id))?.data, id).toMatchObject(seo);
+    }
+    await savePage(ctx, { id: 'geschichte', seoTitle: null, seoDescription: null });
+    const page = await readEntry(repo.draftDir, 'pages', 'geschichte');
+    expect(page?.data.seoTitle).toBeUndefined();
+    expect(page?.data.seoDescription).toBeUndefined();
+    expect(page?.data.title).toBe('Geschichte');
+  });
+
+  it('refuses a description shorter than 50 characters in German', async () => {
+    const { ctx } = await createTestPoc();
+    const result = await savePage(ctx, { id: 'geschichte', seoDescription: 'Zu kurz.' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('SEO-Beschreibung: mindestens 50 Zeichen');
+  });
+});

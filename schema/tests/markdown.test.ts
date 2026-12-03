@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { checkMarkdown, markdownSchema, renderMarkdown } from '../src/markdown.ts';
+import {
+  checkMarkdown,
+  markdownAccessibility,
+  markdownSchema,
+  renderMarkdown,
+} from '../src/markdown.ts';
 
 describe('markdown subset', () => {
   it('renders headings, lists, links and emphasis', () => {
@@ -96,5 +101,72 @@ describe('markdown subset', () => {
     for (const text of ['3 < 5', 'a <3 b', 'x <https://example.org> y', '5 < 6 und 7 > 2']) {
       expect(checkMarkdown(text), text).toEqual([]);
     }
+  });
+});
+
+describe('markdownAccessibility', () => {
+  it('finds nothing in clean text', () => {
+    expect(
+      markdownAccessibility(
+        '## Training\n\nMehr im [Anmeldeformular](/mitglied-werden/).\n\n### Halle\n\n#### Anfahrt\n\n## Kontakt',
+      ),
+    ).toEqual([]);
+  });
+
+  it('reports empty headings', () => {
+    expect(markdownAccessibility('## Training\n\n###\n\nText')).toEqual([
+      'Leere Überschrift (###): Text ergänzen oder die Zeile entfernen',
+    ]);
+  });
+
+  it('reports headings that skip a level, counting the page title as level 1', () => {
+    expect(markdownAccessibility('### Training')).toEqual([
+      'Überschrift „Training“ (###) überspringt eine Ebene: auf den Seitentitel folgt ##, nicht ###',
+    ]);
+    expect(
+      markdownAccessibility('## Training\n\n#### Halle\n\n## Kontakt\n\n### Vorstand'),
+    ).toEqual(['Überschrift „Halle“ (####) überspringt eine Ebene: auf ## folgt höchstens ###']);
+  });
+
+  it('reports links whose text is a bare address, a generic phrase, empty or too long', () => {
+    expect(
+      markdownAccessibility(
+        '[https://www.example.org/anmeldung](https://www.example.org/anmeldung)',
+      ),
+    ).toEqual([
+      'Linktext „https://www.example.org/anmeldung“ ist nur die Adresse: einen Text wählen, der das Ziel nennt, z. B. „Anmeldeformular“',
+    ]);
+    expect(
+      markdownAccessibility(
+        'Infos [hier](/kontakt/) und [Klicken Sie hier](/kontakt/), [mehr](/a/), [Link](/b/)',
+      ),
+    ).toEqual(
+      ['hier', 'Klicken Sie hier', 'mehr', 'Link'].map(
+        (text) =>
+          `Linktext „${text}“ sagt nicht, wohin der Link führt: das Ziel nennen, z. B. „Kontaktseite“`,
+      ),
+    );
+    expect(markdownAccessibility('[](/kontakt/)')).toEqual([
+      'Link ohne Text (/kontakt/): einen Linktext ergänzen',
+    ]);
+    const long = 'a'.repeat(101);
+    expect(markdownAccessibility(`[${long}](/kontakt/)`)).toEqual([
+      `Linktext „${long.slice(0, 40)}…“ hat 101 Zeichen: auf höchstens 100 kürzen`,
+    ]);
+    expect(markdownAccessibility(`[${'a'.repeat(100)}](/kontakt/)`)).toEqual([]);
+    expect(markdownAccessibility('[Mehr zum Turnier](/jugendturnier/)')).toEqual([]);
+  });
+
+  it('reports images without alt text and ignores code', () => {
+    expect(
+      markdownAccessibility(
+        'Vorher\n\n![](https://example.org/bild.jpg)\n\n![Halle von außen](/media/halle.jpg)',
+      ),
+    ).toEqual([
+      'Bild ohne Bildbeschreibung (https://example.org/bild.jpg): Bilder im Text zeigt die Website nicht an. Das Bild entfernen und als Foto (image oder gallery) mit Bildbeschreibung alt speichern',
+    ]);
+    expect(
+      markdownAccessibility('Beispiel: `![](x.jpg)` und `[hier](/a/)`\n\n```\n![](y.jpg)\n# \n```'),
+    ).toEqual([]);
   });
 });

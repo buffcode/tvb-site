@@ -13,6 +13,7 @@ import {
   type RevertChangeInput,
 } from './history.ts';
 import { assignRole, assignRoleShape, type AssignRoleInput } from './assign-role.ts';
+import { checkAccessibility } from './check-accessibility.ts';
 import {
   saveDepartment,
   saveDepartmentShape,
@@ -115,7 +116,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Beitrag speichern',
       description:
-        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Galerie, Mannschaften) erhalten; Listen werden ganz ersetzt, auch die Galerie (gallery). publishAt plant die Veröffentlichung: die Live-Seite zeigt den Beitrag erst ab diesem Tag.',
+        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Galerie, Mannschaften) erhalten; Listen werden ganz ersetzt, auch die Galerie (gallery). publishAt plant die Veröffentlichung: die Live-Seite zeigt den Beitrag erst ab diesem Tag. seoTitle und seoDescription sind Titel und Beschreibung für Suchmaschinen.',
       inputSchema: strictInput(saveNewsShape),
       annotations: write,
     },
@@ -137,7 +138,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Mannschaft ändern',
       description:
-        'Legt eine Mannschaft an (ohne id) oder ändert eine bestehende (mit id), z. B. Trainingszeiten (trainingSlots), Trainer oder Liga. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+        'Legt eine Mannschaft an (ohne id) oder ändert eine bestehende (mit id), z. B. Trainingszeiten (trainingSlots), Trainer oder Liga. seoTitle und seoDescription sind Titel und Beschreibung für Suchmaschinen. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
       inputSchema: strictInput(saveTeamShape),
       annotations: write,
     },
@@ -236,7 +237,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Seite speichern',
       description:
-        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. image zeigt ein Bild unter dem Titel, gallery eine Fotogalerie nach dem Text. updated (JJJJ-MM-TT) erscheint als „Stand“ unter dem Titel; bei Pflichtseiten nach jeder Änderung auf das heutige Datum setzen. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. image zeigt ein Bild unter dem Titel, gallery eine Fotogalerie nach dem Text. updated (JJJJ-MM-TT) erscheint als „Stand“ unter dem Titel; bei Pflichtseiten nach jeder Änderung auf das heutige Datum setzen. seoTitle und seoDescription sind Titel und Beschreibung für Suchmaschinen. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
       inputSchema: strictInput(savePageShape),
       annotations: write,
     },
@@ -273,6 +274,17 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       annotations: read,
     },
     () => guarded(() => getPreview(ctx)),
+  );
+  server.registerTool(
+    'check_accessibility',
+    {
+      title: 'Barrierefreiheit prüfen',
+      description:
+        'Prüft alle nicht archivierten Inhalte (Entwurf, sonst Live-Seite) auf Barrieren: fehlende, zu kurze oder nichtssagende Bildbeschreibungen (alt) bei Fotos, Galerien und Bildern der Startseite, leere oder übersprungene Überschriften, Links mit nackter Adresse, „hier“/„mehr“ oder über 100 Zeichen, Bilder im Text ohne Beschreibung. Nennt je Eintrag die Funde und das Werkzeug zum Beheben. Ändert nichts.',
+      inputSchema: strictInput(),
+      annotations: read,
+    },
+    () => guarded(() => checkAccessibility(ctx)),
   );
   server.registerTool(
     'publish_draft',

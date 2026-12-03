@@ -147,23 +147,23 @@ Ordered by weight in the practice test. Each item is a schema, site and tool cha
 
 | # | Area | Change | Depends on |
 |---|---|---|---|
-| R1 | Images | `gallery` (2–30 photos with alt and caption) on news and pages; optional image on pages | – |
+| R1 | Images | `gallery` (2–30 photos with alt and caption) on news and pages; optional image on pages. **Done 2026-12-03** | – |
 | R2 | Events | `status` (scheduled, cancelled, postponed) with a visible badge; `time` and `endTime`; `end` optional (defaults to `start`); `registrationUrl` shown as a button. **Done 2026-12-03, without `registrationUrl`** (user decision) | – |
-| R3 | Time-bound notices | Collection `notices` with title, text, tone, `from`/`to`, and scope (global, teams, departments, venues). Shown on the matching team, department, venue and training pages and, if global, on the home page. Replaces the misuse of `venue.notes` | nightly build (sub-project 3) |
-| R4 | Valid from and scheduled publishing | `validFrom` on fee tables (show both tables until the date); `publishAt` on news (hidden until then) | nightly build |
-| R5 | Legal pages | `publish_draft` refuses while required pages contain template placeholders. `updated` date shown as "Stand". Optional structured imprint fields | – |
+| R3 | Time-bound notices | Collection `notices` with title, text, tone, `from`/`to`, and scope (global, teams, departments, venues). Shown on the matching team, department, venue and training pages and, if global, on the home page. Replaces the misuse of `venue.notes`. **Done 2026-12-03** as `save_notice`; works locally through the daily rebuild of the poc, live it needs the nightly build of sub-project 3 | nightly build (sub-project 3) |
+| R4 | Valid from and scheduled publishing | `validFrom` on fee tables (show both tables until the date); `publishAt` on news (hidden until then). **Done 2026-12-03** (`validFrom` with `replaces`); works locally through the daily rebuild of the poc, live it needs the nightly build of sub-project 3 | nightly build |
+| R5 | Legal pages | `publish_draft` refuses while required pages contain template placeholders. `updated` date shown as "Stand". Optional structured imprint fields. **Done 2026-12-03, without structured imprint fields**; the template carries the data of the current live site | – |
 | R6 | Contact data | `person.phonePublic` (default false); team and contact pages show the number only when true. **Done 2026-12-03, without a release flag:** a stored `phone` is shown; storing it is the consent (user decision) | redaction rule 3 |
 | R7 | Photo consent | `consentConfirmed: true` required on photos of teams with a youth age class and on news linked to youth teams. **Dropped by user decision of 2026-12-03:** consent is implied by publishing | redaction rules 1–2 |
 | R8 | Claude sees uploads | Upload results include a small preview image (MCP image content), so Claude can describe the photo and check what it shows. **Done 2026-12-03** as the read-only tool `view_upload` | – |
-| R9 | SEO and accessibility | `seoTitle` and `seoDescription` on pages, news and teams; read-only tool `check_accessibility` (missing alt texts, empty headings, long link texts) | – |
-| R10 | Bulk changes | Tool `start_season` (set `season` for selected teams in one commit) | – |
-| R11 | Documents per team | `documents[]` on teams, shown on the team page | – |
-| R12 | Results and tables | Team pages show results and tables | decision on nuLiga or Handball 360 feeds (see the research of 2026-12-01) |
+| R9 | SEO and accessibility | `seoTitle` and `seoDescription` on pages, news and teams; read-only tool `check_accessibility` (missing alt texts, empty headings, long link texts). **Done 2026-12-03**; the check also covers generic alt texts, skipped heading levels, bare or generic link texts and Markdown images without alt | – |
+| R10 | Bulk changes | Tool `start_season` (set `season` for selected teams in one commit). **Dropped by user decision of 2026-12-03:** one `save_team` call per team, published together with one `publish_draft` | – |
+| R11 | Documents per team | `documents[]` on teams, shown on the team page. Open | – |
+| R12 | Results and tables | Team pages show results and tables. Open | decision on nuLiga or Handball 360 feeds (see the research of 2026-12-01) |
 
 **Order proposal**
 1. Navigation and home page (this spec).
 2. R2, R6, R7 and R8: small, and they fix rule and trust problems (R2, R6 and R8 done on 2026-12-03, R7 dropped).
-3. R1 and R5.
-4. R3 and R4 together with the nightly build of sub-project 3.
-5. R9 to R11.
+3. R1 and R5 (done on 2026-12-03).
+4. R3 and R4 together with the nightly build of sub-project 3 (done on 2026-12-03 for the poc, which rebuilds daily; live still needs the nightly build).
+5. R9 to R11 (R9 done on 2026-12-03, R10 dropped, R11 open).
 6. R12 after the match-data decision.

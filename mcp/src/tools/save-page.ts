@@ -6,6 +6,7 @@ import { patchShape } from '../patch-shape.ts';
 import { withNote, type ToolResult } from '../result.ts';
 import { clubMenuHint } from '../root-content.ts';
 import { saveMerged } from '../save-merged.ts';
+import { seoShape } from '../seo.ts';
 import { slugify } from '../slug.ts';
 
 export const savePageShape = {
@@ -15,6 +16,7 @@ export const savePageShape = {
       'Zum Ändern einer bestehenden Seite (siehe list_content pages); ohne ID wird eine neue angelegt',
     ),
   ...patchShape(pageSchema),
+  ...seoShape,
   image: photoInputSchema
     .nullable()
     .optional()

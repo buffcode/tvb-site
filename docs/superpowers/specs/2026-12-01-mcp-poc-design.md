@@ -103,9 +103,9 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `list_content` | `readOnlyHint` | `collection` | IDs and titles or names of the entries |
 | `get_content` | `readOnlyHint` | `collection`, `id` | The entry as data (Markdown body as text) |
 | `list_drafts` | `readOnlyHint` | – | Every `draft/*` branch with the number of commits not yet on `main`; the caller's own draft is marked |
-| `save_news` | write | `id?`, `title?`, `date?`, `text?`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }` | Create a post (`title`, `date` and `text` required) or merge the given fields into an existing one (`id`). New ID: `<date>-<slug of title>`; refused if it exists |
+| `save_news` | write | `id?`, `title?`, `date?`, `text?`, `teams?`, `departments?`, `image?: { uploadId \| file, alt }`, `gallery?`, `publishAt?`, `seoTitle?`, `seoDescription?` | Create a post (`title`, `date` and `text` required) or merge the given fields into an existing one (`id`). New ID: `<date>-<slug of title>`; refused if it exists |
 | `save_event` | write | `id?` plus event fields | Create, or merge the given fields into an existing event |
-| `save_team` | write | `id?` plus team fields | Create a team, or merge the given fields into an existing one (for example `trainingSlots`) |
+| `save_team` | write | `id?` plus team fields (incl. `seoTitle`, `seoDescription`) | Create a team, or merge the given fields into an existing one (for example `trainingSlots`) |
 | `save_department` | write | `id?` plus department fields | Create or merge a department |
 | `save_person` | write | `id?` plus person fields | Create or merge a person (photo via `uploadId`) |
 | `assign_role` | write | `id?`, `people?`, `title?`, `kind?` | Set the people of a role, or create or change a role |
@@ -114,9 +114,10 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `save_document` | write | `id?` plus document fields, `file?: { uploadId \| file }` | Create or merge a download; the file is an image or a PDF |
 | `save_sponsor` | write | `id?` plus sponsor fields, `logo?: { uploadId \| file }` | Create or merge a sponsor |
 | `save_fees` | write | `id?` plus fee table fields | Create or merge a fee table |
-| `save_page` | write | `id?` plus page fields, `text?` | Create or merge a text page; the body stays when `text` is omitted |
+| `save_page` | write | `id?` plus page fields (incl. `seoTitle`, `seoDescription`), `text?` | Create or merge a text page; the body stays when `text` is omitted |
 | `request_upload` | write | – | Create a pending upload; return its ID and `http://127.0.0.1:4412/u/<id>`; valid 30 minutes; the answer asks to call `view_upload` before saving a photo |
 | `view_upload` | `readOnlyHint` | `uploadId` | Text plus MCP image content: the JPEG preview, else the uploaded image with its mime type; a PDF gives text only. Errors as `resolveUpload` (unknown, foreign, expired, not yet uploaded); an upload already used still shows and names the media file it became. The text asks Claude to describe the photo, write `alt` from it and ask for consent when children or young people are recognisable |
+| `check_accessibility` | `readOnlyHint` | – | Checks every entry that is not archived, and `home.yaml`, in the draft (else live): alt text of photos, gallery photos and home images missing, shorter than 5 characters, generic (`bild`, `foto`, `image`, `photo`, `logo`) or the file name; Markdown headings that are empty or skip a level (the page title counts as level 1); links whose text is empty, a bare address, a generic phrase (`hier`, `mehr`, `klicken`, `link`) or longer than 100 characters; Markdown images without alt. German answer grouped by entry, each finding with the tool call that fixes it; says so when there are none |
 | `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, open changes against `main` grouped per entry (`neu`, `geändert`, `entfernt`, `umbenannt`, with media files), derived from `git diff --name-status` |
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |

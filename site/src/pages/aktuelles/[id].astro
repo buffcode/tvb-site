@@ -32,7 +32,11 @@ const related = teams.length + departments.length;
 const scheduled = scheduledBadge(item, today());
 ---
 
-<Base title={item.title} crumbs={[{ label: 'Aktuelles', href: '/aktuelles/' }, { label: item.title }]}>
+<Base
+  title={item.title}
+  seoTitle={item.seoTitle}
+  description={item.seoDescription}
+  crumbs={[{ label: 'Aktuelles', href: '/aktuelles/' }, { label: item.title }]}>
   <div class="wrap">
     <div class="layout">
       <article class="post" aria-labelledby="post-title">

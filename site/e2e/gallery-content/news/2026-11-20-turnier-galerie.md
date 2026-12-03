@@ -1,6 +1,8 @@
 ---
 title: Bilder vom Jugendturnier
 date: 2026-11-20
+seoTitle: Fotos Jugendturnier 2026
+seoDescription: 'Bilder vom Jugendturnier des TV Biefang 1912: Zweikämpfe, Sprungwürfe und Tore der Jugend.'
 teams:
   - wd-jugend
 gallery:

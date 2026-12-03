@@ -4,6 +4,7 @@ import type { ToolContext } from '../context.ts';
 import { galleryInputSchema, photoInputSchema } from '../media.ts';
 import type { ToolResult } from '../result.ts';
 import { saveMerged } from '../save-merged.ts';
+import { seoShape } from '../seo.ts';
 import { slugify } from '../slug.ts';
 
 export const saveNewsShape = {
@@ -37,6 +38,7 @@ export const saveNewsShape = {
     .describe(
       'Geplante Veröffentlichung im Format JJJJ-MM-TT: die Live-Seite zeigt den Beitrag erst ab diesem Tag, die Vorschau schon vorher mit dem Hinweis „Geplant für …“. Der Entwurf muss trotzdem vorher mit publish_draft veröffentlicht werden. null entfernt die Planung.',
     ),
+  ...seoShape,
 };
 
 export type SaveNewsInput = z.infer<z.ZodObject<typeof saveNewsShape>>;

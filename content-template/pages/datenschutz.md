@@ -58,4 +58,4 @@ Ihr habt das Recht auf Auskunft über eure bei uns gespeicherten Daten (Art. 15 
 
 ## Beschwerde bei der Aufsichtsbehörde
 
-Ihr könnt euch bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO). Für uns zuständig ist die Landesbeauftragte für Datenschutz und Informationsfreiheit Nordrhein-Westfalen (LDI NRW), Kavalleriestraße 2–4, 40213 Düsseldorf, [www.ldi.nrw.de](https://www.ldi.nrw.de/).
+Ihr könnt euch bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO). Für uns zuständig ist die Landesbeauftragte für Datenschutz und Informationsfreiheit Nordrhein-Westfalen (LDI NRW), Kavalleriestraße 2–4, 40213 Düsseldorf, [Website der LDI NRW](https://www.ldi.nrw.de/).

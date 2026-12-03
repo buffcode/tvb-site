@@ -201,3 +201,45 @@ describe('eventSchema times and status', () => {
     });
   });
 });
+
+const seoPage = { title: 'Geschichte' };
+const seoMessages = (data: Record<string, unknown>) => {
+  const result = pageSchema.safeParse({ ...seoPage, ...data });
+  return result.success ? [] : result.error.issues.map((issue) => issue.message);
+};
+
+describe('SEO fields', () => {
+  const post = { title: 'Saisonstart', date: '2026-11-01' };
+  const description =
+    'Die Geschichte des TV Biefang 1912 von der Gründung bis heute, kurz erzählt.';
+
+  it('accepts seoTitle and seoDescription on pages, news and teams and keeps them optional', () => {
+    for (const [schema, data] of [
+      [pageSchema, seoPage],
+      [newsSchema, post],
+      [teamSchema, team],
+    ] as const) {
+      expect(schema.safeParse(data).success).toBe(true);
+      const parsed = schema.parse({
+        ...data,
+        seoTitle: 'Kurzer Titel',
+        seoDescription: description,
+      });
+      expect(parsed).toMatchObject({ seoTitle: 'Kurzer Titel', seoDescription: description });
+    }
+  });
+
+  it('limits seoTitle to 1–60 and seoDescription to 50–160 characters with German messages', () => {
+    expect(seoMessages({ seoTitle: 'x'.repeat(60) })).toEqual([]);
+    expect(seoMessages({ seoTitle: '' })).toEqual(['SEO-Titel fehlt']);
+    expect(seoMessages({ seoTitle: 'x'.repeat(61) })).toEqual(['SEO-Titel: höchstens 60 Zeichen']);
+    expect(seoMessages({ seoDescription: 'x'.repeat(50) })).toEqual([]);
+    expect(seoMessages({ seoDescription: 'x'.repeat(160) })).toEqual([]);
+    expect(seoMessages({ seoDescription: 'x'.repeat(49) })).toEqual([
+      'SEO-Beschreibung: mindestens 50 Zeichen',
+    ]);
+    expect(seoMessages({ seoDescription: 'x'.repeat(161) })).toEqual([
+      'SEO-Beschreibung: höchstens 160 Zeichen',
+    ]);
+  });
+});

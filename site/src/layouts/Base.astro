@@ -4,7 +4,7 @@ import '../styles/fonts.css';
 import '../styles/components.css';
 import '../styles/base.css';
 import { getStore } from '../lib/content.ts';
-import { SITE_NAME } from '../lib/site.ts';
+import { documentTitle, SITE_NAME } from '../lib/site.ts';
 import { isCurrent, siteMenu } from '../lib/navigation.ts';
 
 export interface Crumb {
@@ -14,17 +14,19 @@ export interface Crumb {
 
 interface Props {
   title: string;
-  description?: string;
+  /** Title for search engines and the browser tab instead of `title` (seoTitle of the entry). */
+  seoTitle?: string | undefined;
+  description?: string | undefined;
   /** Breadcrumbs after "Start"; the last entry is the current page. None on the home page. */
   crumbs?: Crumb[];
 }
 
-const { title, description, crumbs } = Astro.props;
+const { title, seoTitle, description, crumbs } = Astro.props;
 const current = Astro.url.pathname;
 const isHome = current === '/';
 
 const menu = siteMenu(await getStore());
-const pageTitle = title === SITE_NAME ? title : `${title} – ${SITE_NAME}`;
+const pageTitle = documentTitle(title, seoTitle);
 ---
 
 <!doctype html>

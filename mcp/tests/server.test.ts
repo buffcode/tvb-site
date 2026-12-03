@@ -12,6 +12,7 @@ import { createTestPoc, TEMPLATE_DIR } from './helpers.ts';
 const TOOLS = [
   'archive_content',
   'assign_role',
+  'check_accessibility',
   'discard_draft',
   'discard_entry',
   'get_content',
@@ -64,6 +65,10 @@ describe('instructions', () => {
     );
     expect(instructions).toContain('setze publishAt in save_news');
     expect(instructions).toContain('mit validFrom (erster gültiger Tag) und replaces');
+    expect(instructions).toContain(
+      'seoTitle (bis 60 Zeichen) und seoDescription (50 bis 160 Zeichen)',
+    );
+    expect(instructions).toContain('vor dem Veröffentlichen check_accessibility');
     const rules = (await readFile(join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8'))
       .split('\n')
       .filter((line) => /^\d+\. /.test(line));
@@ -100,7 +105,8 @@ describe('MCP server', () => {
     const byName = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
     expect(byName('archive_content')?.destructiveHint).toBe(true);
     expect(byName('list_drafts')?.readOnlyHint).toBe(true);
-    expect(tools).toHaveLength(32);
+    expect(tools).toHaveLength(33);
+    expect(byName('check_accessibility')?.readOnlyHint).toBe(true);
     expect(byName('view_upload')?.readOnlyHint).toBe(true);
     expect(byName('discard_entry')?.destructiveHint).toBe(true);
     const rename = tools.find((tool) => tool.name === 'rename_content')?.description ?? '';
@@ -131,6 +137,13 @@ describe('MCP server', () => {
     const eventField = (key: string) =>
       (eventTool?.inputSchema.properties?.[key] as { description?: string } | undefined)
         ?.description;
+    for (const name of ['save_news', 'save_page', 'save_team']) {
+      const properties = tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {};
+      const field = (key: string) =>
+        (properties[key] as { description?: string } | undefined)?.description;
+      expect(field('seoTitle'), name).toContain('Suchmaschinen');
+      expect(field('seoDescription'), name).toContain('50 bis 160 Zeichen');
+    }
     expect(eventField('status')).toContain('Titel nicht ändern');
     expect(eventField('time')).toContain('HH:MM');
     expect(eventField('endTime')).toContain('letzten Tag');

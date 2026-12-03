@@ -5,6 +5,12 @@ export const SITE_NAME = 'TV Biefang 1912 e.V.';
 export const SITE_URL = 'https://www.tvbiefang1912.de';
 export const MAIL_DOMAIN = 'tvbiefang1912.de';
 
+/** `<title>`: the SEO title if set, else the visible title, followed by the site name (not on the home page). */
+export function documentTitle(title: string, seoTitle?: string): string {
+  const name = seoTitle ?? title;
+  return name === SITE_NAME ? name : `${name} – ${SITE_NAME}`;
+}
+
 /** Role alias of the child-protection contact (Kummerkasten); highlighted on the contact page. */
 export const PREVENTION_ALIAS = 'kummerkasten';
 

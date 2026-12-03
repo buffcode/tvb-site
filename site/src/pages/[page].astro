@@ -26,7 +26,11 @@ const updated = updatedLabel(page.updated);
 const crumbs = page.section === 'club' ? [{ label: 'Verein' }, { label: page.title }] : [{ label: page.title }];
 ---
 
-<TextPage title={page.title} crumbs={crumbs} eyebrow={section} outline={outline} related={related}>
+<TextPage
+  title={page.title}
+  seoTitle={page.seoTitle}
+  description={page.seoDescription}
+  crumbs={crumbs} eyebrow={section} outline={outline} related={related}>
   {
     updated && (
       <p class="updated" slot="head">

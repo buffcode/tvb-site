@@ -5,7 +5,8 @@ import Base, { type Crumb } from './Base.astro';
 
 interface Props {
   title: string;
-  description?: string;
+  seoTitle?: string | undefined;
+  description?: string | undefined;
   crumbs: Crumb[];
   /** Small line above the title, e.g. the section ("Verein"). */
   eyebrow?: string | undefined;
@@ -15,11 +16,11 @@ interface Props {
   related?: RelatedLink[];
 }
 
-const { title, description, crumbs, eyebrow, lead, outline = [], related = [] } = Astro.props;
+const { title, seoTitle, description, crumbs, eyebrow, lead, outline = [], related = [] } = Astro.props;
 const showToc = outline.length > 1;
 ---
 
-<Base title={title} description={description} crumbs={crumbs}>
+<Base title={title} seoTitle={seoTitle} description={description} crumbs={crumbs}>
   <div class="wrap">
     <div class:list={['page', { 'page--toc': showToc }]}>
       <header class="pagehead">

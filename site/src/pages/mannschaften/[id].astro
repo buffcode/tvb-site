@@ -47,7 +47,11 @@ const intro =
   sessions > 0 ? `${TIMES[sessions] ?? `${sessions}-mal`} pro Woche Training, Saison ${team.season}.` : `Saison ${team.season}.`;
 ---
 
-<Base title={team.name} crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: team.name }]}>
+<Base
+  title={team.name}
+  seoTitle={team.seoTitle}
+  description={team.seoDescription}
+  crumbs={[{ label: 'Mannschaften', href: '/mannschaften/' }, { label: team.name }]}>
   <div class="wrap">
     <div class="cols">
       <div>

@@ -63,3 +63,44 @@ test.describe('Fotogalerie und Seitenbild', () => {
     });
   }
 });
+
+const description = (page: Page) => page.locator('meta[name="description"]');
+
+test.describe('SEO-Titel und -Beschreibung', () => {
+  for (const [address, title, visible, text] of [
+    [
+      PAGE,
+      'Vereinsheim in Biefang mieten – TV Biefang 1912 e.V.',
+      'Vereinsheim',
+      'Das Vereinsheim des TV Biefang 1912 mit Bildern aus dem Vereinsleben und Hinweisen zur Miete.',
+    ],
+    [
+      NEWS,
+      'Fotos Jugendturnier 2026 – TV Biefang 1912 e.V.',
+      'Bilder vom Jugendturnier',
+      'Bilder vom Jugendturnier des TV Biefang 1912: Zweikämpfe, Sprungwürfe und Tore der Jugend.',
+    ],
+    [
+      '/mannschaften/kiga/',
+      'Handball für Kindergartenkinder – TV Biefang 1912 e.V.',
+      'KiGa-Liga',
+      'Die KiGa-Liga des TV Biefang 1912 spielt samstags in der Schule – Ballspiele für Kinder ab drei Jahren.',
+    ],
+  ] as const) {
+    test(`${address}: Titel und Beschreibung aus seoTitle und seoDescription`, async ({ page }) => {
+      await page.goto(address);
+      await expect(page).toHaveTitle(title);
+      await expect(description(page)).toHaveAttribute('content', text);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(visible);
+    });
+  }
+
+  test('ohne SEO-Felder bleiben Titel und Beschreibung wie bisher', async ({ page }) => {
+    await page.goto('/geschichte/');
+    await expect(page).toHaveTitle('Geschichte – TV Biefang 1912 e.V.');
+    await expect(description(page)).toHaveCount(0);
+    await page.goto('/mannschaften/damen-1/');
+    await expect(page).toHaveTitle('1. Damen – TV Biefang 1912 e.V.');
+    await expect(description(page)).toHaveCount(0);
+  });
+});

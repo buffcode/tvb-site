@@ -1,0 +1,16 @@
+name: KiGa-Liga
+gender: mixed
+ageClass: kiga
+season: 2025/26
+matchMode: none
+trainingSlots:
+  - weekday: sat
+    start: '10:00'
+    end: '11:00'
+    venue: schule-beispiel
+order: 90
+photo:
+  file: media/bunte-baelle.webp
+  alt: Bunte Handbälle auf blauem Hallenboden vor dem Tor
+seoTitle: Handball für Kindergartenkinder
+seoDescription: Die KiGa-Liga des TV Biefang 1912 spielt samstags in der Schule – Ballspiele für Kinder ab drei Jahren.

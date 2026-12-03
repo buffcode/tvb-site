@@ -20,6 +20,17 @@ const titleSchema = z.string().min(1, 'Titel fehlt').max(160);
 const orderSchema = z.number().int().default(100);
 const idListSchema = z.array(idSchema).default([]);
 
+/** Title for search engines and the browser tab, instead of the visible title; the site adds its name. */
+const seoTitleSchema = z
+  .string()
+  .min(1, 'SEO-Titel fehlt')
+  .max(60, 'SEO-Titel: höchstens 60 Zeichen');
+/** Text for `<meta name="description">`, as search engines show it under the title. */
+const seoDescriptionSchema = z
+  .string()
+  .min(50, 'SEO-Beschreibung: mindestens 50 Zeichen')
+  .max(160, 'SEO-Beschreibung: höchstens 160 Zeichen');
+
 export const genderSchema = z.enum(['female', 'male', 'mixed']);
 export type Gender = z.infer<typeof genderSchema>;
 
@@ -40,6 +51,8 @@ export const teamSchema = z
     nuligaUrl: httpsUrlSchema.optional(),
     icsUrl: httpsUrlSchema.optional(),
     photo: photoSchema.optional(),
+    seoTitle: seoTitleSchema.optional(),
+    seoDescription: seoDescriptionSchema.optional(),
     order: orderSchema,
     archived: archivedSchema,
   })
@@ -110,6 +123,8 @@ export const newsSchema = z.strictObject({
   gallery: gallerySchema.optional(),
   /** First day the post is on the live site; before it, only previews show it. */
   publishAt: dateSchema.optional(),
+  seoTitle: seoTitleSchema.optional(),
+  seoDescription: seoDescriptionSchema.optional(),
   archived: archivedSchema,
 });
 export type News = z.infer<typeof newsSchema>;
@@ -227,6 +242,8 @@ export const pageSchema = z.strictObject({
   updated: dateSchema.optional(),
   image: photoSchema.optional(),
   gallery: gallerySchema.optional(),
+  seoTitle: seoTitleSchema.optional(),
+  seoDescription: seoDescriptionSchema.optional(),
   order: orderSchema,
   archived: archivedSchema,
 });
