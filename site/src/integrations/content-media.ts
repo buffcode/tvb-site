@@ -1,11 +1,11 @@
 import { copyFile, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MEDIA_FILE_PATTERN } from '@tvb/schema';
 import type { AstroIntegration } from 'astro';
 import sharp from 'sharp';
 import { IMAGE_WIDTHS, type ImageWidth } from '../lib/images.ts';
 
-const MEDIA_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(jpg|jpeg|png|webp|pdf)$/;
 const IMAGE_NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.(?:jpg|jpeg|png|webp)$/;
 const VARIANT_PATH = /^w(\d+)\/([a-z0-9]+(?:-[a-z0-9]+)*)\.webp$/;
 const MIME: Record<string, string> = {
@@ -74,9 +74,8 @@ export function contentMedia(
               );
             return;
           }
-          const match = MEDIA_NAME.exec(name);
-          if (!match?.[1]) return next();
-          const mime = MIME[match[1]] ?? 'application/octet-stream';
+          if (!MEDIA_FILE_PATTERN.test(name)) return next();
+          const mime = MIME[name.slice(name.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
           readFile(join(mediaDir, name)).then(
             (data) => {
               res.setHeader('Content-Type', mime);
@@ -100,7 +99,7 @@ export function contentMedia(
         for (const width of IMAGE_WIDTHS)
           await mkdir(new URL(`w${width}/`, target), { recursive: true });
         for (const name of names.toSorted()) {
-          if (!MEDIA_NAME.test(name) || skip.has(`media/${name}`)) continue;
+          if (!MEDIA_FILE_PATTERN.test(name) || skip.has(`media/${name}`)) continue;
           const source = join(mediaDir, name);
           if (!(await lstat(source)).isFile()) continue; // lstat: symlinks are not regular files
           await copyFile(source, new URL(name, target));

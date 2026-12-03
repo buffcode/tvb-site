@@ -255,6 +255,16 @@ describe('feeTables', () => {
     ]);
   });
 
+  it('drops an upcoming table that a table in effect replaces', () => {
+    const tables = [
+      feeTable('plan', { validFrom: '2027-06-01' }),
+      feeTable('ersatz', { validFrom: '2027-01-01', replaces: 'plan' }),
+    ];
+    expect(feeTables(store({ fees: tables }), '2027-02-01').map((v) => v.table.id)).toEqual([
+      'ersatz',
+    ]);
+  });
+
   it('does not hide anything for an archived replacing table', () => {
     const archived = [feeTable('neu', { replaces: 'alt', archived: true }), feeTable('alt')];
     expect(feeTables(store({ fees: archived }), '2027-01-01').map((v) => v.table.id)).toEqual([

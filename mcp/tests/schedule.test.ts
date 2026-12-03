@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
-import { berlinToday } from '../src/dates.ts';
 import { resultText } from '../src/result.ts';
 import { describeTarget } from '../src/root-content.ts';
 import { getPreview } from '../src/tools/draft.ts';
@@ -15,13 +14,6 @@ import { createTestPoc } from './helpers.ts';
 
 const text = resultText;
 const rows = [{ category: 'Erwachsene', amountEur: 50, period: 'quarter' }];
-
-describe('berlinToday', () => {
-  it('gives the calendar day in Berlin', () => {
-    expect(berlinToday(new Date('2026-12-03T23:30:00Z'))).toBe('2026-12-04');
-    expect(berlinToday(new Date('2026-12-03T22:59:00Z'))).toBe('2026-12-03');
-  });
-});
 
 describe('scheduled posts', () => {
   it('stores publishAt and removes it with null', async () => {

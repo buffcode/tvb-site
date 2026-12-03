@@ -5,14 +5,14 @@ import { loadValidContent } from './src/integrations/published-content.ts';
 import { redirectsFile } from './src/integrations/redirects-file.ts';
 import { contentDir } from './src/lib/content-dir.ts';
 import { isPreviewBuild, scheduledOnlyMedia } from './src/lib/schedule.ts';
-import { today } from './src/lib/site.ts';
+import { SITE_URL, today } from './src/lib/site.ts';
 
 /** Media files a live build leaves out because only scheduled posts use them. */
 const withheldMedia = async () =>
   scheduledOnlyMedia(await loadValidContent(contentDir()), today(), isPreviewBuild());
 
 export default defineConfig({
-  site: 'https://www.tvbiefang1912.de',
+  site: SITE_URL,
   outDir: process.env.SITE_OUT_DIR ?? './dist',
   trailingSlash: 'always',
   build: { format: 'directory' },

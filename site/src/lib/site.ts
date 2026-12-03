@@ -1,6 +1,8 @@
-import type { Weekday } from '@tvb/schema';
+import { berlinToday, type Weekday } from '@tvb/schema';
 
 export const SITE_NAME = 'TV Biefang 1912 e.V.';
+/** Origin of the live site, as in astro.config.ts. */
+export const SITE_URL = 'https://www.tvbiefang1912.de';
 export const MAIL_DOMAIN = 'tvbiefang1912.de';
 
 /** Role alias of the child-protection contact (Kummerkasten); highlighted on the contact page. */
@@ -63,15 +65,8 @@ const monthFormat = new Intl.DateTimeFormat('de-DE', {
 export const formatMonth = (yearMonth: string): string =>
   monthFormat.format(new Date(`${yearMonth}-01T00:00:00Z`));
 
-const berlinDate = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Berlin',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/** Build date as JJJJ-MM-TT in Berlin; views that hide past events and expired notices compare against it. Twin: `berlinDate` in poc/src/watcher.ts (daily rebuild). */
-export const today = (now: Date = new Date()): string => berlinDate.format(now);
+/** Build date as JJJJ-MM-TT in Berlin (berlinToday of @tvb/schema); dated views compare against it. */
+export const today = (now: Date = new Date()): string => berlinToday(now);
 
 const euroFormat = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 export const formatEuro = (amount: number): string => euroFormat.format(amount);

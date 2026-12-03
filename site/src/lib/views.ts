@@ -221,7 +221,8 @@ export interface FeeTableView {
 
 /**
  * Active fee tables for `today`: tables in effect by `order` without the ones they replace,
- * then tables that apply from a later day, earliest first, with their start date in the heading.
+ * then tables that apply from a later day (unless a table in effect replaces them), earliest first,
+ * with their start date in the heading.
  */
 export function feeTables(store: ContentStore, today: string): FeeTableView[] {
   const tables = active(store.fees);
@@ -234,7 +235,7 @@ export function feeTables(store: ContentStore, today: string): FeeTableView[] {
     .toSorted((a, b) => a.order - b.order)
     .map((table) => ({ table, heading: table.title }));
   const upcoming = tables
-    .filter((table) => !inEffect(table))
+    .filter((table) => !inEffect(table) && !replaced.has(table.id))
     .toSorted((a, b) => (a.validFrom ?? '').localeCompare(b.validFrom ?? '') || a.order - b.order)
     .map((table) => ({ table, heading: `${table.title} ab ${formatDate(table.validFrom ?? '')}` }));
   return [...current, ...upcoming];

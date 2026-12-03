@@ -24,6 +24,8 @@ const content = store({
   redirects: [
     { from: '/aktuelles/alt/', to: '/aktuelles/weihnachten/' },
     { from: '/aktuelles/frueher/', to: '/aktuelles/jetzt/' },
+    { from: '/weihnacht', to: '/aktuelles/weihnachten' },
+    { from: '/xmas/', to: 'https://www.tvbiefang1912.de/aktuelles/weihnachten/#gruss' },
   ],
   navigation: {
     main: [
@@ -53,7 +55,7 @@ describe('publishedStore', () => {
     for (const today of ['2026-12-24', '2026-12-25']) {
       const live = publishedStore(content, today, false);
       expect(live.news.map((n) => n.id)).toEqual(['jetzt', 'weihnachten']);
-      expect(live.redirects).toHaveLength(2);
+      expect(live.redirects).toHaveLength(4);
     }
   });
 

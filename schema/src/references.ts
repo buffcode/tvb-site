@@ -128,7 +128,9 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
     const file = `fees/${f.id}.yaml`;
     const issue = (message: string) => issues.push({ file, path: 'replaces', message });
     if (f.replaces === f.id) {
-      issue('Eine Beitragstabelle kann sich nicht selbst ersetzen');
+      issue(
+        'Eine Beitragstabelle kann sich nicht selbst ersetzen; entferne replaces oder gib die ID der bisherigen Tabelle an',
+      );
       continue;
     }
     check(file, one('replaces', 'fees', f.replaces));
