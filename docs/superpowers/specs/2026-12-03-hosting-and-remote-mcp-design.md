@@ -77,28 +77,66 @@ Volunteer ── Claude ──HTTPS + OAuth──► Worker "tvb-mcp"
 
 Named `ContentBackend` because `@tvb/schema` already exports `ContentStore` for the loaded content.
 
+The interface as implemented in `mcp/src/backend.ts` (short form; doc comments there):
+
 ```ts
-interface ContentBackend {
-  /** Text files and media paths of a branch at its head, read once per tool call. */
-  snapshot(branch: string): Promise<Snapshot>;
-  /** One commit; fails with `StaleBranchError` when the branch head is not `expectedParent`. */
-  commit(input: { branch: string; expectedParent: string; author: Author; message: string;
-                  writes: FileWrite[]; deletes: string[] }): Promise<string>;
-  history(path: string, limit: number): Promise<CommitInfo[]>;
-  branches(prefix: string): Promise<BranchInfo[]>;
-  createBranch(name: string, from: string): Promise<void>;
-  deleteBranch(name: string): Promise<void>;
-  merge(source: string, target: string, expectedTarget: string): Promise<string>;
-  checkState(commit: string): Promise<'pending' | 'ok' | 'failed'>;
+interface Snapshot extends ContentSource {        // list(path), size(path), readText(path)
+  readonly ref: string;
+  readonly commit: string;
+  readBytes(path: string): Promise<Uint8Array | undefined>;
 }
+
+interface ContentBackend {
+  head(branch: string): Promise<string | undefined>;
+  snapshot(branch: string): Promise<Snapshot | undefined>;
+  snapshotAt(commit: string): Promise<Snapshot>;
+  createBranch(name: string, from: string): Promise<void>;          // no-op for an existing branch
+  resetBranch(name: string, to: string): Promise<void>;
+  commit(input: CommitInput): Promise<string>;                       // StaleBranchError; expectedParent when nothing changed
+  merge(source: string, sourceHead: string, target: string): Promise<void>; // fast-forward; MergeRefusedError
+  branches(prefix: string, base: string): Promise<{ name: string; ahead: number }[]>;
+  diff(base: string, head: string): Promise<ChangedFile[]>;          // base...head, renames as R + oldPath
+  log(base: string, head: string, path?: string): Promise<{ id: string; subject: string }[]>;
+  history(branch: string, options: { limit: number; path?: string; follow?: boolean }): Promise<CommitInfo[]>;
+  findCommit(branch: string, hex: string): Promise<{ id: string; short: string; subject: string } | undefined>;
+  formerPaths(branch: string, path: string): Promise<string[]>;
+  changesOf(commit: string): Promise<FileChange[]>;                  // MergeCommitError for a merge commit
+  buildState(branch: string, commit: string): Promise<BuildState>;
+  readonly syncError: string | undefined;
+}
+
+interface CommitInput { branch: string; expectedParent: string; author: Author; message: string;
+                        writes: FileWrite[]; deletes: string[] }
 ```
 
-- `Snapshot` offers `read(path)`, `list(dir)`, `exists(path)` over the text files; media are paths plus blob ids,
-  their bytes are fetched only when needed.
-- The local implementation wraps the git CLI and keeps `poc/` and the existing tests working.
+- `Snapshot` reads the text files (`readText`, `list`, `size`) and the bytes of media (`readBytes`).
+- The local implementation (`LocalGitBackend`) wraps the git CLI and keeps `poc/` and the existing tests working.
 - The GitHub implementation uses the Git Data API (trees, blobs, commits, refs) and the check-runs API.
   A commit is created only after all blobs exist, so a failed save leaves no partial commit.
 - The tools work against `Snapshot` and `ContentBackend` instead of directories; their messages and rules stay unchanged.
+- `mcp/tests/backend-contract.ts` is the behaviour every implementation must pass; the GitHub backend runs it too.
+
+#### Phase 4 notes
+
+Found while moving the local server onto the interface; to settle when the GitHub backend is built.
+
+- **Read amplification.** One tool call reads many files (loading and validating the whole content).
+  A GitHub snapshot should be immutable per commit: one recursive tree request, blobs fetched lazily
+  and cached, and one snapshot per tool call.
+- **Read errors must throw.** A failed backend read must not turn into a validation issue. The loader's
+  `listFolder`, the root listing and `readRootYaml` currently map an unreadable folder or file to an
+  issue; with a network backend that would report broken content instead of an outage.
+- **`@tvb/schema` is not Worker-clean.** `directorySource` and its `node:` imports sit in the main entry;
+  they need a node-only entry so a Worker can import the schema.
+- **History needs a commit walk.** `history` with `follow` and `formerPaths` follow renames; the GitHub
+  API has no `--follow`, so the backend walks commits and compares trees.
+- **Dates.** `CommitInfo.date` is formatted by git today (`DD.MM.YYYY HH:MM`); it should become ISO 8601,
+  with the Berlin formatting done in the tool.
+- **Phase-2 specifics.** `syncError` and the content remote (`TVB_CONTENT_REMOTE`) belong to the local
+  backend with a push remote; a GitHub backend has no separate push.
+- **`deleteBranch`.** Needed for an admin to discard other editors' drafts; not in the interface yet.
+- **Uploads and build status stay local** for now (`uploads.ts`, `status.ts`); phase 4 moves them to R2
+  and to check runs.
 
 ### 5.2 Login and authorization
 
