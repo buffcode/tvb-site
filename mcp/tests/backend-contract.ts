@@ -244,6 +244,8 @@ export function describeContentBackend(name: string, create: () => Promise<Contr
       expect(atHead.commit).toBe(head);
       expect(await atHead.readBytes('media/neu/bild.bin')).toEqual(bytes);
       expect(await atHead.size('media/neu/bild.bin')).toBe(6);
+      expect(await atHead.list('media/neu')).toEqual([{ name: 'bild.bin', kind: 'file' }]);
+      expect(await draft.list('media/neu')).toEqual([{ name: 'bild.bin', kind: 'file' }]);
     });
 
     it('lists folders with their kinds and answers undefined for missing ones', async () => {
@@ -370,6 +372,16 @@ export function describeContentBackend(name: string, create: () => Promise<Contr
         ['teams/alt.yaml'],
         'umbenannt',
       );
+      // Added and renamed inside the draft: only the addition shows against main.
+      expect(await backend.diff('main', 'draft/erika')).toEqual([
+        { status: 'A', path: 'teams/neu.yaml' },
+      ]);
+      expect(
+        (await backend.changesOf(renamed)).map((c) => [c.path, decode(c.before), decode(c.after)]),
+      ).toEqual([
+        ['teams/alt.yaml', text, undefined],
+        ['teams/neu.yaml', undefined, text],
+      ]);
       await commit('draft/erika', [{ path: 'teams/x.yaml', content: 'name: X\n' }], [], 'anderes');
       expect(await backend.formerPaths('draft/erika', 'teams/neu.yaml')).toEqual([
         'teams/neu.yaml',
@@ -430,6 +442,7 @@ export function describeContentBackend(name: string, create: () => Promise<Contr
       expect(await backend.findCommit('draft/erika', main)).toMatchObject({
         id: main,
       });
+      expect(await backend.findCommit('main', 'zz')).toBeUndefined();
       for (const hex of ['zz', 'abc', `${head}0`, '--all', '']) {
         expect(await backend.findCommit('draft/erika', hex)).toBeUndefined();
       }
