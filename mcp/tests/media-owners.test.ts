@@ -117,6 +117,28 @@ describe('media files of other entries', () => {
   });
 });
 
+describe('a photo the entry shares with another entry', () => {
+  it('is not replaced; the message says the other entry must use another file first', async () => {
+    const { ctx, pocDir, repo } = await createTestPoc();
+    const first = await receiveUpload(ctx, pocDir, 'webp', 'eins');
+    await saveTeam(ctx, { id: 'kiga', photo: { uploadId: first, alt: 'Kinder' } });
+    await saveNews(ctx, {
+      title: 'Kiga-Fest',
+      date: '2026-12-02',
+      text: 'Schön war es.',
+      image: { file: 'media/kiga.webp', alt: 'Kinder' },
+    });
+    const before = await snapshot(repo.draftDir);
+    const second = await receiveUpload(ctx, pocDir, 'webp', 'zwei');
+    const result = await saveTeam(ctx, { id: 'kiga', photo: { uploadId: second, alt: 'Neu' } });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('auch');
+    expect(text(result)).not.toContain('andere ID');
+    expect(await readFile(join(repo.draftDir, 'media', 'kiga.webp'), 'utf8')).toBe('eins');
+    expect(await snapshot(repo.draftDir)).toEqual(before);
+  });
+});
+
 describe('rename_content and media files', () => {
   it('renames the entry’s own media files and their references in the same commit', async () => {
     const { ctx, pocDir, repo } = await createTestPoc();

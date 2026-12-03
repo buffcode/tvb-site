@@ -160,7 +160,12 @@ export async function resolveMedia(
   for (const ext of KNOWN_EXTENSIONS) {
     const path = `media/${name}.${ext}`;
     const other = otherOwner(owners, path, options.owner);
-    if (other) return { ok: false, message: `${options.field}: ${takenMessage(path, other)}` };
+    if (!other) continue;
+    const shared = owners.get(path)?.has(options.owner) === true;
+    const message = shared
+      ? `Die Datei ${path} dieses Eintrags nutzt auch ${ownerLabel(other)}; ein neues Bild würde dort mit ersetzt. Bitte dort zuerst eine andere Datei eintragen, dann erneut speichern.`
+      : takenMessage(path, other);
+    return { ok: false, message: `${options.field}: ${message}` };
   }
   const removeFiles: string[] = [];
   for (const ext of KNOWN_EXTENSIONS) {
