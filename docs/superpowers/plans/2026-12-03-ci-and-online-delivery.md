@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Phases 1 and 2 of `docs/superpowers/specs/2026-12-03-hosting-and-remote-mcp-design.md`: CI for `tvb-site` on GitHub Actions, and the site online on Cloudflare Pages (production plus one preview per draft) built from a private `tvb-content` repo, with the local PoC pushing its commits there.
+**Goal:** Phases 1 and 2 of `docs/superpowers/specs/2026-12-03-hosting-and-remote-mcp-design.md`: CI for `tvb-site` on GitHub Actions, and the site online on Cloudflare Pages (production plus one preview per draft) built from a private `tvb-content` repo, with the local PoC pushing its commits there. The nightly mirror of the spec is postponed (user decision 2026-12-03).
 
 **Architecture:** The build rules live in code that is tested here: `@tvb/schema` decides the Pages branch and address of a content ref, the site reads its origin and `noindex` from the build environment. Workflow files for `tvb-content` are kept as a template in `deploy/content-repo/` and copied by a seed script. The MCP server gets an optional git remote and pushes draft commits, discards and publishes to it.
 
@@ -21,9 +21,9 @@
 - `SITE_PREVIEW=1` only for draft builds (existing rule); `SITE_NOINDEX=1` adds `<meta name="robots" content="noindex">` and an `X-Robots-Tag: noindex` header.
 - `SITE_URL` default stays `https://www.tvbiefang1912.de`; only `https://` origins are accepted.
 - Pages branch of `main` is `main`; of `draft/<slug>` it is `draft-<slug>`, cut to 28 characters without a trailing dash. Production address `https://<host>`, preview `https://<branch>.<host>`.
-- Nightly schedules: `15 23 * * *` and `15 0 * * *` (UTC). Mirror schedule: `45 2 * * *`.
-- Workflow permissions: `contents: read` only. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `MIRROR_URL` (in `tvb-content` only). Variables: `SITE_REPOSITORY`, `PAGES_PROJECT`, `PAGES_HOST`, `SITE_NOINDEX`.
-- Out of scope: Worker, OAuth, uploads online, `ContentStore` (phases 3–5), nuLiga feeds, club domains.
+- Nightly schedules: `15 23 * * *` and `15 0 * * *` (UTC).
+- Workflow permissions: `contents: read` only. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (in `tvb-content` only). Variables: `SITE_REPOSITORY`, `PAGES_PROJECT`, `PAGES_HOST`, `SITE_NOINDEX`.
+- Out of scope: nightly mirror (postponed), Worker, OAuth, uploads online, `ContentStore` (phases 3–5), nuLiga feeds, club domains.
 
 ---
 
@@ -502,11 +502,10 @@ git commit -m "ci: check, test, build and run e2e on GitHub Actions"
 
 ---
 
-### Task 4: `tvb-content` template: build, nightly and mirror workflows, seed script
+### Task 4: `tvb-content` template: build and nightly workflow, seed script
 
 **Files:**
 - Create: `deploy/content-repo/.github/workflows/build.yml`
-- Create: `deploy/content-repo/.github/workflows/mirror.yml`
 - Create: `deploy/content-repo/README.md`
 - Create: `deploy/seed-content-repo.ts`
 - Modify: `deploy/tests/workflows.test.ts` (append)
@@ -560,19 +559,6 @@ describe('tvb-content build workflow', () => {
     const deploy = steps.find((step) => step.uses?.startsWith('cloudflare/wrangler-action@'));
     expect(String(deploy?.with?.command)).toContain('--branch=${{ steps.target.outputs.branch }}');
     expect(deploy?.with?.apiToken).toBe('${{ secrets.CLOUDFLARE_API_TOKEN }}');
-  });
-});
-
-describe('tvb-content mirror workflow', () => {
-  const mirror = loadWorkflow('deploy/content-repo/.github/workflows/mirror.yml');
-
-  it('runs nightly and on demand, read-only, with the mirror URL as a secret', () => {
-    expect(mirror.on.schedule).toEqual([{ cron: '45 2 * * *' }]);
-    expect(mirror.on).toHaveProperty('workflow_dispatch');
-    expect(mirror.permissions).toEqual({ contents: 'read' });
-    const push = mirror.jobs.mirror!.steps.find((step) => step.run?.includes('git push'));
-    expect(push?.env).toEqual({ MIRROR_URL: '${{ secrets.MIRROR_URL }}' });
-    expect(push?.run).toContain('refs/remotes/origin/*:refs/heads/*');
   });
 });
 ```
@@ -688,33 +674,6 @@ jobs:
           command: pages deploy dist --project-name=${{ vars.PAGES_PROJECT }} --branch=${{ steps.target.outputs.branch }} --commit-hash=${{ github.sha }}
 ```
 
-`deploy/content-repo/.github/workflows/mirror.yml`:
-
-```yaml
-name: mirror
-
-on:
-  schedule:
-    - cron: '45 2 * * *'
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  mirror:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
-      - run: git push --force --prune "$MIRROR_URL" 'refs/remotes/origin/*:refs/heads/*'
-        env:
-          MIRROR_URL: ${{ secrets.MIRROR_URL }}
-```
-
 `deploy/content-repo/README.md` (German, for maintainers):
 
 ```markdown
@@ -724,7 +683,6 @@ Inhalte der Website des TV Biefang 1912 e.V. Bearbeitet wird über Claude (MCP-S
 
 - `main` ist die Live-Seite, `draft/<name>` die Entwürfe.
 - `.github/workflows/build.yml` prüft und baut jeden Stand mit dem Code von `tvb-site` (main) und lädt ihn zu Cloudflare Pages hoch.
-- `.github/workflows/mirror.yml` spiegelt das Repo jede Nacht auf einen zweiten Server.
 - Einrichtung und Zugänge: `docs/runbooks/hosting-setup.md` in `tvb-site`.
 ```
 
@@ -788,7 +746,7 @@ Run: `npx vitest run deploy/tests` → PASS. Then `npm test && npm run typecheck
 ```bash
 npm run format
 git add deploy package.json schema
-git commit -m "feat(deploy): add the content repo template with build, nightly and mirror workflows"
+git commit -m "feat(deploy): add the content repo template with the build and nightly workflow"
 ```
 
 ---
@@ -1046,13 +1004,12 @@ This task changes outside systems. The controller does it together with the user
 - [ ] **Step 1: Write the runbook** with these sections, each a numbered list of exact commands or dashboard clicks:
   1. GitHub: `gh repo create <owner>/tvb-site --public --source . --remote github --push`; ruleset on `main` (pull request required, status check `check` and `e2e` required).
   2. Content repo: `npm run seed:content -- ../tvb-content`; `gh repo create <owner>/tvb-content --private --source ../tvb-content --push`.
-  3. Cloudflare Pages: `npx wrangler pages project create tvb-site --production-branch main`; note the assigned host (`tvb-site.pages.dev` or with suffix).
+  3. Cloudflare Pages: `npx wrangler login` (browser login with the meeva account), then `npx wrangler pages project create tvb-site --production-branch main`; note the assigned host (`tvb-site.pages.dev` or with suffix).
   4. API token: Cloudflare dashboard → My Profile → API Tokens → custom token with only „Account · Cloudflare Pages · Edit“.
-  5. Secrets and variables in `tvb-content`: `gh secret set CLOUDFLARE_API_TOKEN`, `gh secret set CLOUDFLARE_ACCOUNT_ID`, `gh secret set MIRROR_URL`; `gh variable set SITE_REPOSITORY --body <owner>/tvb-site`, `PAGES_PROJECT`, `PAGES_HOST`, `SITE_NOINDEX --body 1`.
+  5. Secrets and variables in `tvb-content`: `gh secret set CLOUDFLARE_API_TOKEN`, `gh secret set CLOUDFLARE_ACCOUNT_ID`; `gh variable set SITE_REPOSITORY --body <owner>/tvb-site`, `PAGES_PROJECT`, `PAGES_HOST`, `SITE_NOINDEX --body 1`.
   6. Access on previews: Pages project → Settings → General → „Enable access policy“ for preview deployments; edit the generated Access application: policy „Include · Emails“ with the editor list, login method „One-time PIN“, session 30 days.
-  7. Mirror: Codeberg account, private repo `tvb-content`, access token with repo write; `MIRROR_URL=https://<user>:<token>@codeberg.org/<user>/tvb-content.git`.
-  8. PoC online: add `TVB_CONTENT_REMOTE=git@github.com:<owner>/tvb-content.git` and `TVB_PAGES_HOST=<host>` to the MCP server config; push the existing `.poc/content` main once to the remote (`git -C .poc/content push <remote> main`) or re-init the PoC from the seeded repo.
-  9. Admin task „Person freischalten/sperren“: the Access policy email list (screenshots added after the setup).
+  7. PoC online: add `TVB_CONTENT_REMOTE=git@github.com:<owner>/tvb-content.git` and `TVB_PAGES_HOST=<host>` to the MCP server config; push the existing `.poc/content` main once to the remote (`git -C .poc/content push <remote> main`) or re-init the PoC from the seeded repo.
+  8. Admin task „Person freischalten/sperren“: the Access policy email list (screenshots added after the setup).
 
 - [ ] **Step 2: Do the setup with the user**, step by step from the runbook, asking before each outward step.
 
@@ -1060,7 +1017,6 @@ This task changes outside systems. The controller does it together with the user
   - CI on GitHub green for the pull request of this branch.
   - `build` workflow green for `main` of `tvb-content`; `https://<host>/` answers 200 with `noindex` meta and `X-Robots-Tag: noindex` (`curl -sI https://<host>/ | grep -i x-robots-tag`).
   - Through the PoC: `save_news` → `draft/<slug>` on GitHub → preview `https://draft-<slug>.<host>/` asks for the Access login and then shows the post; `publish_draft` → production shows it.
-  - `mirror` workflow run by hand → Codeberg shows the branches.
 
 - [ ] **Step 4: Commit the runbooks**
 

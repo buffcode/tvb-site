@@ -25,7 +25,7 @@ GitHub or Cloudflare account.
 | Build status | GitHub check runs of the content commit | Replaces the status files of the PoC |
 | Login | `workers-oauth-provider` as OAuth 2.1 server toward Claude; Cloudflare Access (OIDC, email one-time code) as identity provider | Bought, not built (reboot spec 6.2) |
 | Uploads | Upload page on the Worker, files in R2 for one day, written into the draft by `save_*` | Keeps the PoC flow, including `view_upload` |
-| Extras | Nightly build and nightly mirror in; nuLiga ICS feeds out | Feed source is unverified (open point for the club, related to R12) |
+| Extras | Nightly build in; nightly mirror postponed (user decision 2026-12-03); nuLiga ICS feeds out | Feed source is unverified (open point for the club, related to R12) |
 | Plan | Workers Paid (5 $/month) until the CPU measurement of phase 5 | Validating the whole store on each save likely exceeds 10 ms CPU |
 
 ## 3. Architecture
@@ -63,7 +63,7 @@ Volunteer ── Claude ──HTTPS + OAuth──► Worker "tvb-mcp"
 - **Nightly:** a schedule after midnight Europe/Berlin rebuilds `main` (notices and scheduled posts change with the date).
   GitHub cron is UTC, so the schedule runs at 23:15 and 00:15 UTC; one of them is after Berlin midnight in winter and summer,
   and a second build of the same day is harmless.
-- **Mirror:** a nightly job pushes all branches of `tvb-content` to a second remote (Codeberg). Its credentials are a repo secret.
+- **Mirror (postponed):** a nightly job pushes all branches of `tvb-content` to a second remote (Codeberg). Its credentials are a repo secret. Not built in phase 2.
 - **Previews:** Pages preview deployments are protected by Cloudflare Access (same allowlist as the Worker).
   The branch alias `draft-<handle>` gives each editor a stable preview address.
 - **Site changes:** `SITE_URL` comes from the environment (default `https://www.tvbiefang1912.de`);
@@ -162,7 +162,7 @@ Each phase gets its own plan and merge request.
 
 1. **CI for `tvb-site`** on GitHub Actions; repository moved to GitHub.
 2. **Content repo and delivery:** `tvb-content`, build workflow, Pages production and previews, Access on previews,
-   nightly build and mirror, `SITE_URL`/`SITE_NOINDEX`. After this phase the site is online and can be shown;
+   nightly build, `SITE_URL`/`SITE_NOINDEX` (mirror postponed). After this phase the site is online and can be shown;
    editing still runs through the local PoC: with `TVB_CONTENT_REMOTE` set, the PoC pushes each draft commit and each
    publish to `tvb-content`, and the preview link points to the Pages preview.
 3. **`ContentStore`** with the local implementation; a refactoring, all tests stay green.
