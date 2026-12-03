@@ -10,7 +10,7 @@ describe('eventPicture', () => {
 });
 
 describe('galleryPictures', () => {
-  it('gives each photo its variants, caption and a link to the full-size file', () => {
+  it('gives each photo its variants, caption and a link to the largest variant', () => {
     expect(
       galleryPictures([
         { file: 'media/turnier-gallery-1.jpg', alt: 'Anpfiff' },
@@ -23,7 +23,7 @@ describe('galleryPictures', () => {
           '/media/w800/turnier-gallery-1.webp 800w, /media/w1200/turnier-gallery-1.webp 1200w',
         alt: 'Anpfiff',
         caption: undefined,
-        href: '/media/turnier-gallery-1.jpg',
+        href: '/media/w1200/turnier-gallery-1.webp',
       },
       {
         src: '/media/w800/turnier-gallery-2.webp',
@@ -31,7 +31,7 @@ describe('galleryPictures', () => {
           '/media/w800/turnier-gallery-2.webp 800w, /media/w1200/turnier-gallery-2.webp 1200w',
         alt: 'Siegerehrung',
         caption: 'Die Sieger',
-        href: '/media/turnier-gallery-2.webp',
+        href: '/media/w1200/turnier-gallery-2.webp',
       },
     ]);
   });

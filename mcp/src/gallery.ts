@@ -48,6 +48,24 @@ export async function resolveGallery(
   const items = input.map((item) =>
     item && typeof item === 'object' ? (item as Record<string, unknown>) : {},
   );
+  for (const [key, noun] of [
+    ['uploadId', 'derselbe Upload'],
+    ['file', 'dieselbe Datei'],
+  ] as const) {
+    const first = new Map<unknown, number>();
+    for (const [index, item] of items.entries()) {
+      const value = item[key];
+      if (value === undefined) continue;
+      const earlier = first.get(value);
+      if (earlier !== undefined) {
+        return {
+          ok: false,
+          message: `${field}: Foto ${earlier} und Foto ${index + 1} sind ${noun}. Jedes Foto nur einmal angeben.`,
+        };
+      }
+      first.set(value, index + 1);
+    }
+  }
   const taken = new Set(
     items.flatMap((item) => (typeof item.file === 'string' ? [stemOf(item.file)] : [])),
   );

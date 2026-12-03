@@ -1,5 +1,5 @@
 import type { Photo } from '@tvb/schema';
-import { imageSrc, imageSrcset } from './images.ts';
+import { IMAGE_WIDTHS, imageSrc, imageSrcset, imageVariant } from './images.ts';
 
 /** Everything an <img> needs; content photos and site assets share this shape. */
 export interface Picture {
@@ -14,7 +14,10 @@ export const contentPicture = (photo: Photo): Picture => ({
   alt: photo.alt,
 });
 
-/** A gallery photo: its picture, the optional caption and the link to the full-size file. */
+/**
+ * A gallery photo: its picture, the optional caption and the link to the largest WebP variant.
+ * The variant carries no EXIF/GPS metadata, unlike the original upload.
+ */
 export interface GalleryPicture extends Picture {
   caption: string | undefined;
   href: string;
@@ -24,7 +27,7 @@ export const galleryPictures = (gallery: readonly Photo[] | undefined): GalleryP
   (gallery ?? []).map((photo) => ({
     ...contentPicture(photo),
     caption: photo.caption,
-    href: `/${photo.file}`,
+    href: imageVariant(photo.file, IMAGE_WIDTHS[IMAGE_WIDTHS.length - 1] ?? IMAGE_WIDTHS[0]),
   }));
 
 /** Site-owned photos in public/img, shipped as <name>-800.webp and <name>-1200.webp. */

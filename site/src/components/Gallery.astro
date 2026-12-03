@@ -6,7 +6,7 @@ interface Props {
   gallery: readonly Photo[] | undefined;
 }
 
-/** Photo grid after the text of a post or page; each photo links to its full-size file. */
+/** Photo grid after the text of a post or page; each photo links to its largest variant. */
 const pictures = galleryPictures(Astro.props.gallery);
 ---
 

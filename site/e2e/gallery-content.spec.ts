@@ -14,7 +14,7 @@ const NEWS = '/aktuelles/2026-11-20-turnier-galerie/';
 const PAGE = '/vereinsheim/';
 
 test.describe('Fotogalerie und Seitenbild', () => {
-  test('Beitrag zeigt die Galerie nach dem Text, jedes Foto verlinkt die Originaldatei', async ({
+  test('Beitrag zeigt die Galerie nach dem Text, jedes Foto verlinkt die größte Variante', async ({
     page,
   }) => {
     await page.goto(NEWS);
@@ -26,7 +26,7 @@ test.describe('Fotogalerie und Seitenbild', () => {
     await expect(image).toHaveAttribute('loading', 'lazy');
     await expect(image).toHaveAttribute('srcset', /\/media\/w1200\/zweikampf\.webp 1200w/);
     await expect(first.locator('figcaption')).toHaveText('Spannende Zweikämpfe am Kreis');
-    await expect(first.getByRole('link')).toHaveAttribute('href', '/media/zweikampf.webp');
+    await expect(first.getByRole('link')).toHaveAttribute('href', '/media/w1200/zweikampf.webp');
     await expect(figures.nth(1).locator('figcaption')).toHaveCount(0);
     const afterText = await gallery.evaluate(
       (element) =>
@@ -34,7 +34,7 @@ test.describe('Fotogalerie und Seitenbild', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(afterText).not.toBe(0);
-    const response = await page.request.get('/media/zweikampf.webp');
+    const response = await page.request.get('/media/w1200/zweikampf.webp');
     expect(response.ok()).toBe(true);
   });
 

@@ -200,6 +200,34 @@ describe('save_news gallery', () => {
     expect(await git(dir, ['status', '--porcelain'])).toBe('');
   });
 
+  it('refuses the same upload or file twice in one gallery, naming the photos', async () => {
+    const { ctx, pocDir } = await createTestPoc();
+    const upload = await receiveUpload(ctx, pocDir, 'eins');
+    const twiceUpload = await saveNews(ctx, {
+      ...NEWS,
+      gallery: [
+        { uploadId: upload, alt: 'Eins' },
+        { file: 'media/sprungwurf.webp', alt: 'Zwei' },
+        { uploadId: upload, alt: 'Drei' },
+      ],
+    });
+    expect(twiceUpload.isError).toBe(true);
+    expect(text(twiceUpload)).toContain(
+      'gallery: Foto 1 und Foto 3 sind derselbe Upload. Jedes Foto nur einmal angeben.',
+    );
+    const twiceFile = await saveNews(ctx, {
+      ...NEWS,
+      gallery: [
+        { file: 'media/sprungwurf.webp', alt: 'Eins' },
+        { file: 'media/sprungwurf.webp', alt: 'Zwei' },
+      ],
+    });
+    expect(twiceFile.isError).toBe(true);
+    expect(text(twiceFile)).toContain(
+      'gallery: Foto 1 und Foto 2 sind dieselbe Datei. Jedes Foto nur einmal angeben.',
+    );
+  });
+
   it('refuses a gallery with a single photo with the schema message', async () => {
     const { ctx, pocDir } = await createTestPoc();
     const upload = await receiveUpload(ctx, pocDir, 'eins');
