@@ -114,8 +114,24 @@ describe('get_preview with a green build', () => {
   });
 });
 
+describe('get_preview without a remote', () => {
+  it('calls the local preview current', async () => {
+    const poc = await createTestPoc();
+    const repo = new ContentRepo(poc.pocDir, editor);
+    const ctx = { config: poc.config, repo };
+    await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
+    await greenBuild(poc.pocDir, await repo.head());
+    expect(resultText(await getPreview(ctx))).toContain(
+      `Vorschau ist aktuell: ${poc.config.previewUrl}`,
+    );
+  });
+});
+
 describe('pushing never hangs', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
 
   it('gives up on a remote that does not answer and remembers the failure', async () => {
     // The ext transport runs a command as the remote; `sleep` never speaks the git protocol.
@@ -131,7 +147,6 @@ describe('pushing never hangs', () => {
     expect(saved.isError).toBeUndefined();
     expect(repo.syncError).toBeDefined();
     expect(lines.join('')).toContain('abgebrochen');
-    vi.unstubAllEnvs();
   });
 
   it('logs the cause of a failed draft push', async () => {
@@ -174,8 +189,8 @@ describe('pushing never hangs', () => {
 
 describe('redactCredentials', () => {
   it('hides the user and secret of URLs', () => {
-    expect(redactCredentials('fatal: https://erika:geheim@github.com/a/b.git not found')).toBe(
-      'fatal: https://***@github.com/a/b.git not found',
+    expect(redactCredentials('fatal: https://user:pass@example.org/x.git not found')).toBe(
+      'fatal: https://***@example.org/x.git not found',
     );
     expect(redactCredentials("ssh://git@github.com/a/b.git and 'https://x@h/'")).toBe(
       "ssh://***@github.com/a/b.git and 'https://***@h/'",
