@@ -102,6 +102,34 @@ describe('discard_entry', () => {
     expect(await readdir(join(repo.draftDir, 'media'))).not.toContain('kiga.png');
   });
 
+  it('fails without a commit when a live media file cannot be read', async () => {
+    const { ctx, repo, pocDir, contentDir } = await createTestPoc();
+    await copyFile(join(contentDir, 'media/sprungwurf.webp'), join(contentDir, 'media/kiga.webp'));
+    await writeFile(
+      join(contentDir, 'teams/kiga.yaml'),
+      (await readFile(join(contentDir, 'teams/kiga.yaml'), 'utf8')).replace(
+        /photo:[\s\S]*?(?=\n\w|$)/,
+        'photo:\n  file: media/kiga.webp\n  alt: Team',
+      ),
+    );
+    await git(contentDir, ['add', '-A']);
+    await git(contentDir, ['commit', '-q', '-m', 'Foto', '--author', 'V <v@localhost>']);
+    const png = await receiveUpload(ctx, pocDir, 'png');
+    await saveTeam(ctx, { id: 'kiga', photo: { uploadId: png, alt: 'Neu' } });
+    const head = await git(repo.draftDir, ['rev-parse', 'HEAD']);
+    const realSnapshot = ctx.backend.snapshot.bind(ctx.backend);
+    ctx.backend.snapshot = async (branch) => {
+      const snapshot = await realSnapshot(branch);
+      return branch === 'main' && snapshot
+        ? { ...snapshot, readBytes: async () => undefined }
+        : snapshot;
+    };
+    const result = await discardEntry(ctx, { collection: 'teams', id: 'kiga' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toBe('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+    expect(await git(repo.draftDir, ['rev-parse', 'HEAD'])).toBe(head);
+  });
+
   it('does not touch media of another entry whose id starts with the same words', async () => {
     const { ctx, repo, pocDir } = await createTestPoc();
     const data =

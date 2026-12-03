@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { SourceEntry } from '@tvb/schema';
 import {
   MergeRefusedError,
+  RollbackFailedError,
   StaleBranchError,
   type BuildState,
   type ChangedFile,
@@ -272,6 +273,9 @@ export class LocalGitBackend implements ContentBackend {
         process.stderr.write(
           `Zurücksetzen von ${branch} fehlgeschlagen: ${redactCredentials(cause)}\n`,
         );
+        throw new RollbackFailedError(error instanceof Error ? error.message : String(error), {
+          cause: error,
+        });
       }
       throw error;
     }

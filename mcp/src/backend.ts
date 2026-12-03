@@ -53,6 +53,12 @@ export type BuildState = { state: 'pending' } | { state: 'ok' } | { state: 'fail
 /** The branch head is not the expected parent: someone else committed meanwhile. */
 export class StaleBranchError extends Error {}
 
+/**
+ * A failed commit could not be rolled back: the branch's working state may hold part of the
+ * changes. `cause` is the error that made the commit fail.
+ */
+export class RollbackFailedError extends Error {}
+
 /** `merge` refused; the message is German and safe to show. */
 export class MergeRefusedError extends Error {}
 

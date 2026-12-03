@@ -140,6 +140,31 @@ describe('a photo the entry shares with another entry', () => {
 });
 
 describe('rename_content and media files', () => {
+  it('fails without a commit when a media file to move cannot be read', async () => {
+    const { ctx, pocDir, repo } = await createTestPoc();
+    const uploadId = await receiveUpload(ctx, pocDir, 'webp', 'kiga-foto');
+    await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Kinder' } });
+    const commits = await git(repo.draftDir, ['rev-list', '--count', 'HEAD']);
+    const realSnapshot = ctx.backend.snapshot.bind(ctx.backend);
+    ctx.backend.snapshot = async (branch) => {
+      const real = await realSnapshot(branch);
+      return real && { ...real, readBytes: async () => undefined };
+    };
+    const result = await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toBe('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+    expect(await git(repo.draftDir, ['rev-list', '--count', 'HEAD'])).toBe(commits);
+    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('answers with the failure text instead of throwing when there is no content to read', async () => {
+    const { ctx } = await createTestPoc();
+    ctx.backend.snapshot = async () => undefined;
+    const result = await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toBe('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+  });
+
   it('renames the entry’s own media files and their references in the same commit', async () => {
     const { ctx, pocDir, repo } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir, 'webp', 'kiga-foto');

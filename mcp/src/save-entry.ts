@@ -5,7 +5,7 @@ import {
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
-import { StaleBranchError, type FileWrite } from './backend.ts';
+import { RollbackFailedError, StaleBranchError, type FileWrite } from './backend.ts';
 import {
   entryWrite,
   readRedirects,
@@ -88,13 +88,39 @@ export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Pro
         return ok(request.success);
       } catch (error) {
         if (!(error instanceof StaleBranchError)) throw error;
+        if (!(await movedAside(ctx, base.commit, [...written, ...deletes]))) break;
       }
     }
     return fail('Der Entwurf wurde gerade geändert, bitte noch einmal.');
   } catch (error) {
-    process.stderr.write(`saveChanges: ${String(error)}\n`);
-    return fail('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+    return saveFailed('saveChanges', error);
   }
+}
+
+/** Logs why a save failed and answers the person; nothing was committed. */
+export function saveFailed(where: string, error: unknown): ToolResult {
+  process.stderr.write(`${where}: ${String(error)}\n`);
+  if (error instanceof RollbackFailedError) {
+    return fail(
+      'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
+    );
+  }
+  return fail('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+}
+
+/**
+ * Whether the draft only moved on from `base` without touching `paths`, so the save may start over
+ * on the new head. Not when the draft lost commits (discarded) or a new commit changed one of them.
+ */
+async function movedAside(ctx: ToolContext, base: string, paths: string[]): Promise<boolean> {
+  const head = await ctx.backend.head(ctx.repo.branch);
+  if (head === undefined) return false;
+  if ((await ctx.backend.log(head, base)).length > 0) return false;
+  const touched = new Set(paths);
+  const changed = await ctx.backend.diff(base, head);
+  return !changed.some(
+    (file) => touched.has(file.path) || (file.oldPath !== undefined && touched.has(file.oldPath)),
+  );
 }
 
 /** Saves one entry into the draft, validated with the whole content, in one commit. */

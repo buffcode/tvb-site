@@ -20,7 +20,7 @@ import {
   rewriteTargetsDeep,
 } from '../references.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
-import { saveChanges, type ExtraFile } from '../save-entry.ts';
+import { saveChanges, saveFailed, type ExtraFile } from '../save-entry.ts';
 import { slugify } from '../slug.ts';
 import { collectionSchema } from './read.ts';
 
@@ -76,7 +76,7 @@ export async function renameContent(
   }
   const source =
     (await ctx.backend.snapshot(ctx.repo.branch)) ?? (await ctx.backend.snapshot('main'));
-  if (!source) throw new Error('Die Live-Seite fehlt');
+  if (!source) return saveFailed('renameContent', new Error('Kein Inhalt zum Lesen'));
   const existing = await readEntry(source, collection, id);
   if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
   if (existing.data.archived === true) {
@@ -149,9 +149,14 @@ export async function renameContent(
   }
 
   const extraFiles: ExtraFile[] = [];
-  for (const move of media.moves) {
-    const content = await source.readBytes(move.from);
-    if (content) extraFiles.push({ path: move.to, content });
+  try {
+    for (const move of media.moves) {
+      const content = await source.readBytes(move.from);
+      if (!content) throw new Error(`${move.from} ist nicht lesbar`);
+      extraFiles.push({ path: move.to, content });
+    }
+  } catch (error) {
+    return saveFailed('renameContent', error);
   }
   const redirects = renameRedirects(collection, id, newId);
   return saveChanges(ctx, {

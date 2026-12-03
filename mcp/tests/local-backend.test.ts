@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MergeRefusedError } from '../src/backend.ts';
+import { MergeRefusedError, RollbackFailedError } from '../src/backend.ts';
 import { git } from '../src/git.ts';
 import { LocalGitBackend } from '../src/local-backend.ts';
 import { statusFile } from '../src/status.ts';
@@ -174,6 +174,27 @@ describe('LocalGitBackend.commit', () => {
       .catch((e: unknown) => e);
     expect((error as Error).message).toBe('git add fehlgeschlagen');
     expect(lines.join('')).toContain('Zurücksetzen');
+  });
+
+  it('throws RollbackFailedError with the original error as cause when the rollback fails', async () => {
+    const { backend, main } = await withDraft();
+    const dir = backend.draftDir('draft/erika');
+    const [team] = (await (await backend.snapshot('draft/erika'))!.list('teams')) ?? [];
+    captureStderr();
+    const gitDir = await git(dir, ['rev-parse', '--git-dir']);
+    await writeFile(join(gitDir, 'index.lock'), '');
+    const error = await backend
+      .commit({
+        branch: 'draft/erika',
+        expectedParent: main,
+        author: AUTHOR,
+        message: 'gesperrt',
+        writes: [{ path: `teams/${team!.name}`, content: 'name: X\n' }],
+        deletes: [],
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RollbackFailedError);
+    expect(((error as Error).cause as Error).message).toBe('git add fehlgeschlagen');
   });
 
   it('removes folders that a delete leaves empty', async () => {

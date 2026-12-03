@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { git } from '../src/git.ts';
-import { StaleBranchError } from '../src/backend.ts';
+import { RollbackFailedError, StaleBranchError, type CommitInput } from '../src/backend.ts';
+import { draftSnapshot } from '../src/context.ts';
 import { saveEntry } from '../src/save-entry.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { createTestPoc } from './helpers.ts';
@@ -130,5 +131,70 @@ describe('saveEntry', () => {
     const result = await saveTeam(ctx, newTeam);
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('Der Entwurf wurde gerade geändert, bitte noch einmal.');
+  });
+  it('tells the editor to discard when the rollback of a failed commit fails too', async () => {
+    const { ctx } = await createTestPoc();
+    ctx.backend.commit = () =>
+      Promise.reject(new RollbackFailedError('commit kaputt', { cause: new Error('x') }));
+    const result = await saveEntry(ctx, {
+      collection: 'news',
+      id: '2026-12-01-x',
+      entry: { data: news, body: 'Text' },
+      label: news.title,
+    });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe(
+      'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
+    );
+  });
+
+  it('does not retry when the draft moved on a file this save touches', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const realCommit = ctx.backend.commit.bind(ctx.backend);
+    let calls = 0;
+    ctx.backend.commit = async (input: CommitInput) => {
+      calls += 1;
+      if (calls === 1) {
+        // Someone else saves the same team first.
+        await realCommit({
+          ...input,
+          message: 'nebenbei',
+          writes: [{ path: 'teams/herren-9.yaml', content: 'name: Fremd\n' }],
+          deletes: [],
+        });
+      }
+      return realCommit(input);
+    };
+    const result = await saveTeam(ctx, newTeam);
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('Der Entwurf wurde gerade geändert, bitte noch einmal.');
+    expect(calls).toBe(1);
+    expect(await repo.changes()).toEqual(['nebenbei']);
+  });
+
+  it('retries when the draft moved only on other files', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const realCommit = ctx.backend.commit.bind(ctx.backend);
+    const damen = await (await draftSnapshot(ctx)).readText('teams/damen-1.yaml');
+    let calls = 0;
+    ctx.backend.commit = async (input: CommitInput) => {
+      calls += 1;
+      if (calls === 1) {
+        await realCommit({
+          ...input,
+          message: 'nebenbei',
+          writes: [{ path: 'teams/damen-1.yaml', content: `${damen}# geändert\n` }],
+          deletes: [],
+        });
+      }
+      return realCommit(input);
+    };
+    const result = await saveTeam(ctx, newTeam);
+    expect(result.isError, resultText(result)).toBeUndefined();
+    expect(calls).toBe(2);
+    expect((await repo.changes()).length).toBe(2);
+    expect(await (await draftSnapshot(ctx)).readText('teams/damen-1.yaml')).toBe(
+      `${damen}# geändert\n`,
+    );
   });
 });

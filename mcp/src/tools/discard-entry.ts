@@ -5,7 +5,7 @@ import type { ToolContext } from '../context.ts';
 import { git } from '../git.ts';
 import { mediaOwner, mediaOwners, mediaRefs, otherOwner } from '../media.ts';
 import { fail, ok, resultText, type ToolResult } from '../result.ts';
-import { saveChanges, type ExtraFile } from '../save-entry.ts';
+import { saveChanges, saveFailed, type ExtraFile } from '../save-entry.ts';
 import { collectionSchema } from './read.ts';
 
 export const discardEntryShape = {
@@ -85,11 +85,16 @@ export async function discardEntry(
   }
 
   const renamed = !draft.has(entry) && live.has(entry);
-  const liveSnapshot = await ctx.backend.snapshot('main');
   const extraFiles: ExtraFile[] = [];
-  for (const path of differing.filter((file) => live.has(file))) {
-    const content = await liveSnapshot?.readBytes(path);
-    if (content) extraFiles.push({ path, content });
+  try {
+    const liveSnapshot = await ctx.backend.snapshot('main');
+    for (const path of differing.filter((file) => live.has(file))) {
+      const content = await liveSnapshot?.readBytes(path);
+      if (!content) throw new Error(`${path} ist auf der Live-Seite nicht lesbar`);
+      extraFiles.push({ path, content });
+    }
+  } catch (error) {
+    return saveFailed('discardEntry', error);
   }
   const result = await saveChanges(ctx, {
     writes: [],
