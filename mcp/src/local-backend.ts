@@ -2,6 +2,7 @@ import { access, mkdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { SourceEntry } from '@tvb/schema';
 import {
+  MergeCommitError,
   MergeRefusedError,
   RollbackFailedError,
   StaleBranchError,
@@ -424,6 +425,10 @@ export class LocalGitBackend implements ContentBackend {
 
   async changesOf(commit: string): Promise<FileChange[]> {
     const id = await this.rev(commit);
+    const parents = (await git(this.contentDir, ['rev-list', '--parents', '-n', '1', id])).split(
+      ' ',
+    );
+    if (parents.length > 2) throw new MergeCommitError(`${id} hat mehrere Eltern`);
     const out = await git(this.contentDir, [
       'diff-tree',
       '-z',

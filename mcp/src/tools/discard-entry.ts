@@ -4,7 +4,7 @@ import { entryPath } from '../content-files.ts';
 import { draftSnapshot, type ToolContext } from '../context.ts';
 import { mediaOwner, mediaOwners, mediaRefs, otherOwner } from '../media.ts';
 import { fail, ok, resultText, type ToolResult } from '../result.ts';
-import { sameBytes } from '../revert.ts';
+import { sameBytes } from '../bytes.ts';
 import { saveChanges, saveFailed, type ExtraFile } from '../save-entry.ts';
 import { collectionSchema } from './read.ts';
 

@@ -60,6 +60,8 @@ export class ContentRepo {
 
   /** Puts the draft back to live, dropping its commits. */
   async discard(): Promise<void> {
+    // A draft branch whose working state is gone gets it back first; a no-op otherwise.
+    await this.backend.createBranch(this.branch, 'main');
     const main = await this.backend.head('main');
     if (main === undefined) throw new Error('Es gibt keinen Branch main');
     await this.backend.resetBranch(this.branch, main);

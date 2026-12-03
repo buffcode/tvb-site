@@ -165,4 +165,45 @@ describe('revert_change', () => {
     expect(result.isError).toBeUndefined();
     expect((await loadContent(poc.draftDir)).ok).toBe(true);
   });
+
+  it('merges a revert with a later draft change to another line of the same entry', async () => {
+    const poc = await createTestPoc();
+    await saveTeam(poc.ctx, { id: 'kiga', name: 'Kiga neu' });
+    await publish(poc);
+    const id = await shortId(poc, 'Kiga neu');
+    await saveTeam(poc.ctx, { id: 'kiga', order: 95 });
+    const result = await revertChange(poc.ctx, { commit: id });
+    expect(result.isError).toBeUndefined();
+    expect(text(result)).toContain('im Entwurf zurückgenommen');
+    const data = (await readEntry(directorySource(poc.draftDir), 'teams', 'kiga'))?.data;
+    expect(data?.name).toBe('KiGa-Liga');
+    expect(data?.order).toBe(95);
+  });
+
+  it('refuses with the conflict text when the draft changed the adjacent line', async () => {
+    const poc = await createTestPoc();
+    await saveTeam(poc.ctx, { id: 'kiga', name: 'Kiga neu' });
+    await publish(poc);
+    const id = await shortId(poc, 'Kiga neu');
+    await saveTeam(poc.ctx, { id: 'kiga', gender: 'female' });
+    const before = await poc.repo.head();
+    const result = await revertChange(poc.ctx, { commit: id });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Konflikt mit späteren Änderungen');
+    expect(await poc.repo.head()).toBe(before);
+  });
+
+  it('refuses a merge commit with the conflict text', async () => {
+    const poc = await createTestPoc();
+    const dir = poc.contentDir;
+    await git(dir, ['checkout', '-q', '-b', 'seite']);
+    await git(dir, ['commit', '-q', '--allow-empty', '-m', 'Seite', '--author', 'X <x@localhost>']);
+    await git(dir, ['checkout', '-q', 'main']);
+    await git(dir, ['commit', '-q', '--allow-empty', '-m', 'Haupt', '--author', 'X <x@localhost>']);
+    await git(dir, ['merge', '-q', '--no-ff', '-m', 'Zusammenführung', 'seite']);
+    const merge = await git(dir, ['rev-parse', 'main']);
+    const result = await revertChange(poc.ctx, { commit: merge.slice(0, 8) });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Konflikt mit späteren Änderungen');
+  });
 });

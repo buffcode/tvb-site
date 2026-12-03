@@ -1,0 +1,163 @@
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { merge3 } from '../src/merge3.ts';
+import { TEMPLATE_DIR } from './helpers.ts';
+
+/** What `git merge-file -p ours base theirs` makes of the three texts. */
+async function gitMergeFile(
+  base: string,
+  ours: string,
+  theirs: string,
+): Promise<{ ok: true; text: string } | { ok: false }> {
+  const dir = await mkdtemp(join(tmpdir(), 'tvb-merge3-'));
+  const files = { base, ours, theirs };
+  for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+  return new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      ['merge-file', '-p', 'ours', 'base', 'theirs'],
+      { cwd: dir },
+      (error, stdout) => {
+        if (!error) resolve({ ok: true, text: stdout });
+        else if (typeof error.code === 'number' && error.code > 0 && error.code < 128)
+          resolve({ ok: false });
+        else reject(error);
+      },
+    );
+  });
+}
+
+const kiga = await readFile(join(TEMPLATE_DIR, 'teams/kiga.yaml'), 'utf8');
+const edit = (text: string, from: string, to: string): string => {
+  if (!text.includes(from)) throw new Error(`${from} fehlt`);
+  return text.replace(from, to);
+};
+// The commit A to revert changed `name`; base is the file after A, theirs the file before A.
+const afterA = edit(kiga, 'name: KiGa-Liga', 'name: KiGa-Liga Neu');
+
+const redirects = 'redirects:\n  - from: /alt\n    to: /neu\n';
+const withA = `${redirects}  - from: /a\n    to: /pages/a\n`;
+
+const cases: { title: string; base: string; ours: string; theirs: string; clean: boolean }[] = [
+  {
+    title: 'A changes name, the draft changes order',
+    base: afterA,
+    ours: edit(afterA, 'order: 90', 'order: 95'),
+    theirs: kiga,
+    clean: true,
+  },
+  {
+    title: 'A changes name, the draft changes season two lines below',
+    base: afterA,
+    ours: edit(afterA, 'season: 2025/26', 'season: 2026/27'),
+    theirs: kiga,
+    clean: true,
+  },
+  {
+    title: 'A changes name, the draft changes the adjacent gender',
+    base: afterA,
+    ours: edit(afterA, 'gender: mixed', 'gender: female'),
+    theirs: kiga,
+    clean: false,
+  },
+  {
+    title: 'A changes a training slot start, the draft changes photo.alt',
+    base: edit(kiga, "start: '10:00'", "start: '09:30'"),
+    ours: edit(edit(kiga, "start: '10:00'", "start: '09:30'"), 'alt: Bunte', 'alt: Viele bunte'),
+    theirs: kiga,
+    clean: true,
+  },
+  {
+    title: 'A and the draft both append a redirect',
+    base: withA,
+    ours: `${withA}  - from: /b\n    to: /pages/b\n`,
+    theirs: redirects,
+    clean: false,
+  },
+  {
+    title: 'both sides make the same change',
+    base: kiga,
+    ours: edit(kiga, 'order: 90', 'order: 95'),
+    theirs: edit(kiga, 'order: 90', 'order: 95'),
+    clean: true,
+  },
+  {
+    title: 'a change at a last line without newline',
+    base: 'a\nb\nc\nd',
+    ours: 'a\nb\nc\nD',
+    theirs: 'A\nb\nc\nd',
+    clean: true,
+  },
+  {
+    title: 'one side inserts lines, the other deletes far away',
+    base: 'a\nb\nc\nd\ne\nf\n',
+    ours: 'a\nx\ny\nb\nc\nd\ne\nf\n',
+    theirs: 'a\nb\nc\nd\nf\n',
+    clean: true,
+  },
+];
+
+describe('merge3', () => {
+  for (const { title, base, ours, theirs, clean } of cases) {
+    it(`${clean ? 'merges' : 'refuses'} like git merge-file: ${title}`, async () => {
+      const result = merge3(base, ours, theirs);
+      expect(result.ok).toBe(clean);
+      expect(result).toEqual(await gitMergeFile(base, ours, theirs));
+    });
+  }
+
+  it('keeps the merged text of both sides', () => {
+    expect(merge3(afterA, edit(afterA, 'order: 90', 'order: 95'), kiga)).toEqual({
+      ok: true,
+      text: edit(kiga, 'order: 90', 'order: 95'),
+    });
+  });
+
+  it('agrees with git merge-file on random edits of short texts with repeated lines', () => {
+    let seed = 7;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const mutate = (lines: string[]) => {
+      const out = [...lines];
+      for (let i = 0, count = 1 + random(3); i < count; i += 1) {
+        const at = random(out.length + 1);
+        const op = random(3);
+        if (op === 0) out.splice(at, 1);
+        else if (op === 1) out.splice(at, 0, `n${random(4)}`);
+        else out[Math.min(at, out.length - 1)] = `c${random(3)}`;
+      }
+      return out;
+    };
+    const dir = mkdtempSync(join(tmpdir(), 'tvb-merge3-'));
+    const differing: string[] = [];
+    for (let run = 0; run < 200; run += 1) {
+      const base = Array.from({ length: 3 + random(12) }, () => `l${random(5)}`);
+      const [b, o, t] = [base, mutate(base), mutate(base)].map((lines) =>
+        lines.map((line) => `${line}\n`).join(''),
+      ) as [string, string, string];
+      writeFileSync(join(dir, 'base'), b);
+      writeFileSync(join(dir, 'ours'), o);
+      writeFileSync(join(dir, 'theirs'), t);
+      let expected: { ok: true; text: string } | { ok: false };
+      try {
+        const text = execFileSync('git', ['merge-file', '-p', 'ours', 'base', 'theirs'], {
+          cwd: dir,
+          encoding: 'utf8',
+        });
+        expected = { ok: true, text };
+      } catch {
+        expected = { ok: false };
+      }
+      if (JSON.stringify(merge3(b, o, t)) !== JSON.stringify(expected)) {
+        differing.push(JSON.stringify({ b, o, t }));
+      }
+    }
+    expect(differing).toEqual([]);
+  });
+});

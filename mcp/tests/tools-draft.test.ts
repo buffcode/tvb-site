@@ -78,6 +78,16 @@ describe('discard_draft', () => {
     expect((await discardDraft(ctx)).isError).toBeUndefined();
     expect(await repo.changes()).toEqual([]);
   });
+
+  it('resets a draft whose worktree is missing', async () => {
+    const { ctx, repo, contentDir, draftDir } = await withDraft();
+    await git(contentDir, ['worktree', 'remove', '--force', draftDir]);
+    expect(text(await discardDraft(ctx))).toBe(
+      'Entwurf verworfen. Er entspricht wieder der Live-Seite.',
+    );
+    expect(await repo.changes()).toEqual([]);
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
+  });
 });
 
 describe('get_preview grouped changes', () => {

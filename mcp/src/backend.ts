@@ -59,6 +59,9 @@ export class StaleBranchError extends Error {}
  */
 export class RollbackFailedError extends Error {}
 
+/** A commit with more than one parent; its changes have no single inverse. */
+export class MergeCommitError extends Error {}
+
 /** `merge` refused; the message is German and safe to show. */
 export class MergeRefusedError extends Error {}
 
@@ -94,7 +97,7 @@ export interface ContentBackend {
   ): Promise<{ id: string; short: string; subject: string } | undefined>;
   /** Paths a file had over its history (renames), newest first. */
   formerPaths(branch: string, path: string): Promise<string[]>;
-  /** File contents before and after one commit (for revert). */
+  /** File contents before and after one commit (for revert); throws `MergeCommitError` for a merge commit. */
   changesOf(commit: string): Promise<FileChange[]>;
   /** Build state of a branch head. */
   buildState(branch: string, commit: string): Promise<BuildState>;

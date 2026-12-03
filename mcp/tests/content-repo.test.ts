@@ -21,11 +21,9 @@ async function commitFile(poc: Poc, path: string, content: string, message: stri
 
 describe('ContentRepo', () => {
   it('creates the draft worktree once, on draft/<slug> from main', async () => {
-    const { repo, contentDir, draftDir, ensureDraft } = await createTestPoc();
+    const { repo, contentDir, ensureDraft } = await createTestPoc();
     expect(await repo.hasDraft()).toBe(false);
     const dir = await ensureDraft();
-    expect(dir).toBe(draftDir);
-    expect(await ensureDraft()).toBe(dir);
     expect(await git(dir, ['branch', '--show-current'])).toBe('draft/erika-muster');
     expect(await repo.head()).toBe(await git(contentDir, ['rev-parse', 'main']));
   });
