@@ -23,7 +23,12 @@ export const saveNewsShape = {
     ),
   teams: z.array(idSchema).optional().describe('IDs der Mannschaften, siehe list_content teams'),
   departments: z.array(idSchema).optional().describe('IDs der Abteilungen'),
-  image: photoInputSchema.optional(),
+  image: photoInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Bild als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Bild',
+    ),
 };
 
 export type SaveNewsInput = z.infer<z.ZodObject<typeof saveNewsShape>>;

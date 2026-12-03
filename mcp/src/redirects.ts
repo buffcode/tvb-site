@@ -49,16 +49,26 @@ export function renameRedirects(
   return (list) => withRedirect(list, { from, to }, to);
 }
 
-/** Redirects to apply when an entry is archived (or restored); undefined without an address. */
+/**
+ * Redirects to apply when an entry is archived (or restored); undefined without an address.
+ * Restoring also points the redirects of its former ids (`formerIds`, from earlier renames) back at
+ * it when they still lead to the overview, the target archiving gave them.
+ */
 export function archiveRedirects(
   collection: CollectionName,
   id: string,
   archived: boolean,
+  formerIds: readonly string[] = [],
 ): ((list: Redirect[]) => Redirect[]) | undefined {
   const from = entryAddress(collection, id);
   const to = OVERVIEW_ADDRESS[collection];
   if (from === undefined || to === undefined) return undefined;
-  return archived
-    ? (list) => withRedirect(list, { from, to })
-    : (list) => withoutRedirect(list, from);
+  if (archived) return (list) => withRedirect(list, { from, to });
+  const former = new Set(
+    formerIds.flatMap((formerId) => entryAddress(collection, formerId) ?? []).map(normalizeAddress),
+  );
+  return (list) =>
+    withoutRedirect(list, from).map((item) =>
+      former.has(normalizeAddress(item.from)) && item.to === to ? { ...item, to: from } : item,
+    );
 }

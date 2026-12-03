@@ -1,7 +1,7 @@
 import { ID_PATTERN, type CollectionName, type Redirect } from '@tvb/schema';
 import { readEntry } from './content-files.ts';
 import type { ToolContext } from './context.ts';
-import { mediaOwner, resolveMedia, type MediaKind } from './media.ts';
+import { mediaOwner, mediaRefs, resolveMedia, unusedMedia, type MediaKind } from './media.ts';
 import { fail, type ToolResult } from './result.ts';
 import { saveEntry } from './save-entry.ts';
 import { slugify } from './slug.ts';
@@ -9,7 +9,10 @@ import { markUploadUsed } from './uploads.ts';
 
 export interface MediaRequest {
   field: string;
-  /** What the caller sent for the field: `{ uploadId | file }`, plus `alt`/`caption` for photos. */
+  /**
+   * What the caller sent for the field: `{ uploadId | file }`, plus `alt`/`caption` for photos;
+   * `null` removes the field and deletes its file when nothing else uses it.
+   */
   input: unknown;
   kinds: MediaKind[];
   main?: boolean;
@@ -117,8 +120,16 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const extraFiles: { path: string; source: string }[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
+  const dropped: string[] = [];
   for (const media of request.media ?? []) {
     if (media.input === undefined) continue;
+    if (media.input === null) {
+      const old = existing?.data[media.field];
+      const file = typeof old === 'string' ? old : (old as { file?: unknown } | undefined)?.file;
+      if (typeof file === 'string') dropped.push(file);
+      delete data[media.field];
+      continue;
+    }
     const { alt, caption, ...rest } = (media.input ?? {}) as Record<string, unknown>;
     const source = media.photo ? rest : media.input;
     const resolved = await resolveMedia(ctx, dir, {
@@ -140,10 +151,16 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     }
   }
 
+  const body = request.body ?? existing?.body ?? '';
+  if (dropped.length > 0) {
+    const kept = mediaRefs(`${JSON.stringify(data)}\n${body}`);
+    removeFiles.push(...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept)));
+  }
+
   const result = await saveEntry(ctx, {
     collection,
     id,
-    entry: { data, body: request.body ?? existing?.body ?? '' },
+    entry: { data, body },
     extraFiles,
     removeFiles,
     updateRedirects: request.updateRedirects,

@@ -106,7 +106,7 @@ describe('MCP server', () => {
     expect(phoneSchema?.description).toContain('eigenen Wunsch');
     expect(client.getInstructions()).toContain('Telefonnummer');
     expect(client.getInstructions()).toContain(
-      'Ein optionales Feld entfernst du mit null; Fotos, Bilder und Dateien lassen sich so nicht entfernen.',
+      'Ein optionales Feld entfernst du mit null. So entfernst du auch ein Foto (photo bzw. image null in save_person, save_team und save_news, image null im hero-Abschnitt von save_home); die Datei wird gelöscht, wenn nichts anderes sie verwendet. Logos (save_sponsor) und Dateien von Dokumenten (save_document) lassen sich nur ersetzen.',
     );
     const eventTool = tools.find((tool) => tool.name === 'save_event');
     const eventField = (key: string) =>
@@ -226,11 +226,11 @@ describe('MCP server', () => {
       expect(message).not.toMatch(/Invalid input|expected|received/);
       expect(message).toMatch(/Ungültige Eingabe|erwartet/);
     }
-    const photo = await client.callTool({
-      name: 'save_person',
-      arguments: { id: 'erika-mustermann', photo: null },
+    const logo = await client.callTool({
+      name: 'save_sponsor',
+      arguments: { id: 'beispiel-sponsor', logo: null },
     });
-    expect(photo.isError).toBe(true);
+    expect(logo.isError).toBe(true);
     expect(await repo.changes()).toEqual(changes);
     await client.close();
   });

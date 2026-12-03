@@ -12,7 +12,12 @@ export const saveTeamShape = {
       'Zum Ändern einer bestehenden Mannschaft (siehe list_content teams); ohne ID wird eine neue angelegt',
     ),
   ...patchShape(teamSchema),
-  photo: photoInputSchema.optional(),
+  photo: photoInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Foto als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Foto',
+    ),
 };
 
 export type SaveTeamInput = { id?: string; photo?: unknown } & Record<string, unknown>;

@@ -6,7 +6,8 @@ import {
   type CollectionName,
 } from '@tvb/schema';
 import { z } from 'zod';
-import { readEntry, readRootFile } from '../content-files.ts';
+import { entryPath, readEntry, readRootFile } from '../content-files.ts';
+import { git } from '../git.ts';
 import { targetUsages } from '../references.ts';
 import { readDir, type ToolContext } from '../context.ts';
 import { fail, type ToolResult } from '../result.ts';
@@ -27,6 +28,24 @@ export interface ArchiveContentInput {
   collection: CollectionName;
   id: string;
   archived?: boolean;
+}
+
+/**
+ * Ids the entry had before earlier renames, from the history of its file (newest first); ids that
+ * belong to an existing entry again are left out.
+ */
+async function formerIds(dir: string, collection: CollectionName, id: string): Promise<string[]> {
+  const path = entryPath(collection, id);
+  const out = await git(dir, ['log', '--follow', '--name-only', '--format=', '--', path]);
+  const ids: string[] = [];
+  for (const line of out.split('\n')) {
+    const match = /^([a-z-]+)\/([a-z0-9-]+)\.(?:yaml|md)$/.exec(line.trim());
+    const former = match?.[2];
+    if (match?.[1] !== collection || !former || former === id || ids.includes(former)) continue;
+    if (await readEntry(dir, collection, former)) continue;
+    ids.push(former);
+  }
+  return ids;
 }
 
 /** Hides an entry from the site (or restores it) without deleting anything. */
@@ -54,11 +73,17 @@ export async function archiveContent(
       );
     }
   }
+  const archived = input.archived ?? true;
   return saveMerged(ctx, {
     collection,
     id,
-    fields: { archived: input.archived ?? true },
+    fields: { archived },
     nameField: typeof existing.data.title === 'string' ? 'title' : 'name',
-    updateRedirects: archiveRedirects(collection, id, input.archived ?? true),
+    updateRedirects: archiveRedirects(
+      collection,
+      id,
+      archived,
+      archived ? [] : await formerIds(dir, collection, id),
+    ),
   });
 }

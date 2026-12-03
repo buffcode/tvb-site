@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadContent } from '@tvb/schema';
 import { readRedirects } from '../src/content-files.ts';
@@ -5,7 +7,10 @@ import { git } from '../src/git.ts';
 import { archiveContent } from '../src/tools/archive.ts';
 import { listRedirects, removeRedirect, saveRedirect } from '../src/tools/redirects.ts';
 import { renameContent } from '../src/tools/rename.ts';
+import { savePage } from '../src/tools/save-page.ts';
+import { saveTeam } from '../src/tools/save-team.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
+import { requestUpload } from '../src/tools/upload.ts';
 import { createTestPoc } from './helpers.ts';
 import { resultText } from '../src/result.ts';
 
@@ -178,5 +183,101 @@ describe('renaming an archived entry', () => {
     expect(await readRedirects(repo.draftDir)).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
     ]);
+  });
+});
+
+describe('redirects of former ids', () => {
+  it('restoring an entry points the redirects of its former ids back at it', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    await archiveContent(ctx, { collection: 'teams', id: 'minis' });
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/mannschaften/kiga/', to: '/mannschaften/' },
+      { from: '/mannschaften/minis/', to: '/mannschaften/' },
+    ]);
+    const restored = await archiveContent(ctx, {
+      collection: 'teams',
+      id: 'minis',
+      archived: false,
+    });
+    expect(restored.isError).toBeUndefined();
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/mannschaften/kiga/', to: '/mannschaften/minis/' },
+    ]);
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+
+  it('follows several renames, also when the entry has a photo named after its id', async () => {
+    const { ctx, repo, pocDir } = await createTestPoc();
+    const id = /u\/([0-9a-f]{32})/.exec(text(await requestUpload(ctx)))?.[1] ?? '';
+    const recordPath = join(pocDir, 'uploads', `${id}.json`);
+    await writeFile(join(pocDir, 'uploads', `${id}.webp`), 'bild');
+    const record = JSON.parse(await readFile(recordPath, 'utf8'));
+    await writeFile(recordPath, JSON.stringify({ ...record, file: `${id}.webp` }));
+    expect(
+      (await saveTeam(ctx, { id: 'kiga', photo: { uploadId: id, alt: 'Team' } })).isError,
+    ).toBeUndefined();
+    await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    await renameContent(ctx, { collection: 'teams', id: 'minis', newId: 'zwerge' });
+    await archiveContent(ctx, { collection: 'teams', id: 'zwerge' });
+    await archiveContent(ctx, { collection: 'teams', id: 'zwerge', archived: false });
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/mannschaften/kiga/', to: '/mannschaften/zwerge/' },
+      { from: '/mannschaften/minis/', to: '/mannschaften/zwerge/' },
+    ]);
+  });
+
+  it('leaves redirects of other archived entries and redirects set by hand alone', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    await renameContent(ctx, { collection: 'teams', id: 'wd-jugend', newId: 'wd-a' });
+    await archiveContent(ctx, { collection: 'teams', id: 'minis' });
+    await archiveContent(ctx, { collection: 'teams', id: 'wd-a' });
+    await saveRedirect(ctx, { from: '/mannschaften/kiga/', to: '/trainingszeiten/' });
+    await archiveContent(ctx, { collection: 'teams', id: 'minis', archived: false });
+    await archiveContent(ctx, { collection: 'teams', id: 'wd-a', archived: false });
+    await archiveContent(ctx, { collection: 'teams', id: 'wd-a' });
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/mannschaften/wd-jugend/', to: '/mannschaften/' },
+      { from: '/mannschaften/kiga/', to: '/trainingszeiten/' },
+      { from: '/mannschaften/wd-a/', to: '/mannschaften/' },
+    ]);
+  });
+
+  it('skips a former id that is a live entry again', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await renameContent(ctx, { collection: 'pages', id: 'geschichte', newId: 'chronik' });
+    await archiveContent(ctx, { collection: 'pages', id: 'chronik' });
+    await removeRedirect(ctx, { from: '/geschichte/' });
+    const created = await savePage(ctx, { title: 'Geschichte', section: 'club', text: 'Neu' });
+    expect(created.isError).toBeUndefined();
+    await archiveContent(ctx, { collection: 'pages', id: 'chronik', archived: false });
+    expect(await readRedirects(repo.draftDir)).toEqual([]);
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+
+  it('renaming back leaves no self-loop and no stale redirect', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    await renameContent(ctx, { collection: 'teams', id: 'minis', newId: 'kiga' });
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/mannschaften/minis/', to: '/mannschaften/kiga/' },
+    ]);
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+
+  it('collapses a chain of three renames onto the last address', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveRedirect(ctx, { from: '/x/', to: '/mannschaften/kiga/' });
+    await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    await renameContent(ctx, { collection: 'teams', id: 'minis', newId: 'zwerge' });
+    await renameContent(ctx, { collection: 'teams', id: 'zwerge', newId: 'knirpse' });
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/x/', to: '/mannschaften/knirpse/' },
+      { from: '/mannschaften/kiga/', to: '/mannschaften/knirpse/' },
+      { from: '/mannschaften/minis/', to: '/mannschaften/knirpse/' },
+      { from: '/mannschaften/zwerge/', to: '/mannschaften/knirpse/' },
+    ]);
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
   });
 });

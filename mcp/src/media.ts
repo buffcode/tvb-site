@@ -53,6 +53,11 @@ const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 const KNOWN_EXTENSIONS = [...IMAGE_EXTENSIONS, 'pdf'];
 const MEDIA_REF = /media\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:jpg|jpeg|png|webp|pdf)\b/g;
 
+/** Every `media/...` file named in `text` (entry fields as JSON, Markdown body). */
+export function mediaRefs(text: string): string[] {
+  return [...new Set([...text.matchAll(MEDIA_REF)].map(([path]) => path))];
+}
+
 /** Owner key of an entry's media references; root files use their file name (`home.yaml`). */
 export const mediaOwner = (collection: CollectionName, id: string): string => `${collection}/${id}`;
 
@@ -71,7 +76,7 @@ export function ownerLabel(owner: string): string {
 export async function mediaOwners(dir: string): Promise<Map<string, Set<string>>> {
   const owners = new Map<string, Set<string>>();
   const collect = (owner: string, text: string): void => {
-    for (const [path] of text.matchAll(MEDIA_REF)) {
+    for (const path of mediaRefs(text)) {
       const set = owners.get(path) ?? new Set<string>();
       set.add(owner);
       owners.set(path, set);
@@ -98,6 +103,25 @@ export function otherOwner(
   owner: string,
 ): string | undefined {
   return [...(owners.get(path) ?? [])].find((other) => other !== owner);
+}
+
+/**
+ * Files of `candidates` that may be deleted once `owner` stops using them: they exist, `owner` no
+ * longer names them (`kept`), and no other entry, menu or home page references them.
+ */
+export async function unusedMedia(
+  dir: string,
+  owner: string,
+  candidates: readonly string[],
+  kept: readonly string[],
+): Promise<string[]> {
+  const owners = await mediaOwners(dir);
+  const unused: string[] = [];
+  for (const path of new Set(candidates)) {
+    if (kept.includes(path) || otherOwner(owners, path, owner)) continue;
+    if (await exists(join(dir, path))) unused.push(path);
+  }
+  return unused;
 }
 
 /** Message for a media file name that is taken by another entry. */
