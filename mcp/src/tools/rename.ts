@@ -6,9 +6,7 @@ import {
   REQUIRED_PAGE_IDS,
   collections,
   type CollectionName,
-  directorySource,
 } from '@tvb/schema';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile, type RawEntry } from '../content-files.ts';
 import type { ToolContext } from '../context.ts';
@@ -22,7 +20,7 @@ import {
   rewriteTargetsDeep,
 } from '../references.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
-import { saveChanges } from '../save-entry.ts';
+import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { slugify } from '../slug.ts';
 import { collectionSchema } from './read.ts';
 
@@ -76,8 +74,9 @@ export async function renameContent(
   if (collection === 'pages' && REQUIRED_PAGE_IDS.includes(id)) {
     return fail(`Die Seite "${id}" ist eine Pflichtseite, die ID muss bleiben.`);
   }
-  const dir = (await ctx.repo.hasDraft()) ? ctx.repo.draftDir : ctx.repo.contentDir;
-  const source = directorySource(dir);
+  const source =
+    (await ctx.backend.snapshot(ctx.repo.branch)) ?? (await ctx.backend.snapshot('main'));
+  if (!source) throw new Error('Die Live-Seite fehlt');
   const existing = await readEntry(source, collection, id);
   if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
   if (existing.data.archived === true) {
@@ -149,11 +148,16 @@ export async function renameContent(
       rootFiles.push({ path, data: rewritten });
   }
 
+  const extraFiles: ExtraFile[] = [];
+  for (const move of media.moves) {
+    const content = await source.readBytes(move.from);
+    if (content) extraFiles.push({ path: move.to, content });
+  }
   const redirects = renameRedirects(collection, id, newId);
   return saveChanges(ctx, {
     writes,
     rootFiles,
-    extraFiles: media.moves.map((move) => ({ path: move.to, source: join(dir, move.from) })),
+    extraFiles,
     removeFiles: [entryPath(collection, id), ...media.moves.map((move) => move.from)],
     updateRedirects: redirects,
     message: `${label}: ID ${id} → ${newId}`,

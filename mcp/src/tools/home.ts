@@ -4,17 +4,16 @@ import {
   SECTION_TYPES,
   sectionSchema,
   type Section,
-  directorySource,
   type ContentSource,
 } from '@tvb/schema';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import { readRootFile } from '../content-files.ts';
-import { readSource, type ToolContext } from '../context.ts';
+import { draftSnapshot, readSource, type ToolContext } from '../context.ts';
 import { mediaRefs, ownersLookup, photoInputSchema, resolveMedia, unusedMedia } from '../media.ts';
 import { currentHome, describeTarget, homeRemovals } from '../root-content.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
-import { saveChanges } from '../save-entry.ts';
+import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { strictObjectWithHelp } from '../strict-input.ts';
 import { markUploadUsed } from '../uploads.ts';
 
@@ -113,13 +112,12 @@ export async function getHome(ctx: ToolContext): Promise<ToolResult> {
 
 /** Replaces the section list, validates and commits. */
 export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<ToolResult> {
-  const dir = await ctx.repo.ensureDraft();
-  const draft = directorySource(dir);
+  const draft = await draftSnapshot(ctx);
   const before = (await currentHome(draft)).value;
   // Files the stored home page names; the defaults of the site have no images of their own.
   const storedRefs = mediaRefs(JSON.stringify((await readRootFile(draft, HOME_FILE)) ?? null));
 
-  const extraFiles: { path: string; source: string }[] = [];
+  const extraFiles: ExtraFile[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const sections: Record<string, unknown>[] = [];
@@ -132,7 +130,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
     }
     const { alt, caption, ...source } = image as Record<string, unknown>;
     const uploadId = typeof source.uploadId === 'string' ? source.uploadId : undefined;
-    const resolved = await resolveMedia(ctx, dir, {
+    const resolved = await resolveMedia(ctx, draft, {
       owner: HOME_FILE,
       entryId: 'home',
       field: uploadId ? `${String(section.type)}-${uploadId.slice(0, 8)}` : String(section.type),

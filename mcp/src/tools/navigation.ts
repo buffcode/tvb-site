@@ -6,7 +6,7 @@ import {
   type ContentSource,
 } from '@tvb/schema';
 import { stringify } from 'yaml';
-import { readSource, type ToolContext } from '../context.ts';
+import { draftSnapshot, readSource, type ToolContext } from '../context.ts';
 import {
   clubMenuHint,
   currentNavigation,
@@ -95,7 +95,7 @@ export async function saveNavigation(
   if (input.main === undefined && input.footer === undefined) {
     return fail('Bitte main (Hauptmenü) und/oder footer (Links im Fuß) angeben.');
   }
-  const before = (await currentNavigation(await readSource(ctx))).value;
+  const before = (await currentNavigation(await draftSnapshot(ctx))).value;
   const next = { main: input.main ?? before.main, footer: input.footer ?? before.footer };
   const notes = navigationRemovals(before, { ...before, ...next });
   return saveChanges(ctx, {

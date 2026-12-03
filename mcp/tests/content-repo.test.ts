@@ -44,19 +44,6 @@ describe('ContentRepo', () => {
     expect(await repo.commit(['AGENTS.md'], 'nichts')).toBeNull();
   });
 
-  it('restores tracked files and removes new ones', async () => {
-    const { repo } = await createTestPoc();
-    const dir = await repo.ensureDraft();
-    const original = await readFile(join(dir, 'AGENTS.md'), 'utf8');
-    await writeFile(join(dir, 'AGENTS.md'), 'kaputt');
-    await writeFile(join(dir, 'README.md'), 'neu');
-    await git(dir, ['add', '--', 'README.md']);
-    await repo.restore(['AGENTS.md', 'README.md']);
-    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe(original);
-    await expect(readFile(join(dir, 'README.md'))).rejects.toThrow();
-    expect(await git(dir, ['status', '--porcelain'])).toBe('');
-  });
-
   it('publishes by fast-forwarding main, and discards back to main', async () => {
     const { repo, contentDir } = await createTestPoc();
     const dir = await repo.ensureDraft();

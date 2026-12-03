@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import {
   COLLECTION_NAMES,
   HOME_FILE,
@@ -6,13 +5,13 @@ import {
   collections,
   type CollectionName,
   type ContentSource,
-  directorySource,
 } from '@tvb/schema';
 import { z } from 'zod';
+import type { Snapshot } from './backend.ts';
 import { listIds, readEntry, readRootFile } from './content-files.ts';
-import { git } from './git.ts';
 import type { ToolContext } from './context.ts';
-import { resolveUpload } from './uploads.ts';
+import type { ExtraFile } from './save-entry.ts';
+import { readUpload, resolveUpload } from './uploads.ts';
 
 export type MediaKind = 'image' | 'pdf';
 
@@ -78,7 +77,7 @@ export type ResolvedMedia =
   | {
       ok: true;
       ref: string;
-      extraFiles: { path: string; source: string }[];
+      extraFiles: ExtraFile[];
       removeFiles: string[];
       uploadId?: string;
     }
@@ -168,9 +167,9 @@ export function takenMessage(path: string, other: string): string {
 const exists = async (source: ContentSource, path: string): Promise<boolean> =>
   (await source.size(path)) !== undefined;
 
-/** Whether `path` is a file of live (`main`). */
-async function existsOnLive(dir: string, path: string): Promise<boolean> {
-  return (await git(dir, ['ls-tree', '--name-only', 'main', '--', path])) === path;
+/** The bytes of `path` on live (`main`); undefined when live has no such file. */
+async function liveBytes(ctx: ToolContext, path: string): Promise<Uint8Array | undefined> {
+  return (await ctx.backend.snapshot('main'))?.readBytes(path);
 }
 
 function allowed(kinds: MediaKind[], ext: string): boolean {
@@ -188,10 +187,9 @@ function kindMessage(kinds: MediaKind[]): string {
 /** Checks the source, resolves an upload and works out target name and files to remove. */
 export async function resolveMedia(
   ctx: ToolContext,
-  dir: string,
+  source: Snapshot,
   options: MediaOptions,
 ): Promise<ResolvedMedia> {
-  const source = directorySource(dir);
   const parsed = mediaInputSchema.safeParse(options.input);
   if (!parsed.success)
     return { ok: false, message: `${options.field}: bitte uploadId oder file angeben.` };
@@ -205,10 +203,8 @@ export async function resolveMedia(
   if (file) {
     // A live file the draft deleted (an image a save dropped) comes back from live, so sending the
     // earlier structure again undoes the change.
-    const restore =
-      !(await exists(source, file)) && (await existsOnLive(dir, file))
-        ? [{ path: file, source: join(ctx.repo.contentDir, file) }]
-        : [];
+    const live = (await exists(source, file)) ? undefined : await liveBytes(ctx, file);
+    const restore = live ? [{ path: file, content: live }] : [];
     return { ok: true, ref: file, extraFiles: restore, removeFiles: [] };
   }
 
@@ -252,7 +248,7 @@ export async function resolveMedia(
   return {
     ok: true,
     ref,
-    extraFiles: [{ path: ref, source: upload.path }],
+    extraFiles: [{ path: ref, content: await readUpload(upload.path) }],
     removeFiles,
     uploadId,
   };

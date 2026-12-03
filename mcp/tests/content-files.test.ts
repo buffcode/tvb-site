@@ -1,6 +1,3 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { directorySource, memorySource, teamSchema } from '@tvb/schema';
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +7,7 @@ import {
   readEntry,
   readRedirects,
   readRootFile,
-  writeEntry,
+  entryWrite,
 } from '../src/content-files.ts';
 import { patchShape } from '../src/patch-shape.ts';
 import { TEMPLATE_DIR } from './helpers.ts';
@@ -22,7 +19,6 @@ describe('content files', () => {
   });
 
   it('round-trips YAML with dates, times and seasons as strings', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'tvb-files-'));
     const data = {
       title: 'Fest',
       start: '2026-07-11',
@@ -30,20 +26,24 @@ describe('content files', () => {
       time: '20:30',
       postalCode: '46149',
     };
-    expect(await writeEntry(dir, 'events', 'fest', { data, body: '' })).toBe('events/fest.yaml');
-    expect(await readEntry(directorySource(dir), 'events', 'fest')).toEqual({ data, body: '' });
+    const write = entryWrite('events', 'fest', { data, body: '' });
+    expect(write.path).toBe('events/fest.yaml');
+    const source = memorySource(new Map([[write.path, write.content]]));
+    expect(await readEntry(source, 'events', 'fest')).toEqual({ data, body: '' });
   });
 
   it('writes Markdown with frontmatter and reads the body back', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'tvb-files-'));
-    await writeEntry(dir, 'news', 'x', {
+    const write = entryWrite('news', 'x', {
       data: { title: 'T', date: '2026-12-01' },
       body: 'Hallo **Welt**',
     });
-    expect(await readFile(join(dir, 'news/x.md'), 'utf8')).toBe(
-      '---\ntitle: T\ndate: 2026-12-01\n---\n\nHallo **Welt**\n',
-    );
-    expect(await readEntry(directorySource(dir), 'news', 'x')).toEqual({
+    expect(write).toEqual({
+      path: 'news/x.md',
+      content: '---\ntitle: T\ndate: 2026-12-01\n---\n\nHallo **Welt**\n',
+    });
+    expect(
+      await readEntry(memorySource(new Map([[write.path, write.content]])), 'news', 'x'),
+    ).toEqual({
       data: { title: 'T', date: '2026-12-01' },
       body: 'Hallo **Welt**\n',
     });

@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import {
   REDIRECTS_FILE,
   collections,
@@ -9,6 +7,7 @@ import {
   type Redirect,
 } from '@tvb/schema';
 import { parse, stringify } from 'yaml';
+import type { FileWrite } from './backend.ts';
 
 /** An entry as stored in the file: frontmatter or YAML data, plus the Markdown body. */
 export interface RawEntry {
@@ -48,17 +47,9 @@ export async function readEntry(
   return { data: parseData(parts.frontmatter), body: parts.body.replace(/^(\r?\n)+/, '') };
 }
 
-/** Writes the entry and returns its path relative to `dir`. */
-export async function writeEntry(
-  dir: string,
-  collection: CollectionName,
-  id: string,
-  entry: RawEntry,
-): Promise<string> {
-  const path = entryPath(collection, id);
-  await mkdir(dirname(join(dir, path)), { recursive: true });
-  await writeFile(join(dir, path), serializeEntry(collection, entry));
-  return path;
+/** The file of an entry, ready to commit. */
+export function entryWrite(collection: CollectionName, id: string, entry: RawEntry): FileWrite {
+  return { path: entryPath(collection, id), content: serializeEntry(collection, entry) };
 }
 
 export async function listIds(
@@ -91,16 +82,15 @@ export async function readRootFile(source: ContentSource, file: string): Promise
   return text === undefined ? undefined : parse(text);
 }
 
-/** Writes a YAML file of the content root and returns its path. */
-export async function writeRootFile(dir: string, file: string, data: unknown): Promise<string> {
-  await writeFile(join(dir, file), stringify(data, { lineWidth: 0 }));
-  return file;
+/** A YAML file of the content root, ready to commit. */
+export function rootFileWrite(file: string, data: unknown): FileWrite {
+  return { path: file, content: stringify(data, { lineWidth: 0 }) };
 }
 
-export async function writeRedirects(dir: string, list: readonly Redirect[]): Promise<string> {
-  await writeFile(
-    join(dir, REDIRECTS_FILE),
-    list.length === 0 ? '[]\n' : stringify(list, { lineWidth: 0 }),
-  );
-  return REDIRECTS_FILE;
+/** `redirects.yaml` with `list`, ready to commit. */
+export function redirectsWrite(list: readonly Redirect[]): FileWrite {
+  return {
+    path: REDIRECTS_FILE,
+    content: list.length === 0 ? '[]\n' : stringify(list, { lineWidth: 0 }),
+  };
 }

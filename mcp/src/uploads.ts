@@ -128,6 +128,11 @@ export async function findViewableUpload(
   };
 }
 
+/** Bytes of a received upload file (a `path` from resolveUpload). */
+export async function readUpload(path: string): Promise<Uint8Array> {
+  return new Uint8Array(await readFile(path));
+}
+
 /** Marks the upload as used; `usedAs` is the media file it became in the draft. */
 export async function markUploadUsed(
   pocDir: string,

@@ -1,6 +1,7 @@
-import { directorySource } from '@tvb/schema';
+import type { Snapshot } from './backend.ts';
 import type { ToolContext } from './context.ts';
 import { ownersLookup, resolveMedia, type OwnersLookup } from './media.ts';
+import type { ExtraFile } from './save-entry.ts';
 
 export interface GalleryOptions {
   /** Who stores the references, see `mediaOwner`. */
@@ -23,7 +24,7 @@ export type ResolvedGallery =
   | {
       ok: true;
       photos: { file: string; alt: unknown; caption?: unknown }[];
-      extraFiles: { path: string; source: string }[];
+      extraFiles: ExtraFile[];
       removeFiles: string[];
       uploads: { id: string; ref: string }[];
     }
@@ -47,11 +48,11 @@ export function galleryFiles(stored: unknown): string[] {
  */
 export async function resolveGallery(
   ctx: ToolContext,
-  dir: string,
+  draft: Snapshot,
   options: GalleryOptions,
 ): Promise<ResolvedGallery> {
   const { owner, entryId, field, input } = options;
-  const owners = options.owners ?? ownersLookup(directorySource(dir));
+  const owners = options.owners ?? ownersLookup(draft);
   if (!Array.isArray(input)) {
     return { ok: false, message: `${field}: bitte eine Liste von Fotos oder null angeben.` };
   }
@@ -81,7 +82,7 @@ export async function resolveGallery(
     ...(options.kept ?? []).map(stemOf),
   ]);
   const photos: { file: string; alt: unknown; caption?: unknown }[] = [];
-  const extraFiles: { path: string; source: string }[] = [];
+  const extraFiles: ExtraFile[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   for (const [index, item] of items.entries()) {
@@ -94,7 +95,7 @@ export async function resolveGallery(
       stem = `${entryId}-${field}-${number}`;
       taken.add(stem);
     }
-    const resolved = await resolveMedia(ctx, dir, {
+    const resolved = await resolveMedia(ctx, draft, {
       owner,
       entryId,
       field: `${field}, Foto ${position}`,

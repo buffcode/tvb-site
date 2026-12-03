@@ -2,22 +2,20 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ContentRepo } from '../src/content-repo.ts';
 import { git, redactCredentials } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
 import { statusFile } from '../src/status.ts';
 import { getPreview, publishDraft } from '../src/tools/draft.ts';
 import { saveNews } from '../src/tools/save-news.ts';
-import { createTestPoc, editor } from './helpers.ts';
+import { contextFor, createTestPoc } from './helpers.ts';
 
 async function withRemote() {
   const poc = await createTestPoc();
   const remote = join(await mkdtemp(join(tmpdir(), 'tvb-remote-')), 'tvb-content.git');
   await git(poc.contentDir, ['init', '-q', '--bare', '-b', 'main', remote]);
   await git(poc.contentDir, ['push', '-q', remote, 'main']);
-  const repo = new ContentRepo(poc.pocDir, editor, { remote });
-  const config = { ...poc.config, contentRemote: remote };
-  return { ...poc, remote, repo, ctx: { config, repo } };
+  const { repo, ctx } = contextFor({ ...poc.config, contentRemote: remote });
+  return { ...poc, remote, repo, ctx };
 }
 
 const remoteHead = (remote: string, ref: string) =>
@@ -83,8 +81,10 @@ describe('ContentRepo with a remote', () => {
 
   it('remembers a failed draft push and reports it in get_preview', async () => {
     const poc = await createTestPoc();
-    const repo = new ContentRepo(poc.pocDir, editor, { remote: '/nonexistent/tvb-content.git' });
-    const ctx = { config: { ...poc.config, contentRemote: '/nonexistent/tvb-content.git' }, repo };
+    const { repo, ctx } = contextFor({
+      ...poc.config,
+      contentRemote: '/nonexistent/tvb-content.git',
+    });
     const saved = await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     expect(saved.isError).toBeUndefined();
     expect(repo.syncError).toBeDefined();
@@ -117,8 +117,7 @@ describe('get_preview with a green build', () => {
 describe('get_preview without a remote', () => {
   it('calls the local preview current', async () => {
     const poc = await createTestPoc();
-    const repo = new ContentRepo(poc.pocDir, editor);
-    const ctx = { config: poc.config, repo };
+    const { repo, ctx } = contextFor(poc.config);
     await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     await greenBuild(poc.pocDir, await repo.head());
     expect(resultText(await getPreview(ctx))).toContain(
@@ -138,8 +137,10 @@ describe('pushing never hangs', () => {
     vi.stubEnv('GIT_ALLOW_PROTOCOL', 'ext');
     const poc = await createTestPoc();
     const remote = 'ext::sleep 5';
-    const repo = new ContentRepo(poc.pocDir, editor, { remote, pushTimeoutMs: 300 });
-    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    const { repo, ctx } = contextFor(
+      { ...poc.config, contentRemote: remote },
+      { pushTimeoutMs: 300 },
+    );
     const lines = captureStderr();
     const started = Date.now();
     const saved = await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
@@ -152,8 +153,7 @@ describe('pushing never hangs', () => {
   it('logs the cause of a failed draft push', async () => {
     const poc = await createTestPoc();
     const remote = join(await mkdtemp(join(tmpdir(), 'tvb-gone-')), 'missing.git');
-    const repo = new ContentRepo(poc.pocDir, editor, { remote });
-    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    const { ctx } = contextFor({ ...poc.config, contentRemote: remote });
     const lines = captureStderr();
     await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     expect(lines.join('')).toMatch(/Push \(draft\/erika-muster\) fehlgeschlagen: .*fatal/s);
@@ -162,8 +162,7 @@ describe('pushing never hangs', () => {
   it('logs why the publish push failed', async () => {
     const poc = await createTestPoc();
     const remote = join(await mkdtemp(join(tmpdir(), 'tvb-gone-')), 'missing.git');
-    const repo = new ContentRepo(poc.pocDir, editor, { remote });
-    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    const { repo, ctx } = contextFor({ ...poc.config, contentRemote: remote });
     await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     await greenBuild(poc.pocDir, await repo.head());
     const lines = captureStderr();
@@ -175,8 +174,7 @@ describe('pushing never hangs', () => {
   it('clears the sync error with the next successful push', async () => {
     const poc = await createTestPoc();
     const remote = join(await mkdtemp(join(tmpdir(), 'tvb-late-')), 'tvb-content.git');
-    const repo = new ContentRepo(poc.pocDir, editor, { remote });
-    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    const { repo, ctx } = contextFor({ ...poc.config, contentRemote: remote });
     captureStderr();
     await saveNews(ctx, { title: 'Eins', date: '2026-12-01', text: 'Text' });
     expect(repo.syncError).toBeDefined();

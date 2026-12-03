@@ -1,4 +1,4 @@
-import { access, rm } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Editor } from './config.ts';
 import { git, PUSH_OPTIONS, redactCredentials, type GitError } from './git.ts';
@@ -19,15 +19,23 @@ export class ContentRepo {
   private readonly editor: Editor;
   private readonly remote: string | undefined;
   private readonly pushOptions: typeof PUSH_OPTIONS;
-  /** Message of the last failed draft push; the next successful push clears it. */
-  syncError: string | undefined;
+  private readonly sync: { syncError: string | undefined };
 
   constructor(
     pocDir: string,
     editor: Editor,
-    options: { remote?: string | undefined; pushTimeoutMs?: number } = {},
+    options: {
+      remote?: string | undefined;
+      pushTimeoutMs?: number;
+      /**
+       * Holder of the push state shared with whoever else pushes the draft (the backend pushes the
+       * commits of saves), so the next successful push clears an earlier failure of either.
+       */
+      sync?: { syncError: string | undefined };
+    } = {},
   ) {
     this.editor = editor;
+    this.sync = options.sync ?? { syncError: undefined };
     this.contentDir = join(pocDir, 'content');
     this.draftDir = join(pocDir, 'drafts', editor.slug);
     this.branch = `draft/${editor.slug}`;
@@ -36,6 +44,15 @@ export class ContentRepo {
       ...PUSH_OPTIONS,
       timeoutMs: options.pushTimeoutMs ?? PUSH_OPTIONS.timeoutMs,
     };
+  }
+
+  /** Message of the last failed draft push; the next successful push clears it. */
+  get syncError(): string | undefined {
+    return this.sync.syncError;
+  }
+
+  set syncError(value: string | undefined) {
+    this.sync.syncError = value;
   }
 
   /** Writes the cause of a failed push to the server log (stderr), without credentials. */
@@ -96,19 +113,6 @@ export class ContentRepo {
     await git(this.draftDir, ['commit', '-q', '-m', message, '--author', author]);
     await this.pushDraft();
     return this.head();
-  }
-
-  /** Puts `paths` back to the draft head: tracked files restored, new files removed. */
-  async restore(paths: string[]): Promise<void> {
-    for (const path of paths) {
-      const inHead = await git(this.draftDir, ['ls-tree', '--name-only', 'HEAD', '--', path]);
-      if (inHead) {
-        await git(this.draftDir, ['checkout', 'HEAD', '--', path]);
-      } else {
-        await git(this.draftDir, ['rm', '-q', '--cached', '--ignore-unmatch', '--', path]);
-        await rm(join(this.draftDir, path), { force: true });
-      }
-    }
   }
 
   head(): Promise<string> {

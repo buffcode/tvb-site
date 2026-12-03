@@ -1,12 +1,11 @@
 import { collections, ID_PATTERN, type CollectionName, directorySource } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath } from '../content-files.ts';
-import { join } from 'node:path';
 import type { ToolContext } from '../context.ts';
 import { git } from '../git.ts';
 import { mediaOwner, mediaOwners, mediaRefs, otherOwner } from '../media.ts';
 import { fail, ok, resultText, type ToolResult } from '../result.ts';
-import { saveChanges } from '../save-entry.ts';
+import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { collectionSchema } from './read.ts';
 
 export const discardEntryShape = {
@@ -86,11 +85,15 @@ export async function discardEntry(
   }
 
   const renamed = !draft.has(entry) && live.has(entry);
+  const liveSnapshot = await ctx.backend.snapshot('main');
+  const extraFiles: ExtraFile[] = [];
+  for (const path of differing.filter((file) => live.has(file))) {
+    const content = await liveSnapshot?.readBytes(path);
+    if (content) extraFiles.push({ path, content });
+  }
   const result = await saveChanges(ctx, {
     writes: [],
-    extraFiles: differing
-      .filter((path) => live.has(path))
-      .map((path) => ({ path, source: join(ctx.repo.contentDir, path) })),
+    extraFiles,
     removeFiles: differing.filter((path) => !live.has(path)),
     message: `${label}: Änderung an ${id} zurückgenommen`,
     success:

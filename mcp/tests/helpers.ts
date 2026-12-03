@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Config, Editor } from '../src/config.ts';
 import { ContentRepo } from '../src/content-repo.ts';
+import type { ToolContext } from '../src/context.ts';
 import { git } from '../src/git.ts';
+import { LocalGitBackend } from '../src/local-backend.ts';
 
 export const TEMPLATE_DIR = resolve(import.meta.dirname, '../../content-template');
 
@@ -35,6 +37,20 @@ export async function createTestPoc() {
     liveUrl: 'http://127.0.0.1:4410/',
     uploadUrl: 'http://127.0.0.1:4412/u/',
   };
-  const repo = new ContentRepo(pocDir, editor);
-  return { pocDir, contentDir, config, repo, ctx: { config, repo } };
+  const { repo, backend, ctx } = contextFor(config);
+  return { pocDir, contentDir, config, repo, backend, ctx };
+}
+
+/** Repo, backend and tool context for `config`, pushing to `config.contentRemote` when set. */
+export function contextFor(config: Config, options: { pushTimeoutMs?: number } = {}) {
+  const remote = config.contentRemote;
+  const backend = new LocalGitBackend(config.pocDir, { remote, ...options });
+  const repo = new ContentRepo(config.pocDir, config.editor, { remote, ...options, sync: backend });
+  const ctx: ToolContext = {
+    config,
+    repo,
+    backend,
+    author: { name: config.editor.name, email: config.editor.email },
+  };
+  return { repo, backend, ctx };
 }
