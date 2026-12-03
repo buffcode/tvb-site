@@ -118,7 +118,7 @@ Descriptions, responses and error messages are German. Every tool reads and writ
 | `get_preview` | `readOnlyHint` | – | Preview URL, build state of the draft head, open changes against `main` grouped per entry (`neu`, `geändert`, `entfernt`, `umbenannt`, with media files), derived from `git diff --name-status` |
 | `publish_draft` | `destructiveHint` | – | Fast-forward `main` to the draft head |
 | `discard_draft` | `destructiveHint` | – | Reset the draft branch to `main` |
-| `discard_entry` | `destructiveHint` | `collection`, `id` | Restore one entry and its `media/<id>.*` and `media/<id>-*.*` files from `main` (delete them if not on `main`) in one commit; refuses when nothing differs from live; a rename is not undone |
+| `discard_entry` | `destructiveHint` | `collection`, `id` | Restore one entry and the media files its live and draft versions reference (and no other entry uses) from `main` (delete them if not on `main`) in one commit; refuses when nothing differs from live; a rename is not undone |
 | `archive_content` | `destructiveHint` | `collection`, `id`, `archived? = true` | Set `archived` on an existing entry (`false` restores it); unknown ID is an error; nothing is deleted. Entries with a page of their own get the redirect `address → overview` (teams `/mannschaften/`, departments `/abteilungen/`, news `/aktuelles/`, events `/termine/`, pages `/`); restoring removes it again |
 | `rename_content` | write | `collection`, `id`, `newId?` | Change an entry's ID (file name and thus address) in one commit; `newId` defaults to the slug of its name or title (news: `<date>-<slug of title>`). Rewrites every ID reference to it and internal Markdown links to the old address; media files stay. For teams, departments, news, events and pages it also adds the redirect `old address → new address` (venues have no page of their own, so none) and rewrites redirects that led to the old address. Refuses unknown or taken IDs and the required pages; an unchanged ID gets the normal answer "Die Adresse passt bereits zum Namen."; validation failure restores everything |
 | `get_history` | `readOnlyHint` | `collection?`, `id?`, `limit? = 20` | Newest commits of `main`: short id, date (`TT.MM.JJJJ HH:MM`), author, subject and the changed entries from `git log --name-status`; with `collection` and `id` only that entry (`--follow`, renames included); `id` needs `collection` |
@@ -172,9 +172,11 @@ redirects; the preview server answers 301 for the entries of the `_redirects` it
    on the long side and re-encodes it as WebP on a canvas, which drops EXIF and GPS data.
 3. The endpoint accepts the upload only if the ID exists and has not expired or been used, the body is at most 2 MB,
    and the magic bytes say JPEG, PNG or WebP. It stores the file and records it in the JSON.
-   Before that, for a photo the page posts a JPEG preview (longest side at most 1024 px, quality 0.8) to
-   `/u/<id>/preview` (at most 300 KB, JPEG only, refused once the main file exists); it is stored as
-   `<id>-preview.jpg` and recorded as `preview`. A failed preview does not stop the main upload.
+   The page sends the file in one `multipart/form-data` POST with the field `file`; for a photo it adds
+   a JPEG preview (longest side at most 1024 px, quality 0.8) as the field `preview` (at most 300 KB,
+   JPEG only). The server writes both and then updates the record once; the preview is stored as
+   `<id>-preview.jpg` and recorded as `preview`. An oversized or non-JPEG preview is dropped and the
+   main file is kept.
    `view_upload` shows the preview to Claude before it writes the alt text.
 4. `save_news` with `image.uploadId` copies the file into the draft and commits it with the post.
 

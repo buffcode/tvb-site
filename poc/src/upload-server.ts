@@ -1,13 +1,15 @@
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { messagePage } from './static-server.ts';
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MAX_PDF_BYTES = 5 * 1024 * 1024;
-/** JPEG preview the page sends before the main file, so Claude can look at the photo. */
+/** JPEG preview the page sends with a photo, so Claude can look at it. */
 export const MAX_PREVIEW_BYTES = 300 * 1024;
-const PATH = /^\/u\/([0-9a-f]{32})(\/preview)?$/;
+/** Whole multipart body: the largest main file, a preview a little over its limit, and headers. */
+const MAX_BODY_BYTES = MAX_PDF_BYTES + 2 * MAX_PREVIEW_BYTES + 64 * 1024;
+const PATH = /^\/u\/([0-9a-f]{32})$/;
 
 interface UploadRecord {
   id: string;
@@ -52,7 +54,9 @@ input.addEventListener('change', async () => {
   try {
     if (file.type === 'application/pdf' || /\\.pdf$/i.test(file.name)) {
       status.textContent = 'PDF wird hochgeladen …';
-      const response = await fetch(location.pathname, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file });
+      const form = new FormData();
+      form.append('file', file, 'dokument.pdf');
+      const response = await fetch(location.pathname, { method: 'POST', body: form });
       status.textContent = response.ok ? 'Fertig. Du kannst zu Claude zurückkehren.' : 'Fehler: ' + (await response.text());
       input.disabled = response.ok;
       return;
@@ -69,8 +73,8 @@ input.addEventListener('change', async () => {
       blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
     }
     status.textContent = 'Foto wird hochgeladen …';
+    let preview = null;
     try {
-      let preview = null;
       for (const [size, quality] of [[1024, 0.8], [1024, 0.6], [1024, 0.45], [768, 0.6]]) {
         const previewScale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
         const previewCanvas = document.createElement('canvas');
@@ -83,13 +87,14 @@ input.addEventListener('change', async () => {
           break;
         }
       }
-      if (preview) {
-        await fetch(location.pathname + '/preview', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: preview });
-      }
     } catch (error) {
       // Without a preview Claude looks at the main file instead.
     }
-    const response = await fetch(location.pathname, { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+    // Photo and preview go in one request, so the preview always belongs to this photo.
+    const form = new FormData();
+    form.append('file', blob, blob.type === 'image/webp' ? 'foto.webp' : 'foto.jpg');
+    if (preview) form.append('preview', preview, 'vorschau.jpg');
+    const response = await fetch(location.pathname, { method: 'POST', body: form });
     status.textContent = response.ok ? 'Fertig. Du kannst zu Claude zurückkehren.' : 'Fehler: ' + (await response.text());
     input.disabled = response.ok;
   } catch (error) {
@@ -147,9 +152,7 @@ export function createUploadHandler(pocDir: string, now: () => Date = () => new 
 
 function createUploadRoutes(pocDir: string, now: () => Date) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const match = PATH.exec(new URL(req.url ?? '/', 'http://localhost').pathname);
-    const id = match?.[1];
-    const isPreview = Boolean(match?.[2]);
+    const id = PATH.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1];
     const recordPath = id ? join(pocDir, 'uploads', `${id}.json`) : '';
     const record = id ? await readRecord(recordPath) : undefined;
     const isPost = req.method === 'POST';
@@ -169,13 +172,6 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
       req.resume();
       return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
     }
-    if (isPreview) {
-      if (!isPost) {
-        req.resume();
-        return text(res, 405, 'Die Vorschau wird nur von der Upload-Seite gesendet.');
-      }
-      return storePreview(req, res, join(pocDir, 'uploads'), id, record);
-    }
     if (!isPost) {
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
@@ -183,41 +179,74 @@ function createUploadRoutes(pocDir: string, now: () => Date) {
       });
       return void res.end(UPLOAD_PAGE);
     }
-    const body = await readBody(req, MAX_PDF_BYTES);
+    const contentType = req.headers['content-type'] ?? '';
+    if (!contentType.startsWith('multipart/form-data')) {
+      req.resume();
+      return text(res, 415, 'Bitte die Datei über die Upload-Seite senden.');
+    }
+    const body = await readBody(req, MAX_BODY_BYTES);
     if (body === 'too-large')
       return text(res, 413, 'Die Datei ist zu groß (Fotos höchstens 2 MB, PDFs höchstens 5 MB).');
-    const type = detectUploadType(body);
+    const parts = await readParts(contentType, body);
+    if (!parts)
+      return text(
+        res,
+        400,
+        'Die Sendung war unvollständig. Bitte die Upload-Seite neu laden und es erneut versuchen.',
+      );
+    const { main, preview } = parts;
+    if (main.length > MAX_PDF_BYTES)
+      return text(res, 413, 'Die Datei ist zu groß (Fotos höchstens 2 MB, PDFs höchstens 5 MB).');
+    const type = detectUploadType(main);
     if (!type) return text(res, 415, 'Nur JPEG-, PNG- oder WebP-Bilder oder PDF-Dokumente.');
-    if (type !== 'pdf' && body.length > MAX_IMAGE_BYTES)
+    if (type !== 'pdf' && main.length > MAX_IMAGE_BYTES)
       return text(res, 413, 'Das Foto ist zu groß (höchstens 2 MB).');
-    const file = `${id}.${type}`;
-    await writeFile(join(pocDir, 'uploads', file), body);
-    // Re-read right before writing: a preview may have been stored while the body arrived.
+    // A preview that is too large or no JPEG is dropped; Claude then looks at the main file.
+    const keepPreview =
+      type !== 'pdf' &&
+      preview !== undefined &&
+      preview.length <= MAX_PREVIEW_BYTES &&
+      detectUploadType(preview) === 'jpg';
+
+    // Re-read right before writing: another request may have stored a file meanwhile.
     const current = (await readRecord(recordPath)) ?? record;
-    await writeFile(recordPath, JSON.stringify({ ...current, file }, null, 2));
+    if (current.file) return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
+    const file = `${id}.${type}`;
+    await writeFile(join(pocDir, 'uploads', file), main);
+    const previewFile = keepPreview ? `${id}-preview.jpg` : undefined;
+    if (previewFile && preview) await writeFile(join(pocDir, 'uploads', previewFile), preview);
+    await writeFile(
+      recordPath,
+      JSON.stringify(
+        { ...current, file, ...(previewFile ? { preview: previewFile } : {}) },
+        null,
+        2,
+      ),
+    );
     return text(res, 200, 'ok');
   };
 }
 
-async function storePreview(
-  req: IncomingMessage,
-  res: ServerResponse,
-  uploadsDir: string,
-  id: string,
-  record: UploadRecord,
-): Promise<void> {
-  const body = await readBody(req, MAX_PREVIEW_BYTES);
-  if (body === 'too-large') return text(res, 413, 'Die Vorschau ist zu groß (höchstens 300 KB).');
-  if (detectUploadType(body) !== 'jpg') return text(res, 415, 'Die Vorschau muss ein JPEG sein.');
-  const preview = `${id}-preview.jpg`;
-  await writeFile(join(uploadsDir, preview), body);
-  // Re-read right before writing: the main file may have arrived while the preview was sent.
-  const recordPath = join(uploadsDir, `${id}.json`);
-  const current = (await readRecord(recordPath)) ?? record;
-  if (current.file) {
-    await rm(join(uploadsDir, preview), { force: true });
-    return text(res, 409, 'Für diesen Link wurde schon eine Datei hochgeladen.');
+/** The fields `file` and optional `preview` of a multipart body; undefined when it cannot be read. */
+async function readParts(
+  contentType: string,
+  body: Buffer,
+): Promise<{ main: Buffer; preview?: Buffer } | undefined> {
+  let form: FormData;
+  try {
+    form = await new Request('http://localhost/', {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body,
+    }).formData();
+  } catch {
+    return undefined;
   }
-  await writeFile(recordPath, JSON.stringify({ ...current, preview }, null, 2));
-  return text(res, 200, 'ok');
+  const main = form.get('file');
+  if (!(main instanceof File)) return undefined;
+  const preview = form.get('preview');
+  return {
+    main: Buffer.from(await main.arrayBuffer()),
+    ...(preview instanceof File ? { preview: Buffer.from(await preview.arrayBuffer()) } : {}),
+  };
 }
