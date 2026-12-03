@@ -9,12 +9,15 @@ export interface ToolContext {
   author: Author;
 }
 
-/** Where reads happen: the editor's draft if it exists, else live. */
+/**
+ * Where reads happen: the editor's draft if its branch exists (`hasDraft`), else live. Reading
+ * never creates a draft; a backend that lost the draft's working state gets it back first.
+ */
 export async function readSource(ctx: ToolContext): Promise<Snapshot> {
-  const source =
-    (await ctx.backend.snapshot(ctx.repo.branch)) ?? (await ctx.backend.snapshot('main'));
-  if (!source) throw new Error('Die Live-Seite ist nicht lesbar');
-  return source;
+  if (await ctx.repo.hasDraft()) return draftSnapshot(ctx);
+  const live = await ctx.backend.snapshot('main');
+  if (!live) throw new Error('Die Live-Seite ist nicht lesbar');
+  return live;
 }
 
 /** The editor's draft at its head; created from live first when it does not exist yet. */

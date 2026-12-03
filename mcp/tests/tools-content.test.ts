@@ -25,6 +25,20 @@ describe('read tools', () => {
     );
   });
 
+  it('reads the draft even when its working tree is gone, and creates no draft to read', async () => {
+    const { ctx, repo, contentDir, draftDir } = await createTestPoc();
+    await getContent(ctx, { collection: 'teams', id: 'damen-1' });
+    expect(await repo.hasDraft()).toBe(false);
+    await saveTeam(ctx, { id: 'damen-1', name: 'Damen Entwurf' });
+    await git(contentDir, ['worktree', 'remove', '--force', draftDir]);
+    expect(text(await getContent(ctx, { collection: 'teams', id: 'damen-1' }))).toContain(
+      'name: Damen Entwurf',
+    );
+    expect(text(await listContent(ctx, { collection: 'teams' }))).toContain(
+      '- damen-1: Damen Entwurf',
+    );
+  });
+
   it('returns the raw file and refuses unknown or unsafe ids', async () => {
     const { ctx } = await createTestPoc();
     expect(text(await getContent(ctx, { collection: 'teams', id: 'damen-1' }))).toContain(

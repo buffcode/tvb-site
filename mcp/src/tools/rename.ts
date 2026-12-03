@@ -9,7 +9,7 @@ import {
 } from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile, type RawEntry } from '../content-files.ts';
-import type { ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { planMediaRename } from '../media.ts';
 import { renameRedirects } from '../redirects.ts';
 import {
@@ -74,9 +74,12 @@ export async function renameContent(
   if (collection === 'pages' && REQUIRED_PAGE_IDS.includes(id)) {
     return fail(`Die Seite "${id}" ist eine Pflichtseite, die ID muss bleiben.`);
   }
-  const source =
-    (await ctx.backend.snapshot(ctx.repo.branch)) ?? (await ctx.backend.snapshot('main'));
-  if (!source) return saveFailed('renameContent', new Error('Kein Inhalt zum Lesen'));
+  let source;
+  try {
+    source = await readSource(ctx);
+  } catch (error) {
+    return saveFailed('renameContent', error);
+  }
   const existing = await readEntry(source, collection, id);
   if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
   if (existing.data.archived === true) {
