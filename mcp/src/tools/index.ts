@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import type { ToolContext } from '../context.ts';
 import { log } from '../log.ts';
 import { createSerial } from '../serial.ts';
