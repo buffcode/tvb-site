@@ -1,8 +1,24 @@
 import { berlinToday, type Weekday } from '@tvb/schema';
 
 export const SITE_NAME = 'TV Biefang 1912 e.V.';
-/** Origin of the live site, as in astro.config.ts. */
-export const SITE_URL = 'https://www.tvbiefang1912.de';
+const DEFAULT_SITE_URL = 'https://www.tvbiefang1912.de';
+
+/** Origin of the site: `SITE_URL` of the build (e.g. the Pages address), else the club domain. */
+export function siteUrl(env: Record<string, string | undefined>): string {
+  const value = env.SITE_URL?.trim();
+  if (!value) return DEFAULT_SITE_URL;
+  const url = new URL(value);
+  if (url.protocol !== 'https:') throw new Error(`SITE_URL muss mit https:// beginnen: ${value}`);
+  return url.origin;
+}
+
+/** Origin of this build, as in astro.config.ts. */
+export const SITE_URL = siteUrl(process.env);
+
+/** Builds that search engines must not index (`SITE_NOINDEX=1`): drafts, and production until go-live. */
+export function isNoindexBuild(env: Record<string, string | undefined> = process.env): boolean {
+  return env.SITE_NOINDEX === '1';
+}
 export const MAIL_DOMAIN = 'tvbiefang1912.de';
 
 /** `<title>`: the SEO title if set, else the visible title, followed by the site name (not on the home page). */
