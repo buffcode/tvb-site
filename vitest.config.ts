@@ -8,6 +8,7 @@ export default defineConfig({
       'site/tests/**/*.test.ts',
       'mcp/tests/**/*.test.ts',
       'poc/tests/**/*.test.ts',
+      'deploy/tests/**/*.test.ts',
     ],
   },
 });
