@@ -39,3 +39,22 @@ describe('loadConfig', () => {
     expect(config.pocDir.endsWith('/.poc')).toBe(true);
   });
 });
+
+describe('loadConfig with Pages', () => {
+  it('links to the Pages production and the editor preview', () => {
+    const config = loadConfig({
+      TVB_EDITOR: 'Erika Muster <e@example.org>',
+      TVB_PAGES_HOST: 'tvb-site.pages.dev',
+      TVB_CONTENT_REMOTE: 'git@github.com:example/tvb-content.git',
+    });
+    expect(config.liveUrl).toBe('https://tvb-site.pages.dev/');
+    expect(config.previewUrl).toBe('https://draft-erika-muster.tvb-site.pages.dev/');
+    expect(config.contentRemote).toBe('git@github.com:example/tvb-content.git');
+    expect(config.uploadUrl).toBe('http://127.0.0.1:4412/u/');
+  });
+  it('keeps the local addresses without TVB_PAGES_HOST', () => {
+    const config = loadConfig({ TVB_EDITOR: 'Erika <e@example.org>' });
+    expect(config.liveUrl).toBe('http://127.0.0.1:4410/');
+    expect(config.contentRemote).toBeUndefined();
+  });
+});

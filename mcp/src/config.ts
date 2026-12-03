@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { pagesBranch, pagesUrl } from '@tvb/schema';
 import { slugify } from './slug.ts';
 
 export interface Editor {
@@ -13,6 +14,7 @@ export interface Config {
   previewUrl: string;
   liveUrl: string;
   uploadUrl: string;
+  contentRemote?: string;
 }
 
 const EDITOR = /^\s*([^<>]+?)\s*<([^<>\s@]+@[^<>\s@]+)>\s*$/;
@@ -30,11 +32,16 @@ export function parseEditor(value: string | undefined): Editor {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const repoRoot = resolve(import.meta.dirname, '../..');
+  const editor = parseEditor(env.TVB_EDITOR);
+  const host = env.TVB_PAGES_HOST?.trim();
+  const draftBranch = pagesBranch(`draft/${editor.slug}`);
+  const remote = env.TVB_CONTENT_REMOTE?.trim();
   return {
-    editor: parseEditor(env.TVB_EDITOR),
+    editor,
     pocDir: resolve(env.TVB_POC_DIR ?? resolve(repoRoot, '.poc')),
-    previewUrl: 'http://127.0.0.1:4411/',
-    liveUrl: 'http://127.0.0.1:4410/',
+    previewUrl: host && draftBranch ? `${pagesUrl(host, draftBranch)}/` : 'http://127.0.0.1:4411/',
+    liveUrl: host ? `${pagesUrl(host, 'main')}/` : 'http://127.0.0.1:4410/',
     uploadUrl: 'http://127.0.0.1:4412/u/',
+    ...(remote ? { contentRemote: remote } : {}),
   };
 }

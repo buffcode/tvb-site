@@ -7,7 +7,7 @@ import { registerTools } from './tools/index.ts';
 
 export async function createServer(config: Config): Promise<McpServer> {
   z.config(z.locales.de());
-  const repo = new ContentRepo(config.pocDir, config.editor);
+  const repo = new ContentRepo(config.pocDir, config.editor, { remote: config.contentRemote });
   const server = new McpServer(
     { name: 'tvb-website', version: '0.1.0' },
     { instructions: await buildInstructions(repo.contentDir) },

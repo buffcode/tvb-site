@@ -17,12 +17,34 @@ export class ContentRepo {
   readonly draftDir: string;
   readonly branch: string;
   private readonly editor: Editor;
+  private readonly remote: string | undefined;
+  /** Message of the last failed draft push; the next successful push clears it. */
+  syncError: string | undefined;
 
-  constructor(pocDir: string, editor: Editor) {
+  constructor(pocDir: string, editor: Editor, options: { remote?: string | undefined } = {}) {
     this.editor = editor;
     this.contentDir = join(pocDir, 'content');
     this.draftDir = join(pocDir, 'drafts', editor.slug);
     this.branch = `draft/${editor.slug}`;
+    this.remote = options.remote;
+  }
+
+  /** Pushes the draft branch to the remote; a failure is remembered, the next push catches up (force). */
+  private async pushDraft(): Promise<void> {
+    if (!this.remote) return;
+    try {
+      await git(this.contentDir, [
+        'push',
+        '-q',
+        '--force',
+        this.remote,
+        `${this.branch}:refs/heads/${this.branch}`,
+      ]);
+      this.syncError = undefined;
+    } catch (error) {
+      this.syncError = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`Push von ${this.branch} fehlgeschlagen: ${this.syncError}\n`);
+    }
   }
 
   async hasDraft(): Promise<boolean> {
@@ -57,6 +79,7 @@ export class ContentRepo {
     }
     const author = `${this.editor.name} <${this.editor.email}>`;
     await git(this.draftDir, ['commit', '-q', '-m', message, '--author', author]);
+    await this.pushDraft();
     return this.head();
   }
 
@@ -130,12 +153,22 @@ export class ContentRepo {
         'Die Live-Seite hat sich inzwischen geändert. Bitte den Entwurf verwerfen und die Änderung neu anlegen.',
       );
     }
+    if (this.remote) {
+      try {
+        await git(this.contentDir, ['push', '-q', this.remote, `${head}:refs/heads/main`]);
+      } catch {
+        throw new PublishError(
+          'Die Live-Seite auf GitHub hat sich geändert oder ist nicht erreichbar. Nichts wurde veröffentlicht; bitte später erneut versuchen.',
+        );
+      }
+    }
     await git(this.contentDir, ['merge', '--ff-only', '-q', head]);
   }
 
   async discard(): Promise<void> {
     await git(this.draftDir, ['reset', '--hard', '-q', 'main']);
     await git(this.draftDir, ['clean', '-fdq']);
+    await this.pushDraft();
   }
 
   /** Commit on live (`main`) for a hex id, or undefined if there is none or it is not on `main`. */

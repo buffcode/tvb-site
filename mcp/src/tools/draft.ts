@@ -54,7 +54,10 @@ export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
       : build.state === 'building'
         ? `Die Vorschau wird gebaut (meist unter 30 Sekunden): ${ctx.config.previewUrl}`
         : `Der Vorschau-Build ist fehlgeschlagen. Die alte Vorschau bleibt sichtbar.\n${build.log}`;
-  return ok(`${state}\n\n${list}${await scheduledPosts(ctx.repo.draftDir)}`);
+  const sync = ctx.repo.syncError
+    ? '\n\nHinweis: Die Online-Vorschau ist nicht aktuell, die Übertragung zu GitHub ist fehlgeschlagen. Sie wird bei der nächsten Änderung nachgeholt.'
+    : '';
+  return ok(`${state}${sync}\n\n${list}${await scheduledPosts(ctx.repo.draftDir)}`);
 }
 
 export async function publishDraft(ctx: ToolContext): Promise<ToolResult> {
