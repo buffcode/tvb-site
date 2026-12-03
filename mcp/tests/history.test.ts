@@ -200,7 +200,18 @@ describe('revert_change', () => {
     await git(dir, ['commit', '-q', '--allow-empty', '-m', 'Seite', '--author', 'X <x@localhost>']);
     await git(dir, ['checkout', '-q', 'main']);
     await git(dir, ['commit', '-q', '--allow-empty', '-m', 'Haupt', '--author', 'X <x@localhost>']);
-    await git(dir, ['merge', '-q', '--no-ff', '-m', 'Zusammenführung', 'seite']);
+    await git(dir, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@localhost',
+      'merge',
+      '-q',
+      '--no-ff',
+      '-m',
+      'Zusammenführung',
+      'seite',
+    ]);
     const merge = await git(dir, ['rev-parse', 'main']);
     const result = await revertChange(poc.ctx, { commit: merge.slice(0, 8) });
     expect(result.isError).toBe(true);

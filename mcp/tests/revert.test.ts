@@ -249,7 +249,18 @@ describe('revertChanges', () => {
       '--author',
       'X <x@localhost>',
     ]);
-    await git(contentDir, ['merge', '-q', '--no-ff', '-m', 'Zusammenführung', 'seite']);
+    await git(contentDir, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@localhost',
+      'merge',
+      '-q',
+      '--no-ff',
+      '-m',
+      'Zusammenführung',
+      'seite',
+    ]);
     const merge = (await backend.head('main'))!;
     await backend.createBranch(BRANCH, 'main');
     expect(await revertChanges(backend, (await backend.snapshot(BRANCH))!, merge)).toEqual({

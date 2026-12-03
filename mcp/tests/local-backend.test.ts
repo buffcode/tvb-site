@@ -29,7 +29,18 @@ describeContentBackend('LocalGitBackend', async () => {
       await emptyCommit('Seite');
       await git(contentDir, ['checkout', '-q', 'main']);
       await emptyCommit('Haupt');
-      await git(contentDir, ['merge', '-q', '--no-ff', '-m', 'Zusammenführung', 'seite']);
+      await git(contentDir, [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@localhost',
+        'merge',
+        '-q',
+        '--no-ff',
+        '-m',
+        'Zusammenführung',
+        'seite',
+      ]);
       return git(contentDir, ['rev-parse', 'HEAD']);
     },
   };
