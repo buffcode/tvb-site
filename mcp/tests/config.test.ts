@@ -57,4 +57,11 @@ describe('loadConfig with Pages', () => {
     expect(config.liveUrl).toBe('http://127.0.0.1:4410/');
     expect(config.contentRemote).toBeUndefined();
   });
+  it('rejects TVB_PAGES_HOST without TVB_CONTENT_REMOTE', () => {
+    expect(() =>
+      loadConfig({ TVB_EDITOR: 'Erika <e@example.org>', TVB_PAGES_HOST: 'tvb-site.pages.dev' }),
+    ).toThrow(
+      'TVB_PAGES_HOST braucht TVB_CONTENT_REMOTE (sonst aktualisiert sich die Online-Vorschau nie).',
+    );
+  });
 });

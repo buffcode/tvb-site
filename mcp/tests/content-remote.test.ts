@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContentRepo } from '../src/content-repo.ts';
-import { git } from '../src/git.ts';
+import { git, redactCredentials } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
 import { statusFile } from '../src/status.ts';
 import { getPreview, publishDraft } from '../src/tools/draft.ts';
@@ -89,5 +89,101 @@ describe('ContentRepo with a remote', () => {
     expect(saved.isError).toBeUndefined();
     expect(repo.syncError).toBeDefined();
     expect(resultText(await getPreview(ctx))).toContain('Online-Vorschau ist nicht aktuell');
+  });
+});
+
+const captureStderr = () => {
+  const lines: string[] = [];
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    lines.push(String(chunk));
+    return true;
+  });
+  return lines;
+};
+
+describe('get_preview with a green build', () => {
+  it('does not call the online preview current while a remote deploys it', async () => {
+    const { ctx, repo, pocDir } = await withRemote();
+    await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
+    await greenBuild(pocDir, await repo.head());
+    const text = resultText(await getPreview(ctx));
+    expect(text).toContain(
+      `Vorschau lokal gebaut; online in wenigen Minuten: ${ctx.config.previewUrl}`,
+    );
+    expect(text).not.toContain('Vorschau ist aktuell');
+  });
+});
+
+describe('pushing never hangs', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('gives up on a remote that does not answer and remembers the failure', async () => {
+    // The ext transport runs a command as the remote; `sleep` never speaks the git protocol.
+    vi.stubEnv('GIT_ALLOW_PROTOCOL', 'ext');
+    const poc = await createTestPoc();
+    const remote = 'ext::sleep 5';
+    const repo = new ContentRepo(poc.pocDir, editor, { remote, pushTimeoutMs: 300 });
+    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    const lines = captureStderr();
+    const started = Date.now();
+    const saved = await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(saved.isError).toBeUndefined();
+    expect(repo.syncError).toBeDefined();
+    expect(lines.join('')).toContain('abgebrochen');
+    vi.unstubAllEnvs();
+  });
+
+  it('logs the cause of a failed draft push', async () => {
+    const poc = await createTestPoc();
+    const remote = join(await mkdtemp(join(tmpdir(), 'tvb-gone-')), 'missing.git');
+    const repo = new ContentRepo(poc.pocDir, editor, { remote });
+    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    const lines = captureStderr();
+    await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
+    expect(lines.join('')).toMatch(/Push \(draft\/erika-muster\) fehlgeschlagen: .*fatal/s);
+  });
+
+  it('logs why the publish push failed', async () => {
+    const poc = await createTestPoc();
+    const remote = join(await mkdtemp(join(tmpdir(), 'tvb-gone-')), 'missing.git');
+    const repo = new ContentRepo(poc.pocDir, editor, { remote });
+    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
+    await greenBuild(poc.pocDir, await repo.head());
+    const lines = captureStderr();
+    const result = await publishDraft(ctx);
+    expect(result.isError).toBe(true);
+    expect(lines.join('')).toContain('Push (main) fehlgeschlagen');
+  });
+
+  it('clears the sync error with the next successful push', async () => {
+    const poc = await createTestPoc();
+    const remote = join(await mkdtemp(join(tmpdir(), 'tvb-late-')), 'tvb-content.git');
+    const repo = new ContentRepo(poc.pocDir, editor, { remote });
+    const ctx = { config: { ...poc.config, contentRemote: remote }, repo };
+    captureStderr();
+    await saveNews(ctx, { title: 'Eins', date: '2026-12-01', text: 'Text' });
+    expect(repo.syncError).toBeDefined();
+    await git(poc.contentDir, ['init', '-q', '--bare', remote]);
+    await saveNews(ctx, { title: 'Zwei', date: '2026-12-02', text: 'Text' });
+    expect(repo.syncError).toBeUndefined();
+    expect(await remoteHead(remote, 'draft/erika-muster')).toBe(await repo.head());
+  });
+});
+
+describe('redactCredentials', () => {
+  it('hides the user and secret of URLs', () => {
+    expect(redactCredentials('fatal: https://erika:geheim@github.com/a/b.git not found')).toBe(
+      'fatal: https://***@github.com/a/b.git not found',
+    );
+    expect(redactCredentials("ssh://git@github.com/a/b.git and 'https://x@h/'")).toBe(
+      "ssh://***@github.com/a/b.git and 'https://***@h/'",
+    );
+  });
+  it('leaves text without credentials alone', () => {
+    expect(redactCredentials('git@github.com:a/b.git https://github.com/a')).toBe(
+      'git@github.com:a/b.git https://github.com/a',
+    );
   });
 });

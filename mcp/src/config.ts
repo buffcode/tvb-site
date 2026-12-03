@@ -36,6 +36,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const host = env.TVB_PAGES_HOST?.trim();
   const draftBranch = pagesBranch(`draft/${editor.slug}`);
   const remote = env.TVB_CONTENT_REMOTE?.trim();
+  if (host && !remote) {
+    throw new Error(
+      'TVB_PAGES_HOST braucht TVB_CONTENT_REMOTE (sonst aktualisiert sich die Online-Vorschau nie).',
+    );
+  }
   return {
     editor,
     pocDir: resolve(env.TVB_POC_DIR ?? resolve(repoRoot, '.poc')),

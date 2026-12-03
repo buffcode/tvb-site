@@ -50,7 +50,9 @@ export async function getPreview(ctx: ToolContext): Promise<ToolResult> {
   const build = await buildState(ctx, await ctx.repo.head());
   const state =
     build.state === 'ok'
-      ? `Vorschau ist aktuell: ${ctx.config.previewUrl}`
+      ? ctx.config.contentRemote
+        ? `Vorschau lokal gebaut; online in wenigen Minuten: ${ctx.config.previewUrl}`
+        : `Vorschau ist aktuell: ${ctx.config.previewUrl}`
       : build.state === 'building'
         ? `Die Vorschau wird gebaut (meist unter 30 Sekunden): ${ctx.config.previewUrl}`
         : `Der Vorschau-Build ist fehlgeschlagen. Die alte Vorschau bleibt sichtbar.\n${build.log}`;
