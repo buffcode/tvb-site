@@ -1,0 +1,56 @@
+name: build
+
+on:
+  push:
+    branches: [main, 'draft/**']
+  schedule:
+    # After midnight in Berlin in winter (23:15 UTC = 00:15 CET) and summer (00:15 UTC = 02:15 CEST).
+    - cron: '15 23 * * *'
+    - cron: '15 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: content
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.SITE_REPOSITORY }}
+          ref: main
+          path: site-repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site-repo/.nvmrc
+          cache: npm
+          cache-dependency-path: site-repo/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: site-repo
+      - id: target
+        run: node site-repo/schema/src/cli/pages-target.ts "$GITHUB_REF_NAME" "${{ vars.PAGES_HOST }}" "${{ vars.SITE_NOINDEX }}" >> "$GITHUB_OUTPUT"
+      - run: npm run validate -- "$GITHUB_WORKSPACE/content"
+        working-directory: site-repo
+      - run: npm run build
+        working-directory: site-repo
+        env:
+          CONTENT_DIR: ${{ github.workspace }}/content
+          SITE_URL: ${{ steps.target.outputs.site_url }}
+          SITE_PREVIEW: ${{ steps.target.outputs.preview }}
+          SITE_NOINDEX: ${{ steps.target.outputs.noindex }}
+      - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
+        with:
+          wranglerVersion: '4.168.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site-repo/site
+          command: pages deploy dist --project-name=${{ vars.PAGES_PROJECT }} --branch=${{ steps.target.outputs.branch }} --commit-hash=${{ github.sha }}

@@ -21,15 +21,45 @@ const ENV = {
   GIT_CONFIG_NOSYSTEM: '1',
 };
 
-export async function git(cwd: string, args: string[]): Promise<string> {
+export interface GitOptions {
+  /** Kill git after this many milliseconds. */
+  timeoutMs?: number;
+  /** Never ask for a password or host key: a missing credential fails instead of hanging. */
+  nonInteractive?: boolean;
+}
+
+/** Network calls (push) must fail fast and quietly when the remote is unreachable. */
+export const PUSH_OPTIONS: GitOptions = { timeoutMs: 30_000, nonInteractive: true };
+
+/** Hides credentials in URLs (`://user:secret@host` becomes `://***@host`) before text is logged. */
+export function redactCredentials(text: string): string {
+  return text.replace(/:\/\/[^\s/@]+@/g, '://***@');
+}
+
+export async function git(cwd: string, args: string[], options: GitOptions = {}): Promise<string> {
+  const interactive: NodeJS.ProcessEnv = options.nonInteractive
+    ? {
+        GIT_TERMINAL_PROMPT: '0',
+        ...(process.env.GIT_SSH_COMMAND ? {} : { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }),
+      }
+    : {};
   try {
     const { stdout } = await run(
       'git',
       ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
-      { cwd, env: { ...process.env, ...ENV } },
+      {
+        cwd,
+        env: { ...process.env, ...interactive, ...ENV },
+        ...(options.timeoutMs ? { timeout: options.timeoutMs } : {}),
+      },
     );
     return stdout.trim();
   } catch (error) {
-    throw new GitError(args, String((error as { stderr?: unknown }).stderr ?? ''));
+    const failure = error as { stderr?: unknown; killed?: boolean };
+    const stderr = String(failure.stderr ?? '');
+    throw new GitError(
+      args,
+      failure.killed ? `${stderr}\ngit wurde nach ${options.timeoutMs} ms abgebrochen` : stderr,
+    );
   }
 }

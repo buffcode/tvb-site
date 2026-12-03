@@ -1,7 +1,7 @@
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Editor } from './config.ts';
-import { git } from './git.ts';
+import { git, PUSH_OPTIONS, redactCredentials, type GitError } from './git.ts';
 
 /** Publishing is not possible; the message is German and safe to show. */
 export class PublishError extends Error {}
@@ -17,12 +17,49 @@ export class ContentRepo {
   readonly draftDir: string;
   readonly branch: string;
   private readonly editor: Editor;
+  private readonly remote: string | undefined;
+  private readonly pushOptions: typeof PUSH_OPTIONS;
+  /** Message of the last failed draft push; the next successful push clears it. */
+  syncError: string | undefined;
 
-  constructor(pocDir: string, editor: Editor) {
+  constructor(
+    pocDir: string,
+    editor: Editor,
+    options: { remote?: string | undefined; pushTimeoutMs?: number } = {},
+  ) {
     this.editor = editor;
     this.contentDir = join(pocDir, 'content');
     this.draftDir = join(pocDir, 'drafts', editor.slug);
     this.branch = `draft/${editor.slug}`;
+    this.remote = options.remote;
+    this.pushOptions = {
+      ...PUSH_OPTIONS,
+      timeoutMs: options.pushTimeoutMs ?? PUSH_OPTIONS.timeoutMs,
+    };
+  }
+
+  /** Writes the cause of a failed push to the server log (stderr), without credentials. */
+  private logPushFailure(what: string, error: unknown): void {
+    const cause = (error as Partial<GitError>).stderr?.trim();
+    process.stderr.write(
+      `Push (${what}) fehlgeschlagen${cause ? `: ${redactCredentials(cause)}` : ''}\n`,
+    );
+  }
+
+  /** Pushes the draft branch to the remote; a failure is remembered, the next push catches up (force). */
+  private async pushDraft(): Promise<void> {
+    if (!this.remote) return;
+    try {
+      await git(
+        this.contentDir,
+        ['push', '-q', '--force', this.remote, `${this.branch}:refs/heads/${this.branch}`],
+        this.pushOptions,
+      );
+      this.syncError = undefined;
+    } catch (error) {
+      this.syncError = error instanceof Error ? error.message : String(error);
+      this.logPushFailure(this.branch, error);
+    }
   }
 
   async hasDraft(): Promise<boolean> {
@@ -57,6 +94,7 @@ export class ContentRepo {
     }
     const author = `${this.editor.name} <${this.editor.email}>`;
     await git(this.draftDir, ['commit', '-q', '-m', message, '--author', author]);
+    await this.pushDraft();
     return this.head();
   }
 
@@ -130,12 +168,27 @@ export class ContentRepo {
         'Die Live-Seite hat sich inzwischen geändert. Bitte den Entwurf verwerfen und die Änderung neu anlegen.',
       );
     }
+    if (this.remote) {
+      try {
+        await git(
+          this.contentDir,
+          ['push', '-q', this.remote, `${head}:refs/heads/main`],
+          this.pushOptions,
+        );
+      } catch (error) {
+        this.logPushFailure('main', error);
+        throw new PublishError(
+          'Die Live-Seite auf GitHub hat sich geändert oder ist nicht erreichbar. Nichts wurde veröffentlicht; bitte später erneut versuchen.',
+        );
+      }
+    }
     await git(this.contentDir, ['merge', '--ff-only', '-q', head]);
   }
 
   async discard(): Promise<void> {
     await git(this.draftDir, ['reset', '--hard', '-q', 'main']);
     await git(this.draftDir, ['clean', '-fdq']);
+    await this.pushDraft();
   }
 
   /** Commit on live (`main`) for a hex id, or undefined if there is none or it is not on `main`. */

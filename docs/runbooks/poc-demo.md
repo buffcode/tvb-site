@@ -57,6 +57,12 @@ Claude Desktop unter Windows mit dem Repo in WSL: Node 26 muss in der Login-Shel
 
 Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-website`.
 
+## Online-Vorschau (optional)
+
+Mit `TVB_CONTENT_REMOTE` und `TVB_PAGES_HOST` schiebt der MCP-Server jeden Entwurf und jede Veröffentlichung nach
+`tvb-content` auf GitHub; Vorschau und Live-Seite liegen dann auf Cloudflare Pages statt auf 127.0.0.1.
+Einrichtung: `docs/runbooks/hosting-setup.md`. Die Upload-Seite bleibt lokal, `npm run poc` muss weiter laufen.
+
 ## Werkzeuge
 
 | Werkzeug | Zweck |

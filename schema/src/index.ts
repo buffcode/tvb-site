@@ -9,3 +9,4 @@ export { checkReferences, checkRequiredPages } from './references.ts';
 export * from './redirects.ts';
 export * from './navigation.ts';
 export * from './home.ts';
+export * from './pages.ts';
