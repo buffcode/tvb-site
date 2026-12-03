@@ -27,6 +27,13 @@ export const photoInputSchema = mediaInputSchema.extend({
   caption: z.string().optional(),
 });
 
+/** A gallery field: photos in display order; the list is replaced whole and `null` removes it. */
+export const galleryInputSchema = z
+  .array(photoInputSchema)
+  .describe(
+    'Fotogalerie (2 bis 30 Fotos) in Anzeigereihenfolge: je Foto { uploadId, alt, caption? } nach request_upload oder { file, alt, caption? } für eine vorhandene Datei. Die Liste wird ganz ersetzt; zum Umsortieren die vorhandenen Fotos mit file in neuer Reihenfolge senden. null entfernt die Galerie.',
+  );
+
 export type MediaInput = z.infer<typeof mediaInputSchema>;
 
 export interface MediaOptions {
@@ -38,6 +45,8 @@ export interface MediaOptions {
   kinds: MediaKind[];
   /** The entry's main media field is named `<id>.<ext>`, any other `<id>-<field>.<ext>`. */
   main?: boolean;
+  /** Exact file name without extension, e.g. `<id>-gallery-3`; overrides `main`. */
+  stem?: string;
 }
 
 export type ResolvedMedia =
@@ -190,7 +199,8 @@ export async function resolveMedia(
   if (!allowed(options.kinds, upload.ext)) {
     return { ok: false, message: `${options.field}: ${kindMessage(options.kinds)}` };
   }
-  const name = options.main ? options.entryId : `${options.entryId}-${options.field}`;
+  const name =
+    options.stem ?? (options.main ? options.entryId : `${options.entryId}-${options.field}`);
   const ref = `media/${name}.${upload.ext}`;
   // `media/<name>.*` may already be referenced by another entry whose file happens to have this
   // name (same id, or a file named after something else); replacing or deleting it would break it.

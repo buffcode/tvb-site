@@ -7,6 +7,7 @@ import {
 } from '@tvb/schema';
 import { readEntry, readRedirects } from './content-files.ts';
 import type { ToolContext } from './context.ts';
+import { galleryFiles, resolveGallery } from './gallery.ts';
 import { withoutRedirect } from './redirects.ts';
 import { mediaOwner, mediaRefs, resolveMedia, unusedMedia, type MediaKind } from './media.ts';
 import { fail, withNote, type ToolResult } from './result.ts';
@@ -25,6 +26,8 @@ export interface MediaRequest {
   main?: boolean;
   /** Store `{ file, alt, caption? }` instead of the plain `media/...` string. */
   photo?: boolean;
+  /** A list of photos (see resolveGallery), replaced whole; `null` removes the list. */
+  gallery?: boolean;
 }
 
 export interface MergeRequest {
@@ -122,6 +125,25 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const dropped: string[] = [];
   for (const media of request.media ?? []) {
     if (media.input === undefined) continue;
+    if (media.gallery) {
+      dropped.push(...galleryFiles(existing?.data[media.field]));
+      if (media.input === null) {
+        delete data[media.field];
+        continue;
+      }
+      const gallery = await resolveGallery(ctx, dir, {
+        owner: mediaOwner(collection, id),
+        entryId: id,
+        field: media.field,
+        input: media.input,
+      });
+      if (!gallery.ok) return fail(gallery.message);
+      extraFiles.push(...gallery.extraFiles);
+      removeFiles.push(...gallery.removeFiles);
+      uploads.push(...gallery.uploads);
+      data[media.field] = gallery.photos;
+      continue;
+    }
     if (media.input === null) {
       const old = existing?.data[media.field];
       const file = typeof old === 'string' ? old : (old as { file?: unknown } | undefined)?.file;

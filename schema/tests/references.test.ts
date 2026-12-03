@@ -21,6 +21,28 @@ async function issuesFor(files: Record<string, string>, options?: { withRequired
 }
 
 describe('reference integrity', () => {
+  it('reports unknown gallery files of news and pages and an unknown page image', async () => {
+    const gallery = [
+      'gallery:',
+      '  - { file: media/turnier-1.webp, alt: Anpfiff }',
+      '  - { file: media/turnier-2.webp, alt: Siegerehrung }',
+    ].join('\n');
+    const issues = await issuesFor({
+      'news/2026-11-01-turnier.md': `---\ntitle: Turnier\ndate: 2026-11-01\n${gallery}\n---\nText\n`,
+      'pages/geschichte.md': `---\ntitle: Geschichte\nimage: { file: media/heim.webp, alt: Vereinsheim }\n${gallery}\n---\nText\n`,
+    });
+    expect(issues.map(({ file, path }) => `${file} ${path}`)).toEqual([
+      'news/2026-11-01-turnier.md gallery.0.file',
+      'news/2026-11-01-turnier.md gallery.1.file',
+      'pages/geschichte.md image.file',
+      'pages/geschichte.md gallery.0.file',
+      'pages/geschichte.md gallery.1.file',
+    ]);
+    expect(issues[0]?.message).toBe(
+      'Verweis ins Leere: Datei "media/turnier-1.webp" gibt es nicht',
+    );
+  });
+
   it('reports unknown roles, venues and media of a team', async () => {
     expect(await issuesFor({ 'teams/damen-1.yaml': team })).toEqual([
       {

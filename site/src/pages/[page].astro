@@ -1,6 +1,8 @@
 ---
 import { renderMarkdown } from '@tvb/schema';
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import ContentPhoto from '../components/ContentPhoto.astro';
+import Gallery from '../components/Gallery.astro';
 import TextPage from '../layouts/TextPage.astro';
 import { getStore } from '../lib/content.ts';
 import { addHeadingAnchors } from '../lib/headings.ts';
@@ -32,7 +34,9 @@ const crumbs = page.section === 'club' ? [{ label: 'Verein' }, { label: page.tit
       </p>
     )
   }
+  {page.image && <ContentPhoto photo={page.image} />}
   <div class="markdown" set:html={html} />
+  <Gallery gallery={page.gallery} />
 </TextPage>
 
 <style>

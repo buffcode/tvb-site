@@ -115,7 +115,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Beitrag speichern',
       description:
-        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Mannschaften) erhalten; Listen werden ganz ersetzt.',
+        'Legt einen Beitrag für "Aktuelles" an (ohne id; Titel, Datum und Text nötig) oder ändert einen bestehenden (mit id). Beim Ändern bleiben nicht genannte Felder (Text, Foto, Galerie, Mannschaften) erhalten; Listen werden ganz ersetzt, auch die Galerie (gallery).',
       inputSchema: strictInput(saveNewsShape),
       annotations: write,
     },
@@ -236,7 +236,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Seite speichern',
       description:
-        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. updated (JJJJ-MM-TT) erscheint als „Stand“ unter dem Titel; bei Pflichtseiten nach jeder Änderung auf das heutige Datum setzen. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
+        'Legt eine Textseite an (ohne id) oder ändert eine bestehende (mit id). Der Text (Markdown) steht im Feld text; beim Ändern bleibt er ohne text erhalten. image zeigt ein Bild unter dem Titel, gallery eine Fotogalerie nach dem Text. updated (JJJJ-MM-TT) erscheint als „Stand“ unter dem Titel; bei Pflichtseiten nach jeder Änderung auf das heutige Datum setzen. Nicht genannte Felder bleiben erhalten; Listen werden ganz ersetzt.',
       inputSchema: strictInput(savePageShape),
       annotations: write,
     },

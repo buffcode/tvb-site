@@ -113,7 +113,10 @@ describe('MCP server', () => {
     expect(phoneSchema?.description).toContain('eigenen Wunsch');
     expect(client.getInstructions()).toContain('Telefonnummer');
     expect(client.getInstructions()).toContain(
-      'Ein optionales Feld entfernst du mit null. So entfernst du auch ein Foto (photo bzw. image null in save_person, save_team und save_news, image null im hero-Abschnitt von save_home); die Datei wird gelöscht, wenn nichts anderes sie verwendet. Logos (save_sponsor) und Dateien von Dokumenten (save_document) lassen sich nur ersetzen.',
+      'Fotogalerien (gallery in save_news und save_page, 2 bis 30 Fotos): für jedes Foto ein eigenes request_upload und danach view_upload, dann alle Fotos in einem Aufruf speichern, jedes mit eigener Bildbeschreibung alt. Die Liste wird ganz ersetzt: vorhandene Fotos mit file (siehe get_content) mitschicken, sonst fallen sie weg; zum Umsortieren dieselben file-Einträge in neuer Reihenfolge senden.',
+    );
+    expect(client.getInstructions()).toContain(
+      'Ein optionales Feld entfernst du mit null. So entfernst du auch ein Foto (photo bzw. image null in save_person, save_team, save_news und save_page, image null im hero-Abschnitt von save_home) und eine Fotogalerie (gallery null in save_news und save_page); die Datei wird gelöscht, wenn nichts anderes sie verwendet. Logos (save_sponsor) und Dateien von Dokumenten (save_document) lassen sich nur ersetzen.',
     );
     const eventTool = tools.find((tool) => tool.name === 'save_event');
     const eventField = (key: string) =>

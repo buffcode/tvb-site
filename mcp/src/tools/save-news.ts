@@ -1,7 +1,7 @@
 import { idSchema, newsSchema } from '@tvb/schema';
 import { z } from 'zod';
 import type { ToolContext } from '../context.ts';
-import { photoInputSchema } from '../media.ts';
+import { galleryInputSchema, photoInputSchema } from '../media.ts';
 import type { ToolResult } from '../result.ts';
 import { saveMerged } from '../save-merged.ts';
 import { slugify } from '../slug.ts';
@@ -29,13 +29,14 @@ export const saveNewsShape = {
     .describe(
       'Bild als { uploadId, alt } nach request_upload oder { file, alt } für eine vorhandene Datei; null entfernt das Bild',
     ),
+  gallery: galleryInputSchema.nullable().optional(),
 };
 
 export type SaveNewsInput = z.infer<z.ZodObject<typeof saveNewsShape>>;
 
 /** Creates a post (title, date and text are needed) or merges the given fields into an existing one. */
 export function saveNews(ctx: ToolContext, input: SaveNewsInput): Promise<ToolResult> {
-  const { id, text, image, ...fields } = input;
+  const { id, text, image, gallery, ...fields } = input;
   return saveMerged(ctx, {
     collection: 'news',
     id,
@@ -52,6 +53,9 @@ export function saveNews(ctx: ToolContext, input: SaveNewsInput): Promise<ToolRe
       typeof title === 'string' && typeof date === 'string'
         ? `${date}-${slugify(title, 50)}`
         : undefined,
-    media: [{ field: 'image', input: image, kinds: ['image'], main: true, photo: true }],
+    media: [
+      { field: 'image', input: image, kinds: ['image'], main: true, photo: true },
+      { field: 'gallery', input: gallery, kinds: ['image'], gallery: true },
+    ],
   });
 }

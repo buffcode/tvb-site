@@ -95,12 +95,19 @@ export const venueSchema = z.strictObject({
 });
 export type Venue = z.infer<typeof venueSchema>;
 
+/** Photo gallery of a post or page, shown as a grid after the text. */
+export const gallerySchema = z
+  .array(photoSchema)
+  .min(2, 'Eine Galerie braucht mindestens 2 Fotos')
+  .max(30, 'Eine Galerie hat höchstens 30 Fotos');
+
 export const newsSchema = z.strictObject({
   title: titleSchema,
   date: dateSchema,
   teams: idListSchema,
   departments: idListSchema,
   image: photoSchema.optional(),
+  gallery: gallerySchema.optional(),
   archived: archivedSchema,
 });
 export type News = z.infer<typeof newsSchema>;
@@ -207,6 +214,8 @@ export const pageSchema = z.strictObject({
   section: z.enum(['club', 'handball', 'support-association', 'prevention', 'legal']).optional(),
   /** Date of the last change to the text; the site shows it as "Stand" under the title. */
   updated: dateSchema.optional(),
+  image: photoSchema.optional(),
+  gallery: gallerySchema.optional(),
   order: orderSchema,
   archived: archivedSchema,
 });

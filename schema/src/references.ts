@@ -25,6 +25,13 @@ const one = (path: string, target: Target, value: string | undefined): Reference
 const many = (path: string, target: Target, values: readonly string[]): Reference[] =>
   values.map((value, index) => ({ path: `${path}.${index}`, target, value }));
 
+const galleryOf = (gallery: readonly { file: string }[] | undefined): Reference[] =>
+  (gallery ?? []).map((photo, index) => ({
+    path: `gallery.${index}.file`,
+    target: 'media',
+    value: photo.file,
+  }));
+
 const venuesOf = (slots: readonly { venue: string }[]): Reference[] =>
   slots.map((slot, index) => ({
     path: `trainingSlots.${index}.venue`,
@@ -85,6 +92,7 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
       ...many('teams', 'teams', n.teams),
       ...many('departments', 'departments', n.departments),
       ...one('image.file', 'media', n.image?.file),
+      ...galleryOf(n.gallery),
     ]);
   }
   for (const e of store.events) {
@@ -139,6 +147,10 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
     }
   }
   for (const p of store.pages) {
+    check(`pages/${p.id}.md`, [
+      ...one('image.file', 'media', p.image?.file),
+      ...galleryOf(p.gallery),
+    ]);
     if (RESERVED_PAGE_IDS.includes(p.id)) {
       issues.push({
         file: `pages/${p.id}.md`,

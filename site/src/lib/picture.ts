@@ -14,6 +14,19 @@ export const contentPicture = (photo: Photo): Picture => ({
   alt: photo.alt,
 });
 
+/** A gallery photo: its picture, the optional caption and the link to the full-size file. */
+export interface GalleryPicture extends Picture {
+  caption: string | undefined;
+  href: string;
+}
+
+export const galleryPictures = (gallery: readonly Photo[] | undefined): GalleryPicture[] =>
+  (gallery ?? []).map((photo) => ({
+    ...contentPicture(photo),
+    caption: photo.caption,
+    href: `/${photo.file}`,
+  }));
+
 /** Site-owned photos in public/img, shipped as <name>-800.webp and <name>-1200.webp. */
 export const sitePicture = (name: string, alt: string): Picture => ({
   src: `/img/${name}-800.webp`,

@@ -19,6 +19,9 @@ const team = {
   league: 'Regionalliga',
 };
 
+const photo = (n: number) => ({ file: `media/bild-${n}.webp`, alt: `Bild ${n}` });
+const photos = (count: number) => Array.from({ length: count }, (_, index) => photo(index + 1));
+
 describe('content types', () => {
   it('fills defaults for a minimal team', () => {
     const parsed = teamSchema.parse(team);
@@ -74,6 +77,40 @@ describe('content types', () => {
     expect(pageSchema.safeParse({ title: 'Impressum', updated: '2026-12-03' }).success).toBe(true);
     expect(pageSchema.safeParse({ title: 'Impressum', updated: '03.12.2026' }).success).toBe(false);
     expect(pageSchema.safeParse({ title: 'Impressum', updated: '2026-02-30' }).success).toBe(false);
+  });
+
+  it('accepts a gallery of 2 to 30 photos on news and pages', () => {
+    const news = { title: 'Turnier', date: '2026-11-01' };
+    for (const schema of [newsSchema, pageSchema] as const) {
+      const base = schema === newsSchema ? news : { title: 'Geschichte' };
+      expect(schema.safeParse(base).success).toBe(true);
+      expect(schema.safeParse({ ...base, gallery: photos(2) }).success).toBe(true);
+      expect(schema.safeParse({ ...base, gallery: photos(30) }).success).toBe(true);
+      const one = schema.safeParse({ ...base, gallery: photos(1) });
+      expect(one.error?.issues[0]?.message).toBe('Eine Galerie braucht mindestens 2 Fotos');
+      const many = schema.safeParse({ ...base, gallery: photos(31) });
+      expect(many.error?.issues[0]?.message).toBe('Eine Galerie hat höchstens 30 Fotos');
+      const noAlt = schema.safeParse({ ...base, gallery: [photo(1), { file: 'media/x.webp' }] });
+      expect(noAlt.error?.issues[0]?.path).toEqual(['gallery', 1, 'alt']);
+      const pdf = schema.safeParse({
+        ...base,
+        gallery: [photo(1), { file: 'media/x.pdf', alt: 'PDF' }],
+      });
+      expect(pdf.success).toBe(false);
+      const caption = schema.safeParse({
+        ...base,
+        gallery: [photo(1), { ...photo(2), caption: 'Siegerehrung' }],
+      });
+      expect(caption.success).toBe(true);
+    }
+  });
+
+  it('accepts an optional image on pages with an alt text', () => {
+    const image = { file: 'media/geschichte.webp', alt: 'Vereinsheim 1912' };
+    expect(pageSchema.safeParse({ title: 'Geschichte', image }).success).toBe(true);
+    expect(pageSchema.safeParse({ title: 'Geschichte', image: { file: image.file } }).success).toBe(
+      false,
+    );
   });
 
   it('requires an image as sponsor logo', () => {
