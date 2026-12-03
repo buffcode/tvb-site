@@ -17,8 +17,11 @@ import { visibleNotices } from '../lib/notices.ts';
 import { SITE_NAME, today } from '../lib/site.ts';
 
 const store = await getStore();
-const sections = visibleSections(homeSections(store), today());
-const notices = visibleNotices(store, today(), { global: true });
+const day = today();
+const sections = visibleSections(homeSections(store), day);
+const notices = visibleNotices(store, day, { global: true });
+// Global notices go right below a leading hero, so its h1 stays the first heading; else on top.
+const noticesAfterHero = sections[0]?.type === 'hero';
 const exclude = excludedEventIds(store, sections);
 
 // A series section right below the hero is shown inside the hero area, as the tournament block always was.
@@ -46,7 +49,7 @@ const blocks = sections.map((section, index) => ({ section, index })).reduce<
 <Base title={SITE_NAME} description="Handball und mehr in Oberhausen-Biefang: Mannschaften, Training, Termine und Aktuelles.">
   {needsHiddenHeading(sections) && <h1 class="dp-visually-hidden">{SITE_NAME}</h1>}
   {
-    notices.length > 0 && (
+    !noticesAfterHero && notices.length > 0 && (
       <div class="wrap">
         <div class="sec notices">
           <Notices notices={notices} />
@@ -55,12 +58,19 @@ const blocks = sections.map((section, index) => ({ section, index })).reduce<
     )
   }
   {
-    blocks.map((block) => (
+    blocks.map((block, position) => (
       <>
         {block.hero?.type === 'hero' && (
           <HomeHero section={block.hero} store={store}>
             {block.inHero?.type === 'series' && <HomeSeries section={block.inHero} store={store} />}
           </HomeHero>
+        )}
+        {position === 0 && noticesAfterHero && notices.length > 0 && (
+          <div class="wrap">
+            <div class="sec notices">
+              <Notices notices={notices} />
+            </div>
+          </div>
         )}
         {block.rest.length > 0 && (
           <div class="wrap">

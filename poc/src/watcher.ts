@@ -26,7 +26,10 @@ const berlinFormat = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-/** Calendar day in Berlin as JJJJ-MM-TT, like `today()` of the site. */
+/**
+ * Calendar day in Berlin as JJJJ-MM-TT. Twin of `today()` in site/src/lib/site.ts, which decides
+ * what a build shows; poc does not import the site, so keep both formats in step.
+ */
 export const berlinDate = (now: Date): string => berlinFormat.format(now);
 
 /**

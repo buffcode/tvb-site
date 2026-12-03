@@ -128,7 +128,7 @@ Neu beginnen: `npm run poc` stoppen, `npm run poc:init -- --reset`, wieder start
 ## Grenzen des Proof of Concept
 
 - Es arbeitet immer nur eine Person gleichzeitig.
-- Die Vorschau zeigt den zuletzt gebauten Entwurf.
+- Die Vorschau zeigt den zuletzt bearbeiteten Entwurf.
 - Ein fehlgeschlagener Build wird erst nach der nächsten Änderung, am nächsten Tag oder nach einem
   Neustart von `npm run poc` wiederholt.
 - Live und jede Vorschau werden einmal neu gebaut, wenn in Berlin ein neuer Tag beginnt, damit

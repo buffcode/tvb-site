@@ -1,0 +1,6 @@
+title: Vereinsheim geschlossen
+text: Das Vereinsheim bleibt **bis auf Weiteres** zu.
+tone: warning
+from: 2020-01-01
+scope:
+  global: true

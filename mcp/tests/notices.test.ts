@@ -161,6 +161,20 @@ describe('notice references on rename and archive', () => {
     expect(await git(repo.draftDir, ['rev-parse', 'HEAD'])).toBe(before);
   });
 
+  it('marks expired notices in the refusal and suggests archiving them first', async () => {
+    const { ctx } = await createTestPoc();
+    await saveNotice(ctx, { ...scoped, to: '2020-12-31' });
+    await saveNotice(ctx, { ...scoped, title: 'Noch offen', to: '2099-12-31' });
+    const result = await archiveContent(ctx, { collection: 'teams', id: 'damen-1' });
+    expect(result.isError).toBe(true);
+    const message = text(result);
+    expect(message).toContain('- Hinweis „Alles zu“ (alles-zu), abgelaufen am 31.12.2020\n');
+    expect(message).toContain('- Hinweis „Noch offen“ (noch-offen)\n');
+    expect(message).toContain(
+      'Abgelaufene Hinweise zeigt die Website nicht mehr; archiviere sie zuerst (archive_content mit collection notices).',
+    );
+  });
+
   it('archives it once the notice is archived', async () => {
     const { ctx } = await createTestPoc();
     await saveNotice(ctx, scoped);

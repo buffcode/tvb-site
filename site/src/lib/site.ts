@@ -70,7 +70,7 @@ const berlinDate = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-/** Build date as JJJJ-MM-TT in Berlin; views that hide past events and expired notices compare against it. */
+/** Build date as JJJJ-MM-TT in Berlin; views that hide past events and expired notices compare against it. Twin: `berlinDate` in poc/src/watcher.ts (daily rebuild). */
 export const today = (now: Date = new Date()): string => berlinDate.format(now);
 
 const euroFormat = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });

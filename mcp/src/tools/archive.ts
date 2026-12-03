@@ -72,25 +72,48 @@ async function lastOfSeriesUsages(dir: string, id: string, series: unknown): Pro
   return usages;
 }
 
-/** Collections an active notice may point to (its `scope` lists). */
+/** Collections a notice may point to (its `scope` lists). */
 const NOTICE_SCOPES: readonly CollectionName[] = ['teams', 'departments', 'venues'];
 
-/** Active notices whose scope lists entry `id` of `collection`, as „Hinweis „title“ (id)“. */
+const berlinFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Berlin',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** "2020-12-31" → "31.12.2020" */
+const germanDate = (iso: string): string => iso.split('-').toReversed().join('.');
+
+interface NoticeUsage {
+  text: string;
+  expired: boolean;
+}
+
+/**
+ * Notices that are not archived and whose scope lists entry `id` of `collection`, as
+ * „Hinweis „title“ (id)“; a notice past its `to` (Berlin date, as the site decides) is marked.
+ */
 async function noticeUsages(
   dir: string,
   collection: CollectionName,
   id: string,
-): Promise<string[]> {
+): Promise<NoticeUsage[]> {
   if (!NOTICE_SCOPES.includes(collection)) return [];
-  const usages: string[] = [];
+  const today = berlinFormat.format(new Date());
+  const usages: NoticeUsage[] = [];
   for (const noticeId of await listIds(dir, 'notices')) {
     const notice = await readEntry(dir, 'notices', noticeId);
     if (!notice || notice.data.archived === true) continue;
     const scope = notice.data.scope as Record<string, unknown> | undefined;
     const ids = scope?.[collection];
-    if (Array.isArray(ids) && ids.includes(id)) {
-      usages.push(`Hinweis „${String(notice.data.title)}“ (${noticeId})`);
-    }
+    if (!Array.isArray(ids) || !ids.includes(id)) continue;
+    const to = notice.data.to;
+    const expired = typeof to === 'string' && to < today;
+    usages.push({
+      text: `Hinweis „${String(notice.data.title)}“ (${noticeId})${expired ? `, abgelaufen am ${germanDate(to)}` : ''}`,
+      expired,
+    });
   }
   return usages;
 }
@@ -125,8 +148,11 @@ export async function archiveContent(
     const notices = await noticeUsages(dir, collection, id);
     if (notices.length > 0) {
       return fail(
-        `${collections[collection].label} "${id}" kann noch nicht archiviert werden, diese Hinweise zeigen noch darauf:\n` +
-          notices.map((usage) => `- ${usage}`).join('\n') +
+        `${collections[collection].label} "${id}" kann noch nicht archiviert werden, diese nicht archivierten Hinweise zeigen noch darauf:\n` +
+          notices.map((usage) => `- ${usage.text}`).join('\n') +
+          (notices.some((usage) => usage.expired)
+            ? '\nAbgelaufene Hinweise zeigt die Website nicht mehr; archiviere sie zuerst (archive_content mit collection notices).'
+            : '') +
           '\nNimm den Eintrag zuerst aus dem Bereich (scope) des Hinweises (save_notice) oder archiviere den Hinweis (archive_content mit collection notices), dann archiviere den Eintrag.',
       );
     }
