@@ -40,8 +40,13 @@ gh repo create <owner>/tvb-content --private --source ../tvb-content --push
 ```bash
 npx wrangler login          # öffnet den Browser; mit dem meeva-Konto anmelden und „Allow“ klicken
 npx wrangler whoami         # zeigt Konto und Account-ID; die ID für Schritt 5 notieren
-npx wrangler pages project create tvb-site --production-branch main
+npx wrangler pages project create tvb-site --production-branch main --force
 ```
+
+`--force` ist hier nötig und nur einmal: Wrangler leitet `pages project create` sonst auf das neue „Pages als Teil
+von Workers“ um, und diese Umleitung scheitert im Workspace-Repo („application detection … root of a workspace“).
+Wir brauchen das klassische Pages (Direkt-Upload, Vorschau pro Branch, Access für Vorschauen). Alle späteren Befehle,
+auch `pages deploy` im Workflow, laufen danach ohne `--force` direkt gegen das Projekt.
 
 Die Ausgabe nennt die Adresse des Projekts, meist `tvb-site.pages.dev`. Ist der Name schon vergeben,
 hängt Cloudflare eine Endung an (z. B. `tvb-site-abc.pages.dev`); genau diese Adresse ist `<host>`.
@@ -53,11 +58,14 @@ Cloudflare-Dashboard → rechts oben Profil → My Profile → API Tokens → Cr
 - Permissions: `Account` · `Cloudflare Pages` · `Edit`. Sonst nichts.
 - Account Resources: nur das meeva-Konto.
 - Token kopieren, er wird nur einmal angezeigt.
+- Ablauf notieren: Cloudflare schlägt ein Jahr vor (eingerichteter Token: gültig bis 03.12.2027). Vor Ablauf einen neuen
+  Token anlegen und mit `gh secret set CLOUDFLARE_API_TOKEN` ersetzen, sonst schlagen alle Builds beim Hochladen fehl.
+- Den Token nie in einen Chat oder ein Ticket kopieren; er geht nur in Schritt 5 an GitHub.
 
 ## 5. Secrets und Variablen in `tvb-content`
 
 ```bash
-gh secret set CLOUDFLARE_API_TOKEN --repo <owner>/tvb-content     # Token aus Schritt 4 einfügen
+gh secret set CLOUDFLARE_API_TOKEN --repo <owner>/tvb-content     # in einem eigenen Terminal: fragt den Token verdeckt ab
 gh secret set CLOUDFLARE_ACCOUNT_ID --repo <owner>/tvb-content    # Account-ID aus Schritt 3
 gh variable set SITE_REPOSITORY --repo <owner>/tvb-content --body <owner>/tvb-site
 gh variable set PAGES_PROJECT --repo <owner>/tvb-content --body tvb-site
@@ -72,13 +80,26 @@ Ersten Build anstoßen: `gh workflow run build --repo <owner>/tvb-content --ref 
 
 ## 6. Vorschauen hinter eine Anmeldung legen
 
-Cloudflare-Dashboard → Workers & Pages → `tvb-site` → Settings → General → „Access policy“ → Enable.
-Cloudflare legt dafür eine Access-Anwendung für alle Vorschau-Adressen (`*.<host>`) an.
+Falls Zero Trust im Konto noch nie benutzt wurde: https://one.dash.cloudflare.com öffnen, Team-Namen wählen
+(erscheint auf der Anmeldeseite) und den Plan **Free** (bis 50 Personen) nehmen.
 
-Zero Trust → Access → Applications → die neue Anwendung → Edit:
-- Policies: eine Policy „Redaktion“, Action `Allow`, Include `Emails` mit den freigegebenen Adressen.
-- Authentication: Login-Methode `One-time PIN`.
-- Session Duration: `1 month`.
+Cloudflare-Dashboard → Workers & Pages → `tvb-site` → Einstellungen → Allgemeines → **Vorschau-Zugriff** → aktivieren.
+Cloudflare legt dafür die Access-Anwendung „tvb-site - Cloudflare Pages“ für alle Vorschau-Adressen (`*.<host>`)
+und die Richtlinie „Cloudflare Pages Preview URLs“ an. Anmeldeseite: `tvb-site-pages.cloudflareaccess.com`.
+
+Zero Trust → Access → Richtlinien → „Cloudflare Pages Preview URLs“ → Bearbeiten:
+- Aktion `Allow`, Einschließen → `Emails`: **jede Adresse einzeln eintippen und mit Enter bestätigen**, sodass je Adresse
+  ein eigenes Kästchen entsteht. Mehrere Adressen in einem Feld (mit Komma) gelten als eine einzige, falsche Adresse.
+- Danach mit dem Richtlinien-Test prüfen: die Adresse muss „Allowed“ ergeben.
+- Login-Methode `One-time PIN` (Zero Trust → Einstellungen → Authentifizierung).
+- Sitzungsdauer der Anwendung: `1 month`.
+
+Gegenprobe: `curl -sI https://draft-<name>.<host>/` antwortet mit `302` auf die Anmeldeseite, `curl -sI https://<host>/` mit `200`.
+
+**Kein Code per E-Mail?** Für Adressen, die die Richtlinie nicht erlaubt, zeigt die Anmeldeseite trotzdem die Code-Eingabe,
+verschickt aber nichts. Taucht in der Nachrichtenablaufverfolgung des eigenen Mailservers gar keine Mail von Cloudflare auf,
+liegt es an der Richtlinie (Schreibweise, Kästchen), nicht am Postfach. Kommt die Mail dagegen in der Ablaufverfolgung vor,
+den Absender `noreply@notify.cloudflare.com` beim Mailserver erlauben.
 
 Die Live-Seite `https://<host>/` bleibt öffentlich.
 
@@ -105,16 +126,31 @@ Generate new token.
 - Permissions: `Contents` · `Read and write`. **Kein** `Workflows`; GitHub lehnt dann jeden Push ab, der Workflow-Dateien ändert.
 - Ablauf: 90 Tage.
 
-Den Token im Git-Credential-Speicher hinterlegen und die Remote-Adresse per HTTPS angeben
-(`https://github.com/<owner>/tvb-content.git`). Beim ersten Push fragt Git nach Benutzername (`<owner>`) und Passwort (Token).
-Der MCP-Server selbst fragt nie nach: ohne gespeicherten Token schlägt der Push nach höchstens 30 Sekunden fehl,
-und `get_preview` meldet das.
+Ist `gh` als Git-Anmeldung für github.com eingerichtet (`git config --global --get-all credential.https://github.com.helper`),
+würde Git sonst mit dem vollen `gh`-Zugang schieben. Deshalb bekommt nur `.poc/content` eine eigene Anmeldedatei:
+
+```bash
+git -C .poc/content config --local --add credential.https://github.com.helper ""
+git -C .poc/content config --local --add credential.https://github.com.helper "store --file=$HOME/.config/tvb-content/git-credentials"
+git -C .poc/content config --local credential.https://github.com.useHttpPath true
+mkdir -p ~/.config/tvb-content && chmod 700 ~/.config/tvb-content
+```
+
+Den Token in einem eigenen Terminal speichern (wird verdeckt abgefragt):
+
+```bash
+read -rs T; printf 'https://<owner>:%s@github.com/<owner>/tvb-content.git\n' "$T" > ~/.config/tvb-content/git-credentials; chmod 600 ~/.config/tvb-content/git-credentials; unset T
+```
+
+Prüfen: `GIT_TERMINAL_PROMPT=0 git -C .poc/content push --dry-run origin main` meldet „Everything up-to-date“.
+Der MCP-Server fragt nie nach: ohne gespeicherten Token schlägt der Push nach höchstens 30 Sekunden fehl,
+und `get_preview` meldet das. Der Token läuft nach 90 Tagen ab; dann neu anlegen und die Datei neu schreiben.
 
 Dann in der MCP-Konfiguration zwei Variablen ergänzen (Claude Code):
 
 ```bash
-claude mcp remove tvb-website
-claude mcp add tvb-website \
+claude mcp remove tvb-website -s local
+claude mcp add tvb-website -s local \
   --env TVB_EDITOR='Erika Muster <erika@example.org>' \
   --env TVB_CONTENT_REMOTE='https://github.com/<owner>/tvb-content.git' \
   --env TVB_PAGES_HOST='<host>' \
@@ -131,8 +167,9 @@ Ab jetzt:
 
 ## 8. Person freischalten oder sperren (Admin)
 
-Zero Trust → Access → Applications → Vorschau-Anwendung von `tvb-site` → Policies → „Redaktion“ → Edit →
-bei `Emails` die Adresse hinzufügen oder entfernen → Save. Wirkt bei der nächsten Anmeldung.
+Zero Trust → Access → Richtlinien → „Cloudflare Pages Preview URLs“ → Bearbeiten → bei `Emails` die Adresse als
+eigenes Kästchen hinzufügen (eintippen, Enter) oder entfernen → Speichern → mit dem Richtlinien-Test prüfen.
+Wirkt bei der nächsten Anmeldung.
 
 ## Prüfen
 
