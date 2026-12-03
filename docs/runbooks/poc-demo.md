@@ -79,7 +79,7 @@ Danach Claude Desktop neu starten. Unter "Suchen und Werkzeuge" erscheint `tvb-w
 | `save_page` | Textseite anlegen oder ändern; `seoTitle`/`seoDescription` für Suchmaschinen |
 | `request_upload` | Upload-Link für Foto oder PDF |
 | `view_upload` | Hochgeladenes Foto ansehen (kleine Vorschau als Bild), bevor Claude die Bildbeschreibung schreibt; bei PDFs nur ein Hinweis |
-| `check_accessibility` | Barrierefreiheit prüfen (Entwurf, sonst live; ändert nichts): Bildbeschreibungen von Fotos, Galerien und Startseiten-Bildern, leere oder übersprungene Überschriften, Linktexte (nackte Adresse, „hier“/„mehr“, über 100 Zeichen), Bilder im Text ohne Beschreibung; je Eintrag mit dem Werkzeug zum Beheben |
+| `check_accessibility` | Barrierefreiheit prüfen (Entwurf, sonst live; ändert nichts): Bildbeschreibungen von Fotos, Galerien und Startseiten-Bildern, leere oder übersprungene Überschriften, Linktexte (nackte Adresse, „hier“/„mehr“, über 100 Zeichen), Bilder im Text (zeigt die Website nicht); je Eintrag mit dem Werkzeug zum Beheben |
 | `publish_draft` | Entwurf live schalten (nur nach Zustimmung) |
 | `discard_draft` | Entwurf verwerfen |
 | `discard_entry` | Änderungen an einem einzelnen Eintrag (samt Fotos und PDFs) zurücknehmen; der Rest des Entwurfs bleibt |

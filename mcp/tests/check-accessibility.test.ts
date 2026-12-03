@@ -31,7 +31,7 @@ describe('altTextProblem', () => {
   });
 
   it('reports generic words and the file name, with or without extension and case', () => {
-    for (const alt of ['Bild', 'foto', 'Image', 'PHOTO', 'Logo', 'Foto.']) {
+    for (const alt of ['Bild', 'foto', 'Image', 'PHOTO', 'Logo', 'Foto.', 'Bild 1', 'Foto 3']) {
       expect(altTextProblem(alt, 'media/a.webp'), alt).toBe(
         `„${alt}“ sagt nicht, was zu sehen ist`,
       );
@@ -186,5 +186,84 @@ describe('check_accessibility', () => {
     expect(answer).toContain('Seite „Im Entwurf“ (pages/im-entwurf):');
     expect(answer).not.toContain('nur-live');
     expect(answer).not.toContain('pages/alt');
+  });
+
+  it('starts the heading levels of field and home texts below the heading the site puts above them', async () => {
+    const { ctx, contentDir } = await createTestPoc();
+    await put(
+      contentDir,
+      'departments/tischtennis.yaml',
+      'name: Tischtennis\ndescription: "### Training\\n\\nText\\n\\n### Halle\\n\\n##### Anfahrt"\n',
+    );
+    await put(
+      contentDir,
+      'home.yaml',
+      [
+        'sections:',
+        '  - type: hero',
+        '    title: Willkommen',
+        '    text: "### Zu tief"',
+        '  - type: join',
+        '    title: Mitmachen',
+        '    text: "### Probetraining"',
+        '    button: { label: Training, target: "area:trainingszeiten" }',
+        '',
+      ].join('\n'),
+    );
+    const answer = resultText(await checkAccessibility(ctx));
+    expect(answer).toMatch(/: 2 Hinweise in 2 Einträgen\./);
+    expect(answer).toContain(
+      '- Feld description: Überschrift „Anfahrt“ (#####) überspringt eine Ebene: auf ### folgt höchstens ####.',
+    );
+    expect(answer).not.toContain('„Training“');
+    expect(answer).toContain(
+      '- Abschnitt 1 (hero), Text: Überschrift „Zu tief“ (###) überspringt eine Ebene: auf den Seitentitel folgt ##, nicht ###.',
+    );
+    expect(answer).not.toContain('Probetraining');
+  });
+
+  it('skips notices that have ended', async () => {
+    const { ctx, contentDir } = await createTestPoc();
+    await put(
+      contentDir,
+      'notices/vorbei.yaml',
+      'title: Vorbei\ntext: "[hier](/hallen/)"\nto: 2000-01-01\nscope:\n  global: true\n',
+    );
+    expect(resultText(await checkAccessibility(ctx))).toContain('keine Hinweise');
+  });
+
+  it('says when home.yaml cannot be read instead of skipping it silently', async () => {
+    const { ctx, contentDir } = await createTestPoc();
+    await put(contentDir, 'home.yaml', 'sections: [\n');
+    const answer = resultText(await checkAccessibility(ctx));
+    expect(answer).toContain('keine Hinweise');
+    expect(answer).toMatch(
+      /\nhome\.yaml ist nicht lesbar, die Startseite wurde nicht geprüft: .+\. Mit get_home den Fehler ansehen\.$/,
+    );
+  });
+
+  it('notes home texts that link to a scheduled post', async () => {
+    const { ctx, contentDir } = await createTestPoc();
+    await put(
+      contentDir,
+      'news/2099-12-24-weihnachten.md',
+      '---\ntitle: Weihnachten\ndate: 2099-12-24\npublishAt: 2099-12-24\n---\nText\n',
+    );
+    await put(
+      contentDir,
+      'home.yaml',
+      [
+        'sections:',
+        '  - type: notice',
+        '    title: Bald',
+        '    text: "Lies den [Weihnachtsgruß](/aktuelles/2099-12-24-weihnachten/)."',
+        '',
+      ].join('\n'),
+    );
+    const answer = resultText(await checkAccessibility(ctx));
+    expect(answer).toContain('keine Hinweise');
+    expect(answer).toContain(
+      'Hinweis: Startseite, Abschnitt 1 (notice) verlinkt auf den geplanten Beitrag 2099-12-24-weihnachten; der Link führt bis 24.12.2099 ins Leere.',
+    );
   });
 });

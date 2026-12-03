@@ -25,6 +25,22 @@ function scheduledDate(post: RawEntry | undefined, today: string): string | unde
 const note = (label: string, postId: string, date: string): string =>
   `Hinweis: ${label} verlinkt auf den geplanten Beitrag ${postId}; der Link führt bis ${germanDate(date)} ins Leere.`;
 
+/** Notes for links in `text` (labelled `label`) to posts that are still scheduled. */
+export async function scheduledLinkNotesIn(
+  dir: string,
+  label: string,
+  text: string,
+): Promise<string[]> {
+  const today = berlinToday();
+  const notes: string[] = [];
+  const ids = new Set([...text.matchAll(POST_LINK)].flatMap((match) => match[1] ?? []));
+  for (const postId of ids) {
+    const date = scheduledDate(await readEntry(dir, 'news', postId), today);
+    if (date) notes.push(note(label, postId, date));
+  }
+  return notes;
+}
+
 /**
  * Notes for links that lead nowhere on the live site until a scheduled post appears: links of the
  * saved entry to scheduled posts and, for a scheduled post, links of other entries to it.

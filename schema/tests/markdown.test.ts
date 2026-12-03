@@ -157,16 +157,36 @@ describe('markdownAccessibility', () => {
     expect(markdownAccessibility('[Mehr zum Turnier](/jugendturnier/)')).toEqual([]);
   });
 
-  it('reports images without alt text and ignores code', () => {
+  it('reports every image, with or without alt text, because the site does not show them', () => {
     expect(
       markdownAccessibility(
         'Vorher\n\n![](https://example.org/bild.jpg)\n\n![Halle von außen](/media/halle.jpg)',
       ),
     ).toEqual([
       'Bild ohne Bildbeschreibung (https://example.org/bild.jpg): Bilder im Text zeigt die Website nicht an. Das Bild entfernen und als Foto (image oder gallery) mit Bildbeschreibung alt speichern',
+      'Bild „Halle von außen“ (/media/halle.jpg): Bilder im Text zeigt die Website nicht an. Das Bild entfernen und als Foto (image oder gallery) mit Bildbeschreibung alt speichern',
     ]);
-    expect(
-      markdownAccessibility('Beispiel: `![](x.jpg)` und `[hier](/a/)`\n\n```\n![](y.jpg)\n# \n```'),
-    ).toEqual([]);
+  });
+
+  it('reads backticks and fences as text, as the site renders them', () => {
+    expect(markdownAccessibility('Siehe [`Anmeldeformular`](/mitglied-werden/)')).toEqual([]);
+    expect(markdownAccessibility('```\n### Training\n```')).toEqual([
+      'Überschrift „Training“ (###) überspringt eine Ebene: auf den Seitentitel folgt ##, nicht ###',
+    ]);
+  });
+
+  it('reports link texts that are only a domain', () => {
+    expect(markdownAccessibility('[tvbiefang1912.de](https://www.tvbiefang1912.de/)')).toEqual([
+      'Linktext „tvbiefang1912.de“ ist nur die Adresse: einen Text wählen, der das Ziel nennt, z. B. „Anmeldeformular“',
+    ]);
+    expect(markdownAccessibility('[z. B. Anmeldung](/a/) und [Abs. 2](/b/)')).toEqual([]);
+  });
+
+  it('starts the heading levels below the heading the site puts above the text', () => {
+    expect(markdownAccessibility('### Anfahrt', 2)).toEqual([]);
+    expect(markdownAccessibility('## Anfahrt', 2)).toEqual([]);
+    expect(markdownAccessibility('#### Anfahrt', 2)).toEqual([
+      'Überschrift „Anfahrt“ (####) überspringt eine Ebene: auf die Überschrift darüber (##) folgt ###, nicht ####',
+    ]);
   });
 });

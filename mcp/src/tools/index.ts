@@ -280,7 +280,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Barrierefreiheit prüfen',
       description:
-        'Prüft alle nicht archivierten Inhalte (Entwurf, sonst Live-Seite) auf Barrieren: fehlende, zu kurze oder nichtssagende Bildbeschreibungen (alt) bei Fotos, Galerien und Bildern der Startseite, leere oder übersprungene Überschriften, Links mit nackter Adresse, „hier“/„mehr“ oder über 100 Zeichen, Bilder im Text ohne Beschreibung. Nennt je Eintrag die Funde und das Werkzeug zum Beheben. Ändert nichts.',
+        'Prüft alle nicht archivierten Inhalte (Entwurf, sonst Live-Seite) auf Barrieren: fehlende, zu kurze oder nichtssagende Bildbeschreibungen (alt) bei Fotos, Galerien und Bildern der Startseite, leere oder übersprungene Überschriften, Links mit nackter Adresse, „hier“/„mehr“ oder über 100 Zeichen, Bilder im Text. Nennt je Eintrag die Funde und das Werkzeug zum Beheben. Ändert nichts.',
       inputSchema: strictInput(),
       annotations: read,
     },

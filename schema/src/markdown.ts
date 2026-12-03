@@ -99,8 +99,11 @@ const accessibilityParser = new MarkdownIt('zero', {
 const GENERIC_LINK_WORDS = new Set(['hier', 'mehr', 'klicken', 'klick', 'link', 'sie', 'bitte']);
 const MAX_LINK_TEXT = 100;
 
+// A domain such as „tvbiefang1912.de“, with an optional path; „z. B.“ or „Abs. 2“ do not match.
+const DOMAIN = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i;
+
 function isBareAddress(text: string, href: string): boolean {
-  return text === href || /^(?:https?:\/\/|www\.)\S+$/i.test(text);
+  return text === href || /^(?:https?:\/\/|www\.)\S+$/i.test(text) || DOMAIN.test(text);
 }
 
 function isGenericLinkText(text: string): boolean {
@@ -125,15 +128,37 @@ function linkTextProblem(text: string, href: string): string | undefined {
   return undefined;
 }
 
+const IMAGE_ADVICE =
+  'Bilder im Text zeigt die Website nicht an. Das Bild entfernen und als Foto (image oder gallery) mit Bildbeschreibung alt speichern';
+
+function skipMessage(
+  content: string,
+  markup: string,
+  level: number,
+  parentLevel: number,
+  first: boolean,
+): string {
+  const expected = '#'.repeat(level + 1);
+  if (!first) {
+    return `Überschrift „${content}“ (${markup}) überspringt eine Ebene: auf ${'#'.repeat(level)} folgt höchstens ${expected}`;
+  }
+  return parentLevel === 1
+    ? `Überschrift „${content}“ (${markup}) überspringt eine Ebene: auf den Seitentitel folgt ${expected}, nicht ${markup}`
+    : `Überschrift „${content}“ (${markup}) überspringt eine Ebene: auf die Überschrift darüber (${'#'.repeat(parentLevel)}) folgt ${expected}, nicht ${markup}`;
+}
+
 /**
  * Accessibility findings of a Markdown text, in German with what to do: empty headings, headings
- * that skip a level (the page title counts as level 1), links whose text is empty, a bare address,
- * a generic phrase or longer than 100 characters, and images without alt text. Code is ignored.
+ * that skip a level, links whose text is empty, a bare address or domain, a generic phrase or
+ * longer than 100 characters, and images (the site does not show them). `parentLevel` is the level
+ * of the heading the site puts above the text: 1 (page title) for bodies, 2 inside a section.
+ * Backticks and fences are read as text, as the site renders them.
  */
-export function markdownAccessibility(text: string): string[] {
+export function markdownAccessibility(text: string, parentLevel = 1): string[] {
   const findings: string[] = [];
-  const tokens = accessibilityParser.parse(withoutCode(text), {});
-  let level = 1;
+  const tokens = accessibilityParser.parse(text, {});
+  let level = parentLevel;
+  let first = true;
   tokens.forEach((token, index) => {
     if (token.type === 'heading_open') {
       const current = Number(token.tag.slice(1));
@@ -143,14 +168,10 @@ export function markdownAccessibility(text: string): string[] {
           `Leere Überschrift (${token.markup}): Text ergänzen oder die Zeile entfernen`,
         );
       } else if (current > level + 1) {
-        const expected = '#'.repeat(level + 1);
-        findings.push(
-          level === 1
-            ? `Überschrift „${content}“ (${token.markup}) überspringt eine Ebene: auf den Seitentitel folgt ${expected}, nicht ${token.markup}`
-            : `Überschrift „${content}“ (${token.markup}) überspringt eine Ebene: auf ${'#'.repeat(level)} folgt höchstens ${expected}`,
-        );
+        findings.push(skipMessage(content, token.markup, level, parentLevel, first));
       }
       level = current;
+      first = false;
     }
     if (token.type !== 'inline' || !token.children) return;
     let link: { href: string; text: string } | undefined;
@@ -162,13 +183,15 @@ export function markdownAccessibility(text: string): string[] {
         if (problem) findings.push(problem);
         link = undefined;
       } else if (child.type === 'image') {
-        if (!child.content.trim()) {
-          findings.push(
-            `Bild ohne Bildbeschreibung (${String(child.attrGet('src') ?? '')}): Bilder im Text zeigt die Website nicht an. Das Bild entfernen und als Foto (image oder gallery) mit Bildbeschreibung alt speichern`,
-          );
-        }
+        const src = String(child.attrGet('src') ?? '');
+        const alt = child.content.trim();
+        findings.push(
+          alt
+            ? `Bild „${alt}“ (${src}): ${IMAGE_ADVICE}`
+            : `Bild ohne Bildbeschreibung (${src}): ${IMAGE_ADVICE}`,
+        );
         if (link) link.text += child.content;
-      } else if (link && (child.type === 'text' || child.type === 'code_inline')) {
+      } else if (link && child.type === 'text') {
         link.text += child.content;
       }
     }
