@@ -62,8 +62,8 @@ function call(
 /** A multipart body as the upload page sends it: `file` and optionally `preview`. */
 async function multipart(file: Buffer, preview?: Buffer) {
   const form = new FormData();
-  form.append('file', new Blob([file]), 'datei');
-  if (preview) form.append('preview', new Blob([preview]), 'vorschau.jpg');
+  form.append('file', new Blob([new Uint8Array(file)]), 'datei');
+  if (preview) form.append('preview', new Blob([new Uint8Array(preview)]), 'vorschau.jpg');
   const encoded = new Request('http://localhost/', { method: 'POST', body: form });
   return {
     body: Buffer.from(await encoded.arrayBuffer()),
