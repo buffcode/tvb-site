@@ -400,7 +400,9 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
   async function getTree(rev: string, recursive: boolean): Promise<Response> {
     const tree = await resolve(rev, 'tree');
     if (!tree) throw notFound();
-    return json(200, { sha: tree, tree: await treeEntries(tree, recursive), truncated: false });
+    // GitHub echoes the id it was asked for: a commit id gives the commit id, not the tree's.
+    const sha = SHA.test(rev) ? rev : tree;
+    return json(200, { sha, tree: await treeEntries(tree, recursive), truncated: false });
   }
 
   async function getBlob(sha: string): Promise<Response> {

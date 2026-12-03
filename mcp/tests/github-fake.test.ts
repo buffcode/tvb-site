@@ -134,7 +134,9 @@ describe('githubFake', () => {
 
     const read = await call('GET', `/git/trees/${commit.body.sha}?recursive=1`);
     expect(read.status).toBe(200);
-    expect(read.body).toMatchObject({ sha: tree.body.sha, truncated: false });
+    // Like GitHub, a tree read by commit id answers with the id it was asked for, not the tree's.
+    expect(read.body).toMatchObject({ sha: commit.body.sha, truncated: false });
+    expect((await call('GET', `/git/trees/${tree.body.sha}`)).body.sha).toBe(tree.body.sha);
     const entries = read.body.tree as { path: string; sha: string }[];
     const byPath = new Map(entries.map((e) => [e.path, e]));
     expect(byPath.get('teams')).toMatchObject({ mode: '040000', type: 'tree' });

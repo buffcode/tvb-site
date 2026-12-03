@@ -126,10 +126,31 @@ export class GitHubClient {
   }
 
   /** JSON request to `/repos/{owner}/{repo}{path}`; 404 → undefined; 409/422 → GitHubConflict; outage → BackendUnavailableError. */
-  async request<T>(
+  request<T>(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
+  ): Promise<T | undefined> {
+    return this.#send<T>(method, path, body, false);
+  }
+
+  /**
+   * Like `request`, but a 404 is an outage (reason `server`), never a success: a write that hits
+   * nothing did not happen. An empty success (204) still answers undefined.
+   */
+  write<T>(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T | undefined> {
+    return this.#send<T>(method, path, body, true);
+  }
+
+  async #send<T>(
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body: unknown,
+    notFoundFails: boolean,
   ): Promise<T | undefined> {
     const token = await this.#token();
     const headers = githubHeaders(token);
@@ -158,7 +179,10 @@ export class GitHubClient {
         throw outage({ reason: 'server', status, endpoint: 'repo' });
       }
     }
-    if (status === 404) return undefined;
+    if (status === 404) {
+      if (notFoundFails) throw outage({ reason: 'server', status, endpoint: 'repo' });
+      return undefined;
+    }
     const unavailable = outageFor(response, 'repo');
     if (unavailable) throw unavailable;
     if (status === 409 || status === 422) {

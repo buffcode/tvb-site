@@ -86,6 +86,23 @@ describe('GitHubClient', () => {
     expect(await client.request('GET', '/git/ref/heads/nope')).toBeUndefined();
   });
 
+  it('treats a 404 on a write as an outage, never as success', async () => {
+    const { client } = clientWith(() => json(404, { message: 'Not Found' }));
+    const error = await rejection(client.write('DELETE', '/git/refs/heads/draft/erika'));
+    expect(error).toBeInstanceOf(BackendUnavailableError);
+    expect((error as BackendUnavailableError).diagnostics).toEqual({
+      reason: 'server',
+      status: 404,
+      endpoint: 'repo',
+    });
+    expect(String(error)).not.toContain('erika');
+  });
+
+  it('answers undefined for an empty success of a write', async () => {
+    const { client } = clientWith(() => new Response(null, { status: 204 }));
+    expect(await client.write('DELETE', '/git/refs/heads/draft/erika')).toBeUndefined();
+  });
+
   it.each([409, 422] as const)('throws GitHubConflict for %i', async (status) => {
     const { client } = clientWith(() => json(status, { message: 'Update is not a fast forward' }));
     const error = await rejection(client.request('PATCH', '/git/refs/heads/main', { sha: 'x' }));
