@@ -26,6 +26,27 @@ export function publishedStore(store: ContentStore, today: string, preview: bool
   };
 }
 
+const MEDIA_REF = /media\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:jpg|jpeg|png|webp|pdf)/g;
+const mediaRefsIn = (value: unknown): Set<string> =>
+  new Set(JSON.stringify(value).match(MEDIA_REF) ?? []);
+
+/**
+ * Media files (`media/...`) that only scheduled posts use: a live build must not copy them, or
+ * they would be reachable by URL before the post's date. Empty in a preview build.
+ */
+export function scheduledOnlyMedia(
+  store: ContentStore,
+  today: string,
+  preview: boolean,
+): Set<string> {
+  if (preview) return new Set();
+  const scheduled = store.news.filter((post) => isScheduled(post, today));
+  if (scheduled.length === 0) return new Set();
+  const { media: _files, ...published } = publishedStore(store, today, false);
+  const used = mediaRefsIn(published);
+  return new Set([...mediaRefsIn(scheduled)].filter((ref) => !used.has(ref)));
+}
+
 /** Badge „Geplant für …“ of a post that the live site does not show yet (previews only). */
 export function scheduledBadge(
   post: { publishAt?: string | undefined },

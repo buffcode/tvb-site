@@ -10,6 +10,7 @@ import { getPreview } from '../src/tools/draft.ts';
 import { renameContent } from '../src/tools/rename.ts';
 import { saveFees } from '../src/tools/save-fees.ts';
 import { saveNews } from '../src/tools/save-news.ts';
+import { savePage } from '../src/tools/save-page.ts';
 import { createTestPoc } from './helpers.ts';
 
 const text = resultText;
@@ -124,5 +125,44 @@ describe('fee tables valid from a date', () => {
     expect((await readEntry(repo.draftDir, 'fees', 'neu'))?.data.replaces).toBe(
       'mitgliedsbeitraege',
     );
+  });
+});
+
+describe('links to scheduled posts', () => {
+  const post = {
+    title: 'Weihnachtsgruß',
+    date: '2099-12-24',
+    publishAt: '2099-12-24',
+    text: 'Frohe Weihnachten',
+  };
+  const id = '2099-12-24-weihnachtsgruss';
+  const note = (entry: string) =>
+    `Hinweis: ${entry} verlinkt auf den geplanten Beitrag ${id}; der Link führt bis 24.12.2099 ins Leere.`;
+
+  it('notes a saved text that links to a scheduled post', async () => {
+    const { ctx } = await createTestPoc();
+    await saveNews(ctx, post);
+    const result = await savePage(ctx, {
+      title: 'Feiertage',
+      text: `Siehe [Gruß](/aktuelles/${id}/).`,
+    });
+    expect(result.isError).toBeUndefined();
+    expect(text(result)).toContain(note('Seite „Feiertage“ (feiertage)'));
+  });
+
+  it('notes the entries that link to a post when it is saved as scheduled', async () => {
+    const { ctx } = await createTestPoc();
+    await saveNews(ctx, { ...post, publishAt: undefined });
+    await savePage(ctx, { title: 'Feiertage', text: `Siehe [Gruß](/aktuelles/${id}/#text).` });
+    const result = await saveNews(ctx, { id, publishAt: '2099-12-24' });
+    expect(result.isError).toBeUndefined();
+    expect(text(result)).toContain(note('Seite „Feiertage“ (feiertage)'));
+  });
+
+  it('adds no note for a link to a post that is not scheduled', async () => {
+    const { ctx } = await createTestPoc();
+    await saveNews(ctx, { ...post, publishAt: '2000-01-01' });
+    const result = await savePage(ctx, { title: 'Feiertage', text: `[Gruß](/aktuelles/${id}/)` });
+    expect(text(result)).not.toContain('geplanten Beitrag');
   });
 });

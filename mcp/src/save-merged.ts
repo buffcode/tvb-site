@@ -12,6 +12,7 @@ import { withoutRedirect } from './redirects.ts';
 import { mediaOwner, mediaRefs, resolveMedia, unusedMedia, type MediaKind } from './media.ts';
 import { fail, withNote, type ToolResult } from './result.ts';
 import { saveEntry } from './save-entry.ts';
+import { scheduledLinkNotes } from './scheduled-links.ts';
 import { slugify } from './slug.ts';
 import { markUploadUsed } from './uploads.ts';
 
@@ -204,7 +205,11 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   });
   if (result.isError) return result;
   for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
-  const saved = withEmptiedNotes(result, existing?.data, data);
+  const linkNotes = await scheduledLinkNotes(dir, collection, id);
+  const saved = withNote(
+    withEmptiedNotes(result, existing?.data, data),
+    linkNotes.length > 0 ? linkNotes.join('\n') : undefined,
+  );
   return freed === undefined
     ? saved
     : withNote(

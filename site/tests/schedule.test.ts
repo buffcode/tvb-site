@@ -2,7 +2,12 @@ import { emptyStore, newsSchema, type ContentStore } from '@tvb/schema';
 import { describe, expect, it } from 'vitest';
 import { highlightCard } from '../src/lib/home.ts';
 import { siteMenu } from '../src/lib/navigation.ts';
-import { isPreviewBuild, publishedStore, scheduledBadge } from '../src/lib/schedule.ts';
+import {
+  isPreviewBuild,
+  publishedStore,
+  scheduledBadge,
+  scheduledOnlyMedia,
+} from '../src/lib/schedule.ts';
 
 const post = (id: string, publishAt?: string) => ({
   ...newsSchema.parse({ title: id, date: '2026-12-01', ...(publishAt ? { publishAt } : {}) }),
@@ -82,5 +87,36 @@ describe('scheduledBadge', () => {
       'Geplant für 24.12.2026',
     );
     expect(highlightCard(preview, 'news:jetzt', '2026-12-23')?.badge).toBeUndefined();
+  });
+});
+
+describe('scheduledOnlyMedia', () => {
+  const withMedia = store({
+    news: [
+      { ...post('jetzt'), image: { file: 'media/geteilt.webp', alt: 'Geteilt' } },
+      {
+        ...post('weihnachten', '2026-12-24'),
+        image: { file: 'media/baum.webp', alt: 'Baum' },
+        gallery: [
+          { file: 'media/geteilt.webp', alt: 'Geteilt' },
+          { file: 'media/stern.webp', alt: 'Stern' },
+        ],
+        body: '[Programm](/media/programm.pdf)',
+      },
+    ],
+    media: ['media/baum.webp', 'media/geteilt.webp', 'media/stern.webp', 'media/programm.pdf'],
+  });
+
+  it('names files that only scheduled posts use, in a live build before the date', () => {
+    expect([...scheduledOnlyMedia(withMedia, '2026-12-23', false)].toSorted()).toEqual([
+      'media/baum.webp',
+      'media/programm.pdf',
+      'media/stern.webp',
+    ]);
+  });
+
+  it('names nothing on the publishAt day or in a preview build', () => {
+    expect(scheduledOnlyMedia(withMedia, '2026-12-24', false).size).toBe(0);
+    expect(scheduledOnlyMedia(withMedia, '2026-12-23', true).size).toBe(0);
   });
 });

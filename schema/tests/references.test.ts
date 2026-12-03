@@ -133,8 +133,8 @@ describe('reference integrity', () => {
     const issues = await issuesFor({
       'fees/beitraege.yaml': feeTable(''),
       'fees/beitraege-2027.yaml': feeTable('validFrom: 2027-01-01\nreplaces: beitraege\n'),
-      'fees/neu.yaml': feeTable('replaces: gibt-es-nicht\n'),
-      'fees/selbst.yaml': feeTable('replaces: selbst\n'),
+      'fees/neu.yaml': feeTable('validFrom: 2027-01-01\nreplaces: gibt-es-nicht\n'),
+      'fees/selbst.yaml': feeTable('validFrom: 2027-01-01\nreplaces: selbst\n'),
     });
     expect(issues).toEqual([
       {
@@ -147,6 +147,39 @@ describe('reference integrity', () => {
         path: 'replaces',
         message: 'Eine Beitragstabelle kann sich nicht selbst ersetzen',
       },
+    ]);
+  });
+
+  it('refuses replaces without validFrom', async () => {
+    const issues = await issuesFor({
+      'fees/beitraege.yaml': feeTable(''),
+      'fees/neu.yaml': feeTable('replaces: beitraege\n'),
+    });
+    expect(issues).toEqual([
+      {
+        file: 'fees/neu.yaml',
+        path: 'replaces',
+        message:
+          'replaces braucht validFrom: gib den ersten Tag an, ab dem diese Tabelle die Tabelle "beitraege" ersetzt, oder entferne replaces',
+      },
+    ]);
+  });
+
+  it('refuses fee tables that replace each other in a circle', async () => {
+    const issues = await issuesFor({
+      'fees/a.yaml': feeTable('validFrom: 2027-01-01\nreplaces: b\n'),
+      'fees/b.yaml': feeTable('validFrom: 2027-01-01\nreplaces: a\n'),
+      'fees/c.yaml': feeTable('validFrom: 2027-01-01\nreplaces: d\n'),
+      'fees/d.yaml': feeTable('validFrom: 2027-01-01\nreplaces: e\n'),
+      'fees/e.yaml': feeTable('validFrom: 2027-01-01\nreplaces: c\n'),
+      'fees/f.yaml': feeTable('validFrom: 2027-01-01\nreplaces: a\n'),
+    });
+    expect(issues.map(({ file, message }) => `${file}: ${message}`)).toEqual([
+      'fees/a.yaml: Beitragstabellen ersetzen sich im Kreis (a → b → a); entferne replaces bei einer von ihnen',
+      'fees/b.yaml: Beitragstabellen ersetzen sich im Kreis (b → a → b); entferne replaces bei einer von ihnen',
+      'fees/c.yaml: Beitragstabellen ersetzen sich im Kreis (c → d → e → c); entferne replaces bei einer von ihnen',
+      'fees/d.yaml: Beitragstabellen ersetzen sich im Kreis (d → e → c → d); entferne replaces bei einer von ihnen',
+      'fees/e.yaml: Beitragstabellen ersetzen sich im Kreis (e → c → d → e); entferne replaces bei einer von ihnen',
     ]);
   });
 });

@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
-import { formatIssues, loadContent } from '@tvb/schema';
 import type { AstroIntegration } from 'astro';
 import { fileURLToPath } from 'node:url';
 import { renderRedirects } from '../lib/redirects.ts';
+import { loadValidContent } from './published-content.ts';
 import { isPreviewBuild, publishedStore } from '../lib/schedule.ts';
 import { today } from '../lib/site.ts';
 
@@ -12,9 +12,7 @@ export function redirectsFile(contentDir: string): AstroIntegration {
     name: 'tvb-redirects-file',
     hooks: {
       'astro:build:done': async ({ dir }) => {
-        const result = await loadContent(contentDir);
-        if (!result.ok) throw new Error(`Inhalte ungültig:\n${formatIssues(result.issues)}`);
-        const store = publishedStore(result.store, today(), isPreviewBuild());
+        const store = publishedStore(await loadValidContent(contentDir), today(), isPreviewBuild());
         const text = renderRedirects(store.redirects);
         if (text) await writeFile(fileURLToPath(new URL('_redirects', dir)), text);
       },

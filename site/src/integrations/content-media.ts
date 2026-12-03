@@ -38,9 +38,13 @@ async function findSource(mediaDir: string, base: string): Promise<string | unde
 
 /**
  * Serves content media under /media/ in dev and copies it into the build output. Every image
- * also gets WebP variants under /media/w<width>/<name>.webp for srcset.
+ * also gets WebP variants under /media/w<width>/<name>.webp for srcset. Files that `withheld`
+ * names (`media/<name>`, e.g. used only by scheduled posts) stay out of the build.
  */
-export function contentMedia(mediaDir: string): AstroIntegration {
+export function contentMedia(
+  mediaDir: string,
+  withheld: () => Promise<ReadonlySet<string>> = async () => new Set(),
+): AstroIntegration {
   return {
     name: 'tvb-content-media',
     hooks: {
@@ -90,12 +94,13 @@ export function contentMedia(mediaDir: string): AstroIntegration {
           if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
           throw error;
         }
+        const skip = await withheld();
         const target = new URL('media/', dir);
         await mkdir(target, { recursive: true });
         for (const width of IMAGE_WIDTHS)
           await mkdir(new URL(`w${width}/`, target), { recursive: true });
         for (const name of names.toSorted()) {
-          if (!MEDIA_NAME.test(name)) continue;
+          if (!MEDIA_NAME.test(name) || skip.has(`media/${name}`)) continue;
           const source = join(mediaDir, name);
           if (!(await lstat(source)).isFile()) continue; // lstat: symlinks are not regular files
           await copyFile(source, new URL(name, target));

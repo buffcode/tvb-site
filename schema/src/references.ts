@@ -39,6 +39,20 @@ const venuesOf = (slots: readonly { venue: string }[]): Reference[] =>
     value: slot.venue,
   }));
 
+/** Ids from `start` along `replaces` back to `start`, when the chain returns there; else undefined. */
+function replacementCircle(
+  replaces: ReadonlyMap<string, string | undefined>,
+  start: string,
+): string[] | undefined {
+  const path = [start];
+  for (let next = replaces.get(start); next !== undefined; next = replaces.get(next)) {
+    path.push(next);
+    if (next === start) return path;
+    if (path.indexOf(next) < path.length - 1) return undefined;
+  }
+  return undefined;
+}
+
 export function checkReferences(store: ContentStore): ContentIssue[] {
   const known: Record<Target, Set<string>> = {
     teams: new Set(store.teams.map((e) => e.id)),
@@ -108,16 +122,26 @@ export function checkReferences(store: ContentStore): ContentIssue[] {
   for (const s of store.sponsors) {
     check(`sponsors/${s.id}.yaml`, one('logo', 'media', s.logo));
   }
+  const replaces = new Map(store.fees.map((f) => [f.id, f.replaces]));
   for (const f of store.fees) {
+    if (f.replaces === undefined) continue;
     const file = `fees/${f.id}.yaml`;
+    const issue = (message: string) => issues.push({ file, path: 'replaces', message });
     if (f.replaces === f.id) {
-      issues.push({
-        file,
-        path: 'replaces',
-        message: 'Eine Beitragstabelle kann sich nicht selbst ersetzen',
-      });
-    } else {
-      check(file, one('replaces', 'fees', f.replaces));
+      issue('Eine Beitragstabelle kann sich nicht selbst ersetzen');
+      continue;
+    }
+    check(file, one('replaces', 'fees', f.replaces));
+    if (f.validFrom === undefined) {
+      issue(
+        `replaces braucht validFrom: gib den ersten Tag an, ab dem diese Tabelle die Tabelle "${f.replaces}" ersetzt, oder entferne replaces`,
+      );
+    }
+    const circle = replacementCircle(replaces, f.id);
+    if (circle) {
+      issue(
+        `Beitragstabellen ersetzen sich im Kreis (${circle.join(' → ')}); entferne replaces bei einer von ihnen`,
+      );
     }
   }
   const archived: Record<'teams' | 'departments' | 'venues', Set<string>> = {

@@ -69,6 +69,26 @@ describe('site build', () => {
     }
   }, 180_000);
 
+  it('copies no media file that only a scheduled post uses into a live build', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tvb-scheduled-media-'));
+    const media = join(process.cwd(), 'site', 'dist', 'media');
+    try {
+      await cp('content-template', dir, { recursive: true });
+      await cp(join(dir, 'media', 'sprungwurf.webp'), join(dir, 'media', 'geheim-weihnacht.webp'));
+      await writeFile(
+        join(dir, 'news', '2099-12-24-weihnachten.md'),
+        '---\ntitle: Weihnachten\ndate: 2099-12-24\npublishAt: 2099-12-24\nimage: { file: media/geheim-weihnacht.webp, alt: Baum }\n---\nText\n',
+      );
+      const run = build(dir);
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+      await expect(readFile(join(media, 'geheim-weihnacht.webp'))).rejects.toThrow();
+      await expect(readFile(join(media, 'w480', 'geheim-weihnacht.webp'))).rejects.toThrow();
+      expect((await readFile(join(media, 'sprungwurf.webp'))).length).toBeGreaterThan(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it('lists the coaches of a team on /kontakt/ with their phone numbers', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tvb-coach-phone-'));
     try {
