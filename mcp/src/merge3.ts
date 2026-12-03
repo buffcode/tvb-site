@@ -18,16 +18,27 @@ interface Hunk {
   lines: string[];
 }
 
-/** The changes from `a` to `b` as hunks in order: a shortest edit script (Myers), compacted like git. */
-function diff(a: string[], b: string[]): Hunk[] {
+/**
+ * Most lines a diff may delete and insert in total. Myers keeps one row per edit step; capped,
+ * the rows take at most about 4 · MAX_EDITS² bytes (16 MB). Content files are far below that.
+ */
+const MAX_EDITS = 2000;
+
+/**
+ * The changes from `a` to `b` as hunks in order: a shortest edit script (Myers), compacted like git;
+ * undefined when it would take more than `MAX_EDITS` deleted and inserted lines.
+ */
+function diff(a: string[], b: string[]): Hunk[] | undefined {
   const n = a.length;
   const m = b.length;
-  const max = n + m;
+  const max = Math.min(n + m, MAX_EDITS);
   const offset = max + 1;
   const v = new Int32Array(2 * max + 3);
+  // trace[d] holds the diagonals -d..d of `v` before step d, diagonal k at index k + d.
   const trace: Int32Array[] = [];
+  let done = false;
   search: for (let d = 0; d <= max; d += 1) {
-    trace.push(v.slice());
+    trace.push(v.slice(offset - d, offset + d + 1));
     for (let k = -d; k <= d; k += 2) {
       let x =
         k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)
@@ -39,9 +50,13 @@ function diff(a: string[], b: string[]): Hunk[] {
         y += 1;
       }
       v[offset + k] = x;
-      if (x >= n && y >= m) break search;
+      if (x >= n && y >= m) {
+        done = true;
+        break search;
+      }
     }
   }
+  if (!done) return undefined;
   // Walk back through the trace and mark the deleted lines of `a` and the inserted lines of `b`.
   const changedA = Array.from({ length: n }, () => false);
   const changedB = Array.from({ length: m }, () => false);
@@ -49,9 +64,10 @@ function diff(a: string[], b: string[]): Hunk[] {
   let y = m;
   for (let d = trace.length - 1; d > 0; d -= 1) {
     const w = trace[d]!;
+    const at = (k: number): number => w[k + d]!;
     const k = x - y;
-    const prevK = k === -d || (k !== d && w[offset + k - 1]! < w[offset + k + 1]!) ? k + 1 : k - 1;
-    const prevX = w[offset + prevK]!;
+    const prevK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1;
+    const prevX = at(prevK);
     const prevY = prevX - prevK;
     while (x > prevX && y > prevY) {
       x -= 1;
@@ -180,7 +196,13 @@ function apply(base: string[], start: number, end: number, hunks: Hunk[]): strin
 /** Merges the changes from `base` to `ours` and from `base` to `theirs`. */
 export function merge3(base: string, ours: string, theirs: string): Merge3Result {
   const baseLines = splitLines(base);
-  const sides = [diff(baseLines, splitLines(ours)), diff(baseLines, splitLines(theirs))] as const;
+  const [mineDiff, otherDiff] = [
+    diff(baseLines, splitLines(ours)),
+    diff(baseLines, splitLines(theirs)),
+  ];
+  // Too many changes to compare line by line: answer like a conflict.
+  if (!mineDiff || !otherDiff) return { ok: false };
+  const sides = [mineDiff, otherDiff] as const;
   const next = [0, 0];
   const out: string[] = [];
   let pos = 0;

@@ -110,6 +110,28 @@ describe('merge3', () => {
     });
   }
 
+  it('gives up on a full rewrite of a long text quickly, as a conflict', () => {
+    const base = Array.from({ length: 6000 }, (_, i) => `zeile ${i}\n`).join('');
+    const rewritten = Array.from({ length: 6000 }, (_, i) => `neu ${i}\n`).join('');
+    const theirs = base.replace('zeile 3000\n', 'geändert\n');
+    const external = process.memoryUsage().external;
+    const started = performance.now();
+    expect(merge3(base, rewritten, theirs)).toEqual({ ok: false });
+    expect(performance.now() - started).toBeLessThan(1000);
+    // Typed arrays live outside the heap; garbage collection can only lower this.
+    expect(process.memoryUsage().external - external).toBeLessThan(64 * 1024 * 1024);
+  });
+
+  it('still merges a one-line edit of a long text', () => {
+    const base = Array.from({ length: 6000 }, (_, i) => `zeile ${i}\n`).join('');
+    const ours = base.replace('zeile 10\n', 'oben\n');
+    const theirs = base.replace('zeile 5990\n', 'unten\n');
+    expect(merge3(base, ours, theirs)).toEqual({
+      ok: true,
+      text: ours.replace('zeile 5990\n', 'unten\n'),
+    });
+  });
+
   it('keeps the merged text of both sides', () => {
     expect(merge3(afterA, edit(afterA, 'order: 90', 'order: 95'), kiga)).toEqual({
       ok: true,
