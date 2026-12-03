@@ -1,4 +1,5 @@
-import { directorySource, memorySource, teamSchema } from '@tvb/schema';
+import { memorySource, teamSchema } from '@tvb/schema';
+import { directorySource } from '@tvb/schema/node';
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import {

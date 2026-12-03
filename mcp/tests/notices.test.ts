@@ -1,4 +1,4 @@
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
@@ -29,7 +29,7 @@ describe('save_notice', () => {
     expect(text(result)).toContain('sporthalle-gesperrt');
     const entry = await readEntry(directorySource(draftDir), 'notices', 'sporthalle-gesperrt');
     expect(entry?.data).toMatchObject(closure);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
     expect((await repo.changes())[0]).toBe('Hinweis: Sporthalle gesperrt (sporthalle-gesperrt)');
   });
 
@@ -147,7 +147,7 @@ describe('notice references on rename and archive', () => {
         venues: ['halle-biefang'],
       },
     );
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('refuses to archive what an active notice points to and names the next step', async () => {

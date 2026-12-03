@@ -1,4 +1,4 @@
-import { directorySource } from '@tvb/schema';
+import { directorySource } from '@tvb/schema/node';
 import { describe, expect, it } from 'vitest';
 import { saveHome } from '../src/tools/home.ts';
 import { saveEvent } from '../src/tools/save-event.ts';

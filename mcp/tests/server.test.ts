@@ -1,4 +1,4 @@
-import { directorySource } from '@tvb/schema';
+import { directorySource } from '@tvb/schema/node';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';

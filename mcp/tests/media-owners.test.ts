@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { readEntry, readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
@@ -179,7 +179,7 @@ describe('rename_content and media files', () => {
       file: 'media/minis.webp',
       alt: 'Kinder',
     });
-    expect((await loadContent(dir)).ok).toBe(true);
+    expect((await loadContentFromDir(dir)).ok).toBe(true);
     expect(Number(await git(dir, ['rev-list', '--count', 'HEAD']))).toBe(commits + 1);
     expect(await git(dir, ['status', '--porcelain'])).toBe('');
     const moved = await git(dir, ['show', '--name-status', '--format=', 'HEAD']);
@@ -206,7 +206,7 @@ describe('rename_content and media files', () => {
     expect((await readEntry(directorySource(dir), 'teams', 'minis'))?.data.photo).toMatchObject({
       file: 'media/kiga.webp',
     });
-    expect((await loadContent(dir)).ok).toBe(true);
+    expect((await loadContentFromDir(dir)).ok).toBe(true);
   });
 
   it('refuses a new id whose media file name belongs to another entry', async () => {

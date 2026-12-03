@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { readEntry, readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
@@ -64,7 +64,7 @@ describe('removing a photo with null', () => {
       file: string;
     };
     expect(await exists(join(draftDir, shared.file))).toBe(true);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('removes the photo of a person and the image of a post', async () => {

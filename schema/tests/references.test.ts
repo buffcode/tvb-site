@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '../src/loader.ts';
+import { loadContentFromDir } from '../src/node.ts';
 import { writeTree } from './helpers.ts';
 
 const team = [
@@ -19,7 +19,7 @@ const feeTable = (extra: string) =>
   `title: Beiträge\nrows:\n  - { category: Erwachsene, amountEur: 10, period: month }\n${extra}`;
 
 async function issuesFor(files: Record<string, string>, options?: { withRequiredPages?: boolean }) {
-  const result = await loadContent(await writeTree(files, options));
+  const result = await loadContentFromDir(await writeTree(files, options));
   return result.ok ? [] : result.issues;
 }
 

@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { describe, expect, it } from 'vitest';
 import { readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
@@ -130,7 +130,7 @@ describe('save_navigation', () => {
     expect(text(result)).toContain('Vorschau');
     expect(await repo.changes()).toEqual(['Navigation geändert']);
     expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
     const stored = (await readRootFile(directorySource(draftDir), 'navigation.yaml')) as {
       main: unknown[];
     };
@@ -249,7 +249,7 @@ describe('save_home', () => {
     expect(result.isError).toBeUndefined();
     expect(await repo.changes()).toEqual(['Startseite geändert']);
     expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
     const answer = text(await getHome(ctx));
     expect(answer).not.toContain('Standard');
     expect(answer).toContain('2. highlight');
@@ -493,7 +493,7 @@ describe('news filters of the home page', () => {
       sections: { team?: string }[];
     };
     expect(home.sections[1]?.team).toBe('damen-eins');
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('rename_content rewrites the department filter of a news section', async () => {
@@ -554,7 +554,7 @@ describe('references in navigation and home', () => {
     expect(home.sections[0]?.target).toBe('page:eltern');
     expect(home.sections[1]?.button?.target).toBe('page:eltern');
     expect(home.sections[1]?.text).toContain('(/eltern/)');
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('rename_content leaves other pages with a similar id alone', async () => {

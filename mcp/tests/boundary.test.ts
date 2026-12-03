@@ -171,6 +171,13 @@ describe('storage boundary', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('imports @tvb/schema/node only in snapshot-dir.ts', () => {
+    const offenders = files
+      .filter((f) => /@tvb\/schema\/node/.test(f.text) && !DIRECTORY_SOURCE_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
   it('loads content only from snapshots, never from a path', () => {
     expect(files.filter((f) => loadsContentFromPath(f.text)).map((f) => f.name)).toEqual([]);
   });

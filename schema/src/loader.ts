@@ -3,7 +3,7 @@ import type { ZodError } from 'zod';
 import { splitFrontmatter } from './frontmatter.ts';
 import { markdownSchema } from './markdown.ts';
 import { ID_PATTERN, MEDIA_FILE_PATTERN } from './primitives.ts';
-import { directorySource, type ContentSource, type SourceEntry } from './source.ts';
+import { SourceUnavailableError, type ContentSource, type SourceEntry } from './source.ts';
 import { checkReferences, checkRequiredPages } from './references.ts';
 import { HOME_FILE, homeSchema, checkHome } from './home.ts';
 import { NAVIGATION_FILE, checkNavigation, navigationSchema } from './navigation.ts';
@@ -63,7 +63,8 @@ async function listFolder(
 ): Promise<SourceEntry[] | undefined> {
   try {
     return await src.list(name);
-  } catch {
+  } catch (error) {
+    if (error instanceof SourceUnavailableError) throw error;
     issues.push({ file: name, path: '', message: 'Ordner nicht lesbar' });
     return undefined;
   }
@@ -165,7 +166,8 @@ async function readRootYaml(
   let size: number | undefined;
   try {
     size = await src.size(file);
-  } catch {
+  } catch (error) {
+    if (error instanceof SourceUnavailableError) throw error;
     issues.push({ file, path: '', message: 'Datei nicht lesbar' });
     return undefined;
   }
@@ -177,7 +179,8 @@ async function readRootYaml(
   let text: string | undefined;
   try {
     text = await src.readText(file);
-  } catch {
+  } catch (error) {
+    if (error instanceof SourceUnavailableError) throw error;
     text = undefined;
   }
   if (text === undefined) {
@@ -259,18 +262,20 @@ async function loadHome(
   else issues.push(...zodIssues(HOME_FILE, result.error));
 }
 
-/** Loads and validates a content tree; a string names a directory on disk. */
-export async function loadContent(source: string | ContentSource): Promise<LoadResult> {
-  const src = typeof source === 'string' ? directorySource(source) : source;
+/** Loads and validates a content tree. Throws SourceUnavailableError when the source is down. */
+export async function loadContent(src: ContentSource): Promise<LoadResult> {
   let rootEntries: SourceEntry[] | undefined;
   try {
     rootEntries = await src.list('');
-  } catch {
+  } catch (error) {
+    if (error instanceof SourceUnavailableError) throw error;
     rootEntries = undefined;
   }
   if (!rootEntries) {
-    const file = typeof source === 'string' ? source : '.';
-    return { ok: false, issues: [{ file, path: '', message: 'Inhaltsordner nicht gefunden' }] };
+    return {
+      ok: false,
+      issues: [{ file: '.', path: '', message: 'Inhaltsordner nicht gefunden' }],
+    };
   }
   const issues: ContentIssue[] = [];
   const store = emptyStore();

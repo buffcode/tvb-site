@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '../src/loader.ts';
+import { loadContentFromDir } from '../src/node.ts';
 import { noticeSchema } from '../src/types.ts';
 import { writeTree } from './helpers.ts';
 
@@ -69,7 +69,7 @@ const team = [
 const department = 'name: Tischtennis\ndescription: Platte und Ball\n';
 
 async function issuesFor(files: Record<string, string>) {
-  const result = await loadContent(await writeTree(files));
+  const result = await loadContentFromDir(await writeTree(files));
   return result.ok ? [] : result.issues;
 }
 
@@ -147,7 +147,7 @@ describe('notice references', () => {
   });
 
   it('loads notices into the store', async () => {
-    const result = await loadContent(
+    const result = await loadContentFromDir(
       await writeTree({ 'notices/ferien.yaml': notice('{ global: true }', 'tone: warning\n') }),
     );
     expect(result.ok && result.store.notices).toEqual([

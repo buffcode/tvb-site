@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { renameContent } from '../src/tools/rename.ts';
@@ -46,7 +46,7 @@ describe('rename_content', () => {
     expect(
       (await readEntry(directorySource(dir), 'departments', 'tischtennis'))?.data.trainingSlots,
     ).toEqual(expect.arrayContaining([expect.objectContaining({ venue: 'schule-beispiel' })]));
-    expect((await loadContent(dir)).ok).toBe(true);
+    expect((await loadContentFromDir(dir)).ok).toBe(true);
     expect(Number(await count(dir))).toBe(Number(before) + 1);
     expect((await repo.changes())[0]).toBe('Ort: ID sporthalle-beispiel → sporthalle-biefang');
     expect(await git(dir, ['status', '--porcelain'])).toBe('');
@@ -66,7 +66,7 @@ describe('rename_content', () => {
     expect(
       JSON.stringify((await readEntry(directorySource(dir), 'teams', 'kiga'))?.data),
     ).toContain('grundschule');
-    expect((await loadContent(dir)).ok).toBe(true);
+    expect((await loadContentFromDir(dir)).ok).toBe(true);
   });
 
   it('updates coaches and leaders when a role is renamed', async () => {
@@ -88,7 +88,7 @@ describe('rename_content', () => {
     expect((await readEntry(directorySource(dir), 'departments', 'tischtennis'))?.data.leader).toBe(
       'tischtennis-leitung',
     );
-    expect((await loadContent(dir)).ok).toBe(true);
+    expect((await loadContentFromDir(dir)).ok).toBe(true);
   });
 
   it('updates the people of roles when a person is renamed', async () => {
@@ -105,7 +105,7 @@ describe('rename_content', () => {
     expect((await readEntry(directorySource(dir), 'roles', 'vorsitz'))?.data.people).toEqual([
       'erika-mustermann',
     ]);
-    expect((await loadContent(dir)).ok).toBe(true);
+    expect((await loadContentFromDir(dir)).ok).toBe(true);
   });
 
   it('rewrites internal links on whole path segments only', async () => {
