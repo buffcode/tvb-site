@@ -11,7 +11,8 @@ export interface Target {
 export interface WatcherDeps {
   listTargets(): Promise<Target[]>;
   head(target: Target): Promise<string>;
-  build(target: Target): Promise<BuildResult>;
+  /** Builds exactly `commit`, never the files currently in `target.contentDir`. */
+  build(target: Target, commit: string): Promise<BuildResult>;
   writeStatus(target: Target, status: BuildStatus): Promise<void>;
   log?(message: string): void;
 }
@@ -36,7 +37,6 @@ export function createWatcher(deps: WatcherDeps) {
         try {
           const commit = await deps.head(target);
           if (!commit || seen.get(target.name) === commit) continue;
-          seen.set(target.name, commit);
           await deps.writeStatus(target, {
             commit,
             state: 'building',
@@ -45,7 +45,7 @@ export function createWatcher(deps: WatcherDeps) {
           deps.log?.(`Baue ${target.name} (${commit.slice(0, 7)}) …`);
           let result: BuildResult;
           try {
-            result = await deps.build(target);
+            result = await deps.build(target, commit);
           } catch (error) {
             result = { ok: false, log: error instanceof Error ? error.message : String(error) };
           }
@@ -55,6 +55,8 @@ export function createWatcher(deps: WatcherDeps) {
             ...(result.ok ? {} : { log: result.log }),
             updatedAt: new Date().toISOString(),
           });
+          // Only now: a failed status write leaves the commit unseen, so the next tick builds it again.
+          seen.set(target.name, commit);
           deps.log?.(`${target.name}: ${result.ok ? 'fertig' : 'fehlgeschlagen'}`);
         } catch (error) {
           deps.log?.(`${target.name}: ${String(error)}`);

@@ -97,4 +97,66 @@ describe('watcher', () => {
     expect(states.map((status) => status.state)).toEqual(['building', 'failed']);
     expect(states[1]).toMatchObject({ commit: 'b1', log: 'Platte voll' });
   });
+
+  it('passes the commit it saw to the build', async () => {
+    const seenCommits: string[] = [];
+    const watcher = createWatcher({
+      listTargets: async () => [preview],
+      head: async () => 'b1',
+      build: async (_target, commit) => {
+        seenCommits.push(commit);
+        return { ok: true, log: '' };
+      },
+      writeStatus: async () => {},
+    });
+    await watcher.tick();
+    expect(seenCommits).toEqual(['b1']);
+  });
+
+  it('builds a commit again when its final status could not be written', async () => {
+    const builds: string[] = [];
+    let failNextFinal = true;
+    const watcher = createWatcher({
+      listTargets: async () => [preview],
+      head: async () => 'b1',
+      build: async (_target, commit) => {
+        builds.push(commit);
+        return { ok: true, log: '' };
+      },
+      writeStatus: async (_target, status) => {
+        if (status.state !== 'building' && failNextFinal) {
+          failNextFinal = false;
+          throw new Error('Platte voll');
+        }
+      },
+    });
+    await watcher.tick();
+    await watcher.tick();
+    await watcher.tick();
+    expect(builds).toEqual(['b1', 'b1']);
+  });
+
+  it('builds a commit later when its building status could not be written', async () => {
+    const builds: string[] = [];
+    let failNext = true;
+    const watcher = createWatcher({
+      listTargets: async () => [preview],
+      head: async () => 'b1',
+      build: async (_target, commit) => {
+        builds.push(commit);
+        return { ok: true, log: '' };
+      },
+      writeStatus: async () => {
+        if (failNext) {
+          failNext = false;
+          throw new Error('Platte voll');
+        }
+      },
+    });
+    await watcher.tick();
+    expect(builds).toEqual([]);
+    await watcher.tick();
+    await watcher.tick();
+    expect(builds).toEqual(['b1']);
+  });
 });

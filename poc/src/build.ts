@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
-import { rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { git } from './git.ts';
 
 export interface BuildResult {
   ok: boolean;
@@ -46,4 +48,33 @@ export async function buildTarget(
     await rm(temporary, { recursive: true, force: true });
   }
   return result;
+}
+
+/**
+ * Builds exactly `commit` of the repo in `target.contentDir`: the commit is exported with
+ * `git archive` into a temporary directory, so files the MCP server is still writing (uncommitted)
+ * never reach a build. The snapshot is removed afterwards, whatever the outcome.
+ */
+export async function buildCommit(
+  run: RunBuild,
+  target: { contentDir: string; outDir: string },
+  commit: string,
+): Promise<BuildResult> {
+  const root = await mkdtemp(join(tmpdir(), 'tvb-snapshot-'));
+  try {
+    const archive = join(root, 'snapshot.tar');
+    const contentDir = join(root, 'content');
+    await git(target.contentDir, ['archive', '--format=tar', '-o', archive, commit]);
+    await mkdir(contentDir);
+    await extract(archive, contentDir);
+    return await buildTarget(run, { contentDir, outDir: target.outDir });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+function extract(archive: string, into: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile('tar', ['-xf', archive, '-C', into], (error) => (error ? reject(error) : resolve()));
+  });
 }

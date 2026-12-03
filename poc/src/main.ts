@@ -1,7 +1,7 @@
 import { access, readdir, stat } from 'node:fs/promises';
 import { createServer, type RequestListener } from 'node:http';
 import { join } from 'node:path';
-import { astroBuild, buildTarget } from './build.ts';
+import { astroBuild, buildCommit } from './build.ts';
 import { git } from './git.ts';
 import { defaultPocDir, pocPaths, PORTS, REPO_ROOT } from './paths.ts';
 import { buildVersion, createStaticHandler } from './static-server.ts';
@@ -71,7 +71,7 @@ const run = astroBuild(REPO_ROOT);
 const watcher = createWatcher({
   listTargets,
   head: (target) => git(target.contentDir, ['rev-parse', 'HEAD']),
-  build: (target) => buildTarget(run, target),
+  build: (target, commit) => buildCommit(run, target, commit),
   writeStatus: (target, status) => writeStatus(pocDir, target.branch, status),
   log: (message) => console.log(message),
 });
