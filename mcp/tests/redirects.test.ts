@@ -132,3 +132,51 @@ describe('automatic redirects', () => {
     expect(await readRedirects(repo.draftDir)).toEqual([]);
   });
 });
+
+describe('redirects with a #fragment', () => {
+  it('rename rewrites a redirect to the old address with a fragment and keeps the fragment', async () => {
+    const { ctx, repo } = await createTestPoc();
+    const saved = await saveRedirect(ctx, { from: '/x/', to: '/mannschaften/damen-1/#training' });
+    expect(saved.isError).toBeUndefined();
+    const result = await renameContent(ctx, {
+      collection: 'teams',
+      id: 'damen-1',
+      newId: 'damen-eins',
+    });
+    expect(text(result)).toContain('ID geändert');
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/x/', to: '/mannschaften/damen-eins/#training' },
+      { from: '/mannschaften/damen-1/', to: '/mannschaften/damen-eins/' },
+    ]);
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+
+  it('archive rewrites a redirect to the archived address with a fragment', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await saveRedirect(ctx, { from: '/x/', to: '/mannschaften/kiga/#training' });
+    const result = await archiveContent(ctx, { collection: 'teams', id: 'kiga' });
+    expect(result.isError).toBeUndefined();
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/x/', to: '/mannschaften/#training' },
+      { from: '/mannschaften/kiga/', to: '/mannschaften/' },
+    ]);
+    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+  });
+});
+
+describe('renaming an archived entry', () => {
+  it('is refused with a hint to restore it first, without changing the draft', async () => {
+    const { ctx, repo } = await createTestPoc();
+    await archiveContent(ctx, { collection: 'teams', id: 'kiga' });
+    const before = await git(repo.draftDir, ['rev-parse', 'HEAD']);
+    const result = await renameContent(ctx, { collection: 'teams', id: 'kiga', newId: 'minis' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('archiviert');
+    expect(text(result)).toContain('archived false');
+    expect(await git(repo.draftDir, ['rev-parse', 'HEAD'])).toBe(before);
+    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await readRedirects(repo.draftDir)).toEqual([
+      { from: '/mannschaften/kiga/', to: '/mannschaften/' },
+    ]);
+  });
+});

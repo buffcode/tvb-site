@@ -65,6 +65,11 @@ export async function renameContent(
   const dir = await readDir(ctx);
   const existing = await readEntry(dir, collection, id);
   if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
+  if (existing.data.archived === true) {
+    return fail(
+      `${label} "${id}" ist archiviert und lässt sich so nicht umbenennen. Bitte zuerst mit archive_content (archived false) zurückholen, dann umbenennen und bei Bedarf wieder archivieren.`,
+    );
+  }
   const newId = input.newId ?? defaultId(collection, existing);
   if (!newId) return fail('Aus dem Namen lässt sich keine ID bilden. Bitte newId angeben.');
   if (newId === id) return ok('Die Adresse passt bereits zum Namen.');
