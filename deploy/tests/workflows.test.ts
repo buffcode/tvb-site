@@ -112,4 +112,15 @@ describe('tvb-content build workflow', () => {
     expect(String(deploy?.with?.command)).toContain('--branch=${{ steps.target.outputs.branch }}');
     expect(deploy?.with?.apiToken).toBe('${{ secrets.CLOUDFLARE_API_TOKEN }}');
   });
+
+  it('deploys with a pinned action and the wrangler version installed by the site workspace', () => {
+    const deploy = steps.find((step) => step.uses?.startsWith('cloudflare/wrangler-action@'));
+    expect(deploy?.uses).toMatch(/^cloudflare\/wrangler-action@[0-9a-f]{40}$/);
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, 'site/package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+    };
+    const version = pkg.devDependencies.wrangler;
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(deploy?.with?.wranglerVersion).toBe(version);
+  });
 });

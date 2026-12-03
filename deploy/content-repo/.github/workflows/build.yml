@@ -47,8 +47,9 @@ jobs:
           SITE_URL: ${{ steps.target.outputs.site_url }}
           SITE_PREVIEW: ${{ steps.target.outputs.preview }}
           SITE_NOINDEX: ${{ steps.target.outputs.noindex }}
-      - uses: cloudflare/wrangler-action@v3
+      - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
         with:
+          wranglerVersion: '4.168.0'
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: site-repo/site
