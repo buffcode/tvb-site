@@ -6,7 +6,7 @@ import {
   type CollectionName,
 } from '@tvb/schema';
 import { listIds, readEntry, readRootFile } from '../content-files.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { berlinToday } from '../dates.ts';
 import { ok, type ToolResult } from '../result.ts';
 import { scheduledLinkNotesIn } from '../scheduled-links.ts';
@@ -189,13 +189,13 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
  * else live): alt texts of photos, galleries and home page images, and the Markdown texts.
  */
 export async function checkAccessibility(ctx: ToolContext): Promise<ToolResult> {
-  const fromDraft = await ctx.repo.hasDraft();
-  const dir = await readDir(ctx);
+  const source = await readSource(ctx);
+  const fromDraft = source.ref !== 'main';
   const today = berlinToday();
   const groups: Group[] = [];
   for (const collection of COLLECTION_NAMES) {
-    for (const id of await listIds(dir, collection)) {
-      const entry = await readEntry(dir, collection, id);
+    for (const id of await listIds(source, collection)) {
+      const entry = await readEntry(source, collection, id);
       if (!entry || entry.data.archived === true) continue;
       // A notice is off the site after its last day; nobody sees its text any more.
       if (collection === 'notices' && typeof entry.data.to === 'string' && entry.data.to < today) {
@@ -214,7 +214,7 @@ export async function checkAccessibility(ctx: ToolContext): Promise<ToolResult> 
   const extra: string[] = [];
   let sections: unknown[] = [];
   try {
-    sections = homeSections(await readRootFile(dir, HOME_FILE));
+    sections = homeSections(await readRootFile(source, HOME_FILE));
   } catch (error) {
     const reason = ((error as Error).message.split('\n')[0] ?? '').replace(/[.:\s]+$/, '');
     extra.push(
@@ -227,21 +227,21 @@ export async function checkAccessibility(ctx: ToolContext): Promise<ToolResult> 
     const text = (section as Record<string, unknown> | null)?.text;
     if (typeof text !== 'string') continue;
     const label = `Startseite, ${sectionLabel(section, index)}`;
-    extra.push(...(await scheduledLinkNotesIn(dir, label, text)));
+    extra.push(...(await scheduledLinkNotesIn(source, label, text)));
   }
 
-  const source = fromDraft ? 'Entwurf' : 'Live-Seite';
+  const origin = fromDraft ? 'Entwurf' : 'Live-Seite';
   if (groups.length === 0) {
     return ok(
       [
-        `Barrierefreiheit geprüft (${source}): keine Hinweise. Bildbeschreibungen, Überschriften und Linktexte sind in Ordnung.`,
+        `Barrierefreiheit geprüft (${origin}): keine Hinweise. Bildbeschreibungen, Überschriften und Linktexte sind in Ordnung.`,
         ...extra,
       ].join('\n'),
     );
   }
   const total = groups.reduce((sum, group) => sum + group.findings.length, 0);
   const lines = [
-    `Barrierefreiheit geprüft (${source}): ${count(total, 'Hinweis', 'Hinweise')} in ${count(groups.length, 'Eintrag', 'Einträgen')}.`,
+    `Barrierefreiheit geprüft (${origin}): ${count(total, 'Hinweis', 'Hinweise')} in ${count(groups.length, 'Eintrag', 'Einträgen')}.`,
   ];
   for (const group of groups) {
     lines.push('', group.heading);

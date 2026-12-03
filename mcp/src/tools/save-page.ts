@@ -1,6 +1,6 @@
 import { idSchema, pageSchema } from '@tvb/schema';
 import { z } from 'zod';
-import type { ToolContext } from '../context.ts';
+import { draftSnapshot, type ToolContext } from '../context.ts';
 import { galleryInputSchema, photoInputSchema } from '../media.ts';
 import { patchShape } from '../patch-shape.ts';
 import { withNote, type ToolResult } from '../result.ts';
@@ -51,5 +51,8 @@ export async function savePage(ctx: ToolContext, input: SavePageInput): Promise<
   if (result.isError) return result;
   const pageId = id ?? (typeof fields.title === 'string' ? slugify(fields.title) : '');
   // Only a page in the "Verein" section can be one the default menu leaves out.
-  return withNote(result, pageId ? await clubMenuHint(ctx.repo.draftDir, pageId) : undefined);
+  return withNote(
+    result,
+    pageId ? await clubMenuHint(await draftSnapshot(ctx), pageId) : undefined,
+  );
 }

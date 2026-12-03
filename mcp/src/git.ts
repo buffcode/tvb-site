@@ -26,7 +26,12 @@ export interface GitOptions {
   timeoutMs?: number;
   /** Never ask for a password or host key: a missing credential fails instead of hanging. */
   nonInteractive?: boolean;
+  /** Return stdout as raw bytes, untrimmed (file contents, media). */
+  binary?: boolean;
 }
+
+/** Output limit for binary reads; media files can be several megabytes. */
+const BINARY_MAX_BUFFER = 256 * 1024 * 1024;
 
 /** Network calls (push) must fail fast and quietly when the remote is unreachable. */
 export const PUSH_OPTIONS: GitOptions = { timeoutMs: 30_000, nonInteractive: true };
@@ -36,7 +41,17 @@ export function redactCredentials(text: string): string {
   return text.replace(/:\/\/[^\s/@]+@/g, '://***@');
 }
 
-export async function git(cwd: string, args: string[], options: GitOptions = {}): Promise<string> {
+export function git(
+  cwd: string,
+  args: string[],
+  options: GitOptions & { binary: true },
+): Promise<Buffer>;
+export function git(cwd: string, args: string[], options?: GitOptions): Promise<string>;
+export async function git(
+  cwd: string,
+  args: string[],
+  options: GitOptions = {},
+): Promise<string | Buffer> {
   const interactive: NodeJS.ProcessEnv = options.nonInteractive
     ? {
         GIT_TERMINAL_PROMPT: '0',
@@ -51,9 +66,10 @@ export async function git(cwd: string, args: string[], options: GitOptions = {})
         cwd,
         env: { ...process.env, ...interactive, ...ENV },
         ...(options.timeoutMs ? { timeout: options.timeoutMs } : {}),
+        ...(options.binary ? { encoding: 'buffer' as const, maxBuffer: BINARY_MAX_BUFFER } : {}),
       },
     );
-    return stdout.trim();
+    return Buffer.isBuffer(stdout) ? stdout : stdout.trim();
   } catch (error) {
     const failure = error as { stderr?: unknown; killed?: boolean };
     const stderr = String(failure.stderr ?? '');

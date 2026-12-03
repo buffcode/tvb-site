@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -47,7 +48,7 @@ const TOOLS = [
 
 describe('instructions', () => {
   it('contain the workflow and every editorial rule from AGENTS.md', async () => {
-    const instructions = await buildInstructions(TEMPLATE_DIR);
+    const instructions = await buildInstructions(directorySource(TEMPLATE_DIR));
     expect(instructions).toContain('publish_draft');
     for (const name of TOOLS) expect(instructions).toContain(name);
     expect(instructions).toContain('ABGESAGT');
@@ -89,7 +90,7 @@ async function connect() {
 
 describe('MCP server', () => {
   it('lists the tools and saves a post through the protocol', async () => {
-    const { config, repo } = await createTestPoc();
+    const { config, draftDir } = await createTestPoc();
     const server = await createServer(config);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
@@ -168,12 +169,12 @@ describe('MCP server', () => {
       },
     });
     expect(result.isError).toBeFalsy();
-    expect(await git(repo.draftDir, ['log', '-1', '--format=%an'])).toBe('Erika Muster');
+    expect(await git(draftDir, ['log', '-1', '--format=%an'])).toBe('Erika Muster');
     await client.close();
   });
 
   it('serializes parallel tool calls so none of them corrupts the worktree', async () => {
-    const { client, repo } = await connect();
+    const { client, repo, draftDir } = await connect();
     const titles = ['Erster', 'Zweiter', 'Dritter'];
     const results = await Promise.all(
       titles.map((title) =>
@@ -185,7 +186,7 @@ describe('MCP server', () => {
     );
     for (const result of results) expect(result.isError).toBeFalsy();
     expect(await repo.changes()).toHaveLength(3);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
     await client.close();
   });
 
@@ -290,7 +291,7 @@ describe('MCP server', () => {
   });
 
   it('saves a notice through the protocol with the scope defaults filled in', async () => {
-    const { client, repo } = await connect();
+    const { client, draftDir } = await connect();
     const result = await client.callTool({
       name: 'save_notice',
       arguments: {
@@ -301,7 +302,7 @@ describe('MCP server', () => {
       },
     });
     expect(result.isError).toBeFalsy();
-    const entry = await readEntry(repo.draftDir, 'notices', 'halle-zu');
+    const entry = await readEntry(directorySource(draftDir), 'notices', 'halle-zu');
     expect(entry?.data.scope).toEqual({
       global: false,
       teams: [],

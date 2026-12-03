@@ -175,9 +175,9 @@ describe('check_accessibility', () => {
   });
 
   it('checks the draft when one exists and skips archived entries', async () => {
-    const { ctx, contentDir, repo } = await createTestPoc();
+    const { ctx, contentDir, ensureDraft } = await createTestPoc();
     await put(contentDir, 'pages/nur-live.md', '---\ntitle: Nur live\n---\n\n[hier](/a/)\n');
-    const draftDir = await repo.ensureDraft();
+    const draftDir = await ensureDraft();
     await put(draftDir, 'pages/im-entwurf.md', '---\ntitle: Im Entwurf\n---\n\n[mehr](/a/)\n');
     await put(draftDir, 'pages/alt.md', '---\ntitle: Alt\narchived: true\n---\n\n[hier](/a/)\n');
 

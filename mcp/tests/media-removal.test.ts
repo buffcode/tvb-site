@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { readEntry, readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
@@ -36,42 +36,47 @@ const exists = (path: string) =>
 
 describe('removing a photo with null', () => {
   it('removes the photo of a team and deletes its file in the same commit', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir);
     await saveTeam(ctx, { id: 'damen-1', photo: { uploadId, alt: 'Team' } });
-    expect(await exists(join(repo.draftDir, 'media/damen-1.webp'))).toBe(true);
+    expect(await exists(join(draftDir, 'media/damen-1.webp'))).toBe(true);
     const result = await saveTeam(ctx, { id: 'damen-1', photo: null });
     expect(result.isError).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'teams', 'damen-1'))?.data.photo).toBeUndefined();
-    expect(await exists(join(repo.draftDir, 'media/damen-1.webp'))).toBe(false);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect(await git(repo.draftDir, ['show', '--name-only', '--format=', 'HEAD'])).toBe(
+    expect(
+      (await readEntry(directorySource(draftDir), 'teams', 'damen-1'))?.data.photo,
+    ).toBeUndefined();
+    expect(await exists(join(draftDir, 'media/damen-1.webp'))).toBe(false);
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['show', '--name-only', '--format=', 'HEAD'])).toBe(
       'media/damen-1.webp\nteams/damen-1.yaml',
     );
   });
 
   it('keeps the file when another entry still uses it', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveTeam(ctx, { id: 'kiga', photo: null });
     expect(result.isError).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'teams', 'kiga'))?.data.photo).toBeUndefined();
-    const shared = (await readEntry(repo.draftDir, 'teams', 'wd-jugend'))?.data.photo as {
+    expect(
+      (await readEntry(directorySource(draftDir), 'teams', 'kiga'))?.data.photo,
+    ).toBeUndefined();
+    const shared = (await readEntry(directorySource(draftDir), 'teams', 'wd-jugend'))?.data
+      .photo as {
       file: string;
     };
-    expect(await exists(join(repo.draftDir, shared.file))).toBe(true);
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect(await exists(join(draftDir, shared.file))).toBe(true);
+    expect((await loadContent(draftDir)).ok).toBe(true);
   });
 
   it('removes the photo of a person and the image of a post', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const photo = await receiveUpload(ctx, pocDir);
     await savePerson(ctx, { id: 'max-mustermann', photo: { uploadId: photo, alt: 'Max' } });
-    expect(await exists(join(repo.draftDir, 'media/max-mustermann.webp'))).toBe(true);
+    expect(await exists(join(draftDir, 'media/max-mustermann.webp'))).toBe(true);
     await savePerson(ctx, { id: 'max-mustermann', photo: null });
     expect(
-      (await readEntry(repo.draftDir, 'people', 'max-mustermann'))?.data.photo,
+      (await readEntry(directorySource(draftDir), 'people', 'max-mustermann'))?.data.photo,
     ).toBeUndefined();
-    expect(await exists(join(repo.draftDir, 'media/max-mustermann.webp'))).toBe(false);
+    expect(await exists(join(draftDir, 'media/max-mustermann.webp'))).toBe(false);
 
     const image = await receiveUpload(ctx, pocDir);
     await saveNews(ctx, {
@@ -82,27 +87,27 @@ describe('removing a photo with null', () => {
     });
     const id = '2026-12-01-mit-bild';
     await saveNews(ctx, { id, image: null });
-    expect((await readEntry(repo.draftDir, 'news', id))?.data.image).toBeUndefined();
-    expect(await exists(join(repo.draftDir, `media/${id}.webp`))).toBe(false);
+    expect((await readEntry(directorySource(draftDir), 'news', id))?.data.image).toBeUndefined();
+    expect(await exists(join(draftDir, `media/${id}.webp`))).toBe(false);
   });
 
   it('answers normally when the entry has no photo', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await savePerson(ctx, { id: 'max-mustermann', photo: null });
     expect(result.isError).toBeUndefined();
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('discard_entry brings back a live photo removed with null', async () => {
-    const { ctx, repo, contentDir } = await createTestPoc();
+    const { ctx, contentDir, draftDir } = await createTestPoc();
     await saveTeam(ctx, { id: 'kiga', photo: null });
     await saveTeam(ctx, { id: 'wd-jugend', photo: null });
     const file = 'media/bunte-baelle.webp';
-    expect(await exists(join(repo.draftDir, file))).toBe(false);
+    expect(await exists(join(draftDir, file))).toBe(false);
     const result = await discardEntry(ctx, { collection: 'teams', id: 'kiga' });
     expect(result.isError).toBeUndefined();
-    expect(await exists(join(repo.draftDir, file))).toBe(true);
-    expect(await readFile(join(repo.draftDir, 'teams/kiga.yaml'), 'utf8')).toBe(
+    expect(await exists(join(draftDir, file))).toBe(true);
+    expect(await readFile(join(draftDir, 'teams/kiga.yaml'), 'utf8')).toBe(
       await readFile(join(contentDir, 'teams/kiga.yaml'), 'utf8'),
     );
   });
@@ -137,29 +142,29 @@ const textImage = (image: Record<string, unknown>) => ({
 
 describe('save_home images', () => {
   it('deletes a replaced section image that nothing else uses', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const first = await receiveUpload(ctx, pocDir);
     await saveHome(ctx, { sections: [textImage({ uploadId: first, alt: 'Eins' })] });
     const old = (
-      (await readRootFile(repo.draftDir, 'home.yaml')) as {
+      (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
         sections: { image: { file: string } }[];
       }
     ).sections[0]!.image.file;
-    expect(await exists(join(repo.draftDir, old))).toBe(true);
+    expect(await exists(join(draftDir, old))).toBe(true);
     const second = await receiveUpload(ctx, pocDir);
     const result = await saveHome(ctx, {
       sections: [textImage({ uploadId: second, alt: 'Zwei' })],
     });
     expect(result.isError, text(result)).toBeUndefined();
-    expect(await exists(join(repo.draftDir, old))).toBe(false);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await exists(join(draftDir, old))).toBe(false);
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
     expect(
-      await git(repo.draftDir, ['show', '--no-renames', '--name-only', '--format=', 'HEAD']),
+      await git(draftDir, ['show', '--no-renames', '--name-only', '--format=', 'HEAD']),
     ).toContain(old);
   });
 
   it('deletes the image of a dropped section and removes a hero image with null', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const upload = await receiveUpload(ctx, pocDir);
     const heroUpload = await receiveUpload(ctx, pocDir);
     await saveHome(ctx, {
@@ -168,7 +173,7 @@ describe('save_home images', () => {
         textImage({ uploadId: upload, alt: 'Eins' }),
       ],
     });
-    const stored = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const stored = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { image: { file: string } }[];
     };
     const [heroFile, sectionFile] = stored.sections.map((section) => section.image.file);
@@ -176,27 +181,27 @@ describe('save_home images', () => {
       sections: [{ type: 'hero', title: 'Hallo', image: null }],
     });
     expect(result.isError).toBeUndefined();
-    const after = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const after = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: Record<string, unknown>[];
     };
     expect(after.sections[0]).not.toHaveProperty('image');
-    expect(await exists(join(repo.draftDir, heroFile!))).toBe(false);
-    expect(await exists(join(repo.draftDir, sectionFile!))).toBe(false);
+    expect(await exists(join(draftDir, heroFile!))).toBe(false);
+    expect(await exists(join(draftDir, sectionFile!))).toBe(false);
   });
 
   it('brings back a live file the draft deleted when the old structure is sent again', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir, contentDir } = await createTestPoc();
     const old = [textImage({ file: 'media/zweikampf.webp', alt: 'Zweikampf' })];
     expect((await saveHome(ctx, { sections: old })).isError).toBeUndefined();
     const upload = await receiveUpload(ctx, pocDir);
     await saveHome(ctx, { sections: [textImage({ uploadId: upload, alt: 'Neu' })] });
-    expect(await exists(join(repo.draftDir, 'media/zweikampf.webp'))).toBe(false);
+    expect(await exists(join(draftDir, 'media/zweikampf.webp'))).toBe(false);
     const undo = await saveHome(ctx, { sections: old });
     expect(undo.isError, text(undo)).toBeUndefined();
-    expect(await readFile(join(repo.draftDir, 'media/zweikampf.webp'))).toEqual(
-      await readFile(join(repo.contentDir, 'media/zweikampf.webp')),
+    expect(await readFile(join(draftDir, 'media/zweikampf.webp'))).toEqual(
+      await readFile(join(contentDir, 'media/zweikampf.webp')),
     );
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('still refuses a file that exists neither in the draft nor live', async () => {
@@ -209,40 +214,40 @@ describe('save_home images', () => {
   });
 
   it('keeps a dropped image that an entry still uses', async () => {
-    const { ctx, repo } = await createTestPoc();
-    const shared = (await readEntry(repo.contentDir, 'teams', 'kiga'))?.data.photo as {
+    const { ctx, draftDir, contentDir } = await createTestPoc();
+    const shared = (await readEntry(directorySource(contentDir), 'teams', 'kiga'))?.data.photo as {
       file: string;
     };
     await saveHome(ctx, { sections: [textImage({ file: shared.file, alt: 'Bälle' })] });
     await saveHome(ctx, { sections: [{ type: 'teams', group: 'all' }] });
-    expect(await exists(join(repo.draftDir, shared.file))).toBe(true);
+    expect(await exists(join(draftDir, shared.file))).toBe(true);
   });
 });
 
 describe('discard_entry decides media by references', () => {
   it('removes a draft upload the entry referenced only in an earlier draft version', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir);
     await saveTeam(ctx, { id: 'kiga', photo: { uploadId, alt: 'Neu' } });
-    expect(await exists(join(repo.draftDir, 'media/kiga.webp'))).toBe(true);
+    expect(await exists(join(draftDir, 'media/kiga.webp'))).toBe(true);
     await saveTeam(ctx, { id: 'kiga', photo: { file: 'media/sprungwurf.webp', alt: 'Wurf' } });
     const result = await discardEntry(ctx, { collection: 'teams', id: 'kiga' });
     expect(result.isError).toBeUndefined();
-    expect(await exists(join(repo.draftDir, 'media/kiga.webp'))).toBe(false);
-    expect(await git(repo.draftDir, ['diff', '--name-only', 'main', 'HEAD'])).toBe('');
+    expect(await exists(join(draftDir, 'media/kiga.webp'))).toBe(false);
+    expect(await git(draftDir, ['diff', '--name-only', 'main', 'HEAD'])).toBe('');
   });
 
   it('leaves the media of an entry with the same id in another collection alone', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receiveUpload(ctx, pocDir);
     const person = await savePerson(ctx, { name: 'Kiga', photo: { uploadId, alt: 'Kiga' } });
     expect(person.isError).toBeUndefined();
-    expect(await exists(join(repo.draftDir, 'media/kiga.webp'))).toBe(true);
+    expect(await exists(join(draftDir, 'media/kiga.webp'))).toBe(true);
     await saveTeam(ctx, { id: 'kiga', league: 'Kreisliga' });
     const result = await discardEntry(ctx, { collection: 'teams', id: 'kiga' });
     expect(result.isError).toBeUndefined();
-    expect(await exists(join(repo.draftDir, 'media/kiga.webp'))).toBe(true);
-    expect((await readEntry(repo.draftDir, 'people', 'kiga'))?.data.photo).toEqual({
+    expect(await exists(join(draftDir, 'media/kiga.webp'))).toBe(true);
+    expect((await readEntry(directorySource(draftDir), 'people', 'kiga'))?.data.photo).toEqual({
       file: 'media/kiga.webp',
       alt: 'Kiga',
     });

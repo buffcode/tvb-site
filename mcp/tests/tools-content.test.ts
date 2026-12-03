@@ -1,3 +1,4 @@
+import { directorySource } from '@tvb/schema';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -21,6 +22,20 @@ describe('read tools', () => {
     await saveNews(ctx, { title: 'Neu im Entwurf', date: '2026-12-01', text: 'Text' });
     expect(text(await listContent(ctx, { collection: 'news' }))).toContain(
       '2026-12-01-neu-im-entwurf',
+    );
+  });
+
+  it('reads the draft even when its working tree is gone, and creates no draft to read', async () => {
+    const { ctx, repo, contentDir, draftDir } = await createTestPoc();
+    await getContent(ctx, { collection: 'teams', id: 'damen-1' });
+    expect(await repo.hasDraft()).toBe(false);
+    await saveTeam(ctx, { id: 'damen-1', name: 'Damen Entwurf' });
+    await git(contentDir, ['worktree', 'remove', '--force', draftDir]);
+    expect(text(await getContent(ctx, { collection: 'teams', id: 'damen-1' }))).toContain(
+      'name: Damen Entwurf',
+    );
+    expect(text(await listContent(ctx, { collection: 'teams' }))).toContain(
+      '- damen-1: Damen Entwurf',
     );
   });
 
@@ -49,7 +64,7 @@ async function receiveUpload(
 
 describe('save_news', () => {
   it('derives the id from date and title and writes the body', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveNews(ctx, {
       title: 'Sieg für die Damen',
       date: '2026-12-01',
@@ -57,7 +72,11 @@ describe('save_news', () => {
       teams: ['damen-1'],
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'news', '2026-12-01-sieg-fuer-die-damen');
+    const entry = await readEntry(
+      directorySource(draftDir),
+      'news',
+      '2026-12-01-sieg-fuer-die-damen',
+    );
     expect(entry).toEqual({
       data: { title: 'Sieg für die Damen', date: '2026-12-01', teams: ['damen-1'] },
       body: 'Toll!\n',
@@ -74,10 +93,10 @@ describe('save_news', () => {
   });
 
   it('adds an uploaded photo as media/<id>.<ext> and marks the upload used', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir, contentDir } = await createTestPoc();
     const id = /u\/([0-9a-f]{32})/.exec(text(await requestUpload(ctx)))?.[1] ?? '';
     const recordPath = join(pocDir, 'uploads', `${id}.json`);
-    const webp = await readFile(join(repo.contentDir, 'media/sprungwurf.webp'));
+    const webp = await readFile(join(contentDir, 'media/sprungwurf.webp'));
     await writeFile(join(pocDir, 'uploads', `${id}.webp`), webp);
     const record = JSON.parse(await readFile(recordPath, 'utf8'));
     await writeFile(recordPath, JSON.stringify({ ...record, file: `${id}.webp` }));
@@ -89,7 +108,7 @@ describe('save_news', () => {
       image: { uploadId: id, alt: 'Sprungwurf' },
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'news', '2026-12-01-mit-foto');
+    const entry = await readEntry(directorySource(draftDir), 'news', '2026-12-01-mit-foto');
     expect(entry?.data.image).toEqual({
       file: 'media/2026-12-01-mit-foto.webp',
       alt: 'Sprungwurf',
@@ -98,7 +117,7 @@ describe('save_news', () => {
   });
 
   it('keeps only one media file per post when the photo format changes', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const post = { title: 'Foto', date: '2026-12-01', text: 'Text' };
     const webp = await receiveUpload(ctx, pocDir, 'webp');
     await saveNews(ctx, { ...post, image: { uploadId: webp, alt: 'A' } });
@@ -109,17 +128,17 @@ describe('save_news', () => {
       image: { uploadId: png, alt: 'A' },
     });
     expect(result.isError).toBeUndefined();
-    const media = (await readdir(join(repo.draftDir, 'media'))).filter((name) =>
+    const media = (await readdir(join(draftDir, 'media'))).filter((name) =>
       name.startsWith('2026-12-01-foto.'),
     );
     expect(media).toEqual(['2026-12-01-foto.png']);
-    const entry = await readEntry(repo.draftDir, 'news', '2026-12-01-foto');
+    const entry = await readEntry(directorySource(draftDir), 'news', '2026-12-01-foto');
     expect(entry?.data.image).toMatchObject({ file: 'media/2026-12-01-foto.png' });
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('does not overwrite an existing post when a new one gets the same id', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const post = { title: 'Doppelt', date: '2026-12-01', text: 'Original' };
     await saveNews(ctx, post);
     const result = await saveNews(ctx, { ...post, text: 'Neu' });
@@ -127,18 +146,20 @@ describe('save_news', () => {
     expect(text(result)).toContain(
       '„Doppelt“ gibt es schon (ID 2026-12-01-doppelt). Zum Ändern die id angeben',
     );
-    expect((await readEntry(repo.draftDir, 'news', '2026-12-01-doppelt'))?.body).toBe('Original\n');
+    expect((await readEntry(directorySource(draftDir), 'news', '2026-12-01-doppelt'))?.body).toBe(
+      'Original\n',
+    );
     const replaced = await saveNews(ctx, { ...post, id: '2026-12-01-doppelt', text: 'Ersetzt' });
     expect(replaced.isError).toBeUndefined();
   });
 
   it('keeps image, teams and text when only one field is changed', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir, ensureDraft } = await createTestPoc();
     const id = '2026-11-01-saisonstart';
-    const before = await readEntry(await repo.ensureDraft(), 'news', id);
+    const before = await readEntry(directorySource(await ensureDraft()), 'news', id);
     const result = await saveNews(ctx, { id, title: 'Saisonstart der Damen' });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'news', id);
+    const entry = await readEntry(directorySource(draftDir), 'news', id);
     expect(entry?.data.title).toBe('Saisonstart der Damen');
     expect(entry?.data.image).toEqual(before?.data.image);
     expect(entry?.data.teams).toEqual(['damen-1']);
@@ -147,7 +168,7 @@ describe('save_news', () => {
 
     const text2 = await saveNews(ctx, { id, text: 'Neuer Text' });
     expect(text2.isError).toBeUndefined();
-    const changed = await readEntry(repo.draftDir, 'news', id);
+    const changed = await readEntry(directorySource(draftDir), 'news', id);
     expect(changed?.body).toBe('Neuer Text\n');
     expect(changed?.data.image).toEqual(before?.data.image);
     expect(changed?.data.teams).toEqual(['damen-1']);
@@ -189,7 +210,7 @@ describe('save_news', () => {
 
 describe('save_event', () => {
   it('creates an event with an id from the title', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveEvent(ctx, {
       title: 'Weihnachtsfeier',
       start: '2026-12-19',
@@ -197,11 +218,11 @@ describe('save_event', () => {
       venue: 'sporthalle-beispiel',
     });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(repo.draftDir, 'events', 'weihnachtsfeier')).toBeDefined();
+    expect(await readEntry(directorySource(draftDir), 'events', 'weihnachtsfeier')).toBeDefined();
   });
 
   it('saves a cancelled event with a time and without an end date', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveEvent(ctx, {
       title: 'Spielabend',
       start: '2026-12-19',
@@ -211,16 +232,20 @@ describe('save_event', () => {
       venue: 'sporthalle-beispiel',
     });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'events', 'spielabend');
+    const entry = await readEntry(directorySource(draftDir), 'events', 'spielabend');
     expect(entry?.data).toMatchObject({ status: 'cancelled', time: '18:00', endTime: '21:00' });
     expect(entry?.data).not.toHaveProperty('end');
   });
 
   it('merges given fields into an existing event and keeps the rest', async () => {
-    const { ctx, repo } = await createTestPoc();
-    const before = await readEntry(await repo.ensureDraft(), 'events', 'jugendturnier-2026');
+    const { ctx, draftDir, ensureDraft } = await createTestPoc();
+    const before = await readEntry(
+      directorySource(await ensureDraft()),
+      'events',
+      'jugendturnier-2026',
+    );
     await saveEvent(ctx, { id: 'jugendturnier-2026', start: '2026-07-18', end: '2026-07-19' });
-    const entry = await readEntry(repo.draftDir, 'events', 'jugendturnier-2026');
+    const entry = await readEntry(directorySource(draftDir), 'events', 'jugendturnier-2026');
     for (const key of ['ageClasses', 'fees', 'schedule']) {
       expect(entry?.data[key]).toEqual(before?.data[key]);
     }
@@ -233,7 +258,7 @@ describe('save_event', () => {
   });
 
   it('keeps a moved one-day event on one day', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveEvent(ctx, {
       title: 'Weihnachtsfeier',
       start: '2026-12-20',
@@ -242,20 +267,20 @@ describe('save_event', () => {
     });
     const result = await saveEvent(ctx, { id: 'weihnachtsfeier', start: '2026-12-18' });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'events', 'weihnachtsfeier');
+    const entry = await readEntry(directorySource(draftDir), 'events', 'weihnachtsfeier');
     expect(entry?.data.start).toBe('2026-12-18');
     expect(entry?.data).not.toHaveProperty('end');
   });
 
   it('keeps the end of a multi-day event when only the start moves', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveEvent(ctx, { id: 'jugendturnier-2026', start: '2026-07-10' });
-    const entry = await readEntry(repo.draftDir, 'events', 'jugendturnier-2026');
+    const entry = await readEntry(directorySource(draftDir), 'events', 'jugendturnier-2026');
     expect(entry?.data).toMatchObject({ start: '2026-07-10', end: '2026-07-12' });
   });
 
   it('removes an optional field sent as null', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveEvent(ctx, {
       title: 'Spielabend',
       start: '2026-12-19',
@@ -265,24 +290,24 @@ describe('save_event', () => {
     });
     const result = await saveEvent(ctx, { id: 'spielabend', endTime: null });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'events', 'spielabend');
+    const entry = await readEntry(directorySource(draftDir), 'events', 'spielabend');
     expect(entry?.data).not.toHaveProperty('endTime');
     expect(entry?.data.time).toBe('18:00');
   });
 
   it('sets and removes the date of a page (updated)', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     expect(
       (await savePage(ctx, { id: 'geschichte', updated: '2026-12-03' })).isError,
     ).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'pages', 'geschichte'))?.data.updated).toBe(
+    expect((await readEntry(directorySource(draftDir), 'pages', 'geschichte'))?.data.updated).toBe(
       '2026-12-03',
     );
     expect((await savePage(ctx, { id: 'geschichte', updated: '3.12.2026' })).isError).toBe(true);
     await savePage(ctx, { id: 'geschichte', updated: null });
-    expect((await readEntry(repo.draftDir, 'pages', 'geschichte'))?.data).not.toHaveProperty(
-      'updated',
-    );
+    expect(
+      (await readEntry(directorySource(draftDir), 'pages', 'geschichte'))?.data,
+    ).not.toHaveProperty('updated');
   });
 
   it('marks cancelled and postponed events in the list', async () => {
@@ -317,13 +342,13 @@ describe('save_event', () => {
 
 describe('save_team', () => {
   it('replaces the training slots of an existing team', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const trainingSlots = [
       { weekday: 'wed' as const, start: '18:00', end: '19:30', venue: 'sporthalle-beispiel' },
     ];
     const result = await saveTeam(ctx, { id: 'damen-1', trainingSlots });
     expect(result.isError).toBeUndefined();
-    const entry = await readEntry(repo.draftDir, 'teams', 'damen-1');
+    const entry = await readEntry(directorySource(draftDir), 'teams', 'damen-1');
     expect(entry?.data.trainingSlots).toEqual(trainingSlots);
     expect(entry?.data.name).toBe('1. Damen');
   });
@@ -337,7 +362,7 @@ describe('save_team', () => {
   });
 
   it('creates a team with an unknown id when all required fields are given', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveTeam(ctx, {
       id: 'herren-9',
       name: 'Herren 9',
@@ -347,7 +372,9 @@ describe('save_team', () => {
       matchMode: 'none',
     });
     expect(result.isError).toBeUndefined();
-    expect((await readEntry(repo.draftDir, 'teams', 'herren-9'))?.data.name).toBe('Herren 9');
+    expect((await readEntry(directorySource(draftDir), 'teams', 'herren-9'))?.data.name).toBe(
+      'Herren 9',
+    );
   });
 });
 
@@ -368,7 +395,7 @@ describe('SEO fields', () => {
   };
 
   it('saves and removes seoTitle and seoDescription on pages, news and teams', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     expect((await savePage(ctx, { id: 'geschichte', ...seo })).isError).toBeUndefined();
     expect((await saveTeam(ctx, { id: 'kiga', ...seo })).isError).toBeUndefined();
     expect((await saveNews(ctx, { id: '2026-11-01-saisonstart', ...seo })).isError).toBeUndefined();
@@ -377,10 +404,12 @@ describe('SEO fields', () => {
       ['teams', 'kiga'],
       ['news', '2026-11-01-saisonstart'],
     ] as const) {
-      expect((await readEntry(repo.draftDir, collection, id))?.data, id).toMatchObject(seo);
+      expect((await readEntry(directorySource(draftDir), collection, id))?.data, id).toMatchObject(
+        seo,
+      );
     }
     await savePage(ctx, { id: 'geschichte', seoTitle: null, seoDescription: null });
-    const page = await readEntry(repo.draftDir, 'pages', 'geschichte');
+    const page = await readEntry(directorySource(draftDir), 'pages', 'geschichte');
     expect(page?.data.seoTitle).toBeUndefined();
     expect(page?.data.seoDescription).toBeUndefined();
     expect(page?.data.title).toBe('Geschichte');

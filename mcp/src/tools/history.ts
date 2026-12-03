@@ -1,15 +1,11 @@
-import {
-  collections,
-  formatIssues,
-  ID_PATTERN,
-  loadContent,
-  type CollectionName,
-} from '@tvb/schema';
+import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
 import { z } from 'zod';
 import { parseEntry } from '../changes.ts';
 import { entryPath } from '../content-files.ts';
-import type { ChangedFile } from '../content-repo.ts';
-import type { ToolContext } from '../context.ts';
+import type { ChangedFile } from '../backend.ts';
+import { draftSnapshot, type ToolContext } from '../context.ts';
+import { revertChanges } from '../revert.ts';
+import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { collectionSchema } from './read.ts';
 
@@ -69,7 +65,7 @@ export async function getHistory(ctx: ToolContext, input: GetHistoryInput): Prom
   }
   if (id !== undefined && !ID_PATTERN.test(id)) return fail('Ungültige ID.');
   const path = collection ? (id ? entryPath(collection, id) : `${collection}/`) : undefined;
-  const commits = await ctx.repo.liveHistory({
+  const commits = await ctx.backend.history('main', {
     limit: input.limit ?? 20,
     path,
     follow: id !== undefined,
@@ -90,45 +86,50 @@ export async function getHistory(ctx: ToolContext, input: GetHistoryInput): Prom
   );
 }
 
+const REVERT_FAILED = 'Zurücknehmen fehlgeschlagen. Es wurde nichts geändert.';
+
 /** Reverts a live commit inside the draft (never on live); validates the result before committing. */
 export async function revertChange(
   ctx: ToolContext,
   input: RevertChangeInput,
 ): Promise<ToolResult> {
-  const live = await ctx.repo.liveCommit(input.commit.trim());
+  const live = await ctx.backend.findCommit('main', input.commit.trim());
   if (!live) {
     return fail(
       'Diese Änderung gibt es auf der Live-Seite nicht. Mit get_history siehst du die Kennungen (nur Hexadezimalzeichen, mindestens 4).',
     );
   }
-  await ctx.repo.ensureDraft();
   const label = `${live.short} (${live.subject})`;
-  if (!(await ctx.repo.applyRevert(live.id))) {
+  let revert: Awaited<ReturnType<typeof revertChanges>>;
+  try {
+    revert = await revertChanges(ctx.backend, await draftSnapshot(ctx), live.id);
+  } catch (error) {
+    process.stderr.write(`revertChange: ${String(error)}\n`);
+    return fail(REVERT_FAILED);
+  }
+  if (!revert.ok) {
     return fail(
       `Die Änderung ${label} lässt sich nicht automatisch zurücknehmen: Konflikt mit späteren Änderungen. Der Entwurf ist unverändert. Ändere die Inhalte stattdessen von Hand mit den save_*-Werkzeugen.`,
     );
   }
-  try {
-    const result = await loadContent(ctx.repo.draftDir);
-    if (!result.ok) {
-      await ctx.repo.abortRevert();
-      return fail(
-        `Die Änderung ${label} lässt sich nicht zurücknehmen, weil der Inhalt danach ungültig wäre. Der Entwurf ist unverändert.\n${formatIssues(result.issues)}`,
-      );
-    }
-    const head = await ctx.repo.commit(
-      ['.'],
-      `Änderung zurückgenommen: ${live.subject} (${live.short})`,
-    );
-    if (!head) return ok(`Keine Änderung: ${label} ist im Entwurf schon zurückgenommen.`);
-  } catch (error) {
-    process.stderr.write(`revertChange: ${String(error)}\n`);
-    await ctx.repo.abortRevert().catch(() => undefined);
-    return fail('Zurücknehmen fehlgeschlagen. Es wurde nichts geändert.');
-  }
-  return ok(
-    `Änderung ${label} im Entwurf zurückgenommen. Die Live-Seite bleibt unverändert, bis veröffentlicht wird. ` +
+  const extraFiles: ExtraFile[] = revert.writes.map(({ path, content }) => ({
+    path,
+    content: typeof content === 'string' ? new TextEncoder().encode(content) : content,
+  }));
+  // saveChanges validates, commits on the draft head the revert was computed on and retries only
+  // when the draft moved without touching these files.
+  return saveChanges(ctx, {
+    writes: [],
+    extraFiles,
+    removeFiles: revert.deletes,
+    message: `Änderung zurückgenommen: ${live.subject} (${live.short})`,
+    success:
+      `Änderung ${label} im Entwurf zurückgenommen. Die Live-Seite bleibt unverändert, bis veröffentlicht wird. ` +
       `Die Vorschau wird jetzt neu gebaut: ${ctx.config.previewUrl}\n` +
       'Veröffentlichen erst, wenn die Person zustimmt (publish_draft).',
-  );
+    invalid: (issues) =>
+      `Die Änderung ${label} lässt sich nicht zurücknehmen, weil der Inhalt danach ungültig wäre. Der Entwurf ist unverändert.\n${issues}`,
+    unchanged: `Keine Änderung: ${label} ist im Entwurf schon zurückgenommen.`,
+    failed: REVERT_FAILED,
+  });
 }

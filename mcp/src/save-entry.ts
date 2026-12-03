@@ -1,30 +1,34 @@
-import { copyFile, mkdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import {
-  REDIRECTS_FILE,
   collections,
   formatIssues,
   loadContent,
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
+import { RollbackFailedError, StaleBranchError, type FileWrite } from './backend.ts';
 import {
-  entryPath,
+  entryWrite,
   readRedirects,
-  writeEntry,
-  writeRootFile,
-  writeRedirects,
+  redirectsWrite,
+  rootFileWrite,
   type RawEntry,
 } from './content-files.ts';
-import type { ToolContext } from './context.ts';
+import { draftSnapshot, type ToolContext } from './context.ts';
+import { overlaySnapshot } from './overlay.ts';
 import { fail, ok, type ToolResult } from './result.ts';
+
+/** A file committed as it is, e.g. an uploaded image. */
+export interface ExtraFile {
+  path: string;
+  content: Uint8Array;
+}
 
 export interface SaveRequest {
   collection: CollectionName;
   id: string;
   entry: RawEntry;
-  /** Files copied into the draft before validation, e.g. an uploaded image. */
-  extraFiles?: { path: string; source: string }[];
+  /** Files committed with the entry, e.g. an uploaded image. */
+  extraFiles?: ExtraFile[];
   /** Files deleted from the draft in the same commit, e.g. an older photo of the same post. */
   removeFiles?: string[];
   /** Human-readable name for the commit message, usually the title. */
@@ -35,7 +39,7 @@ export interface SaveRequest {
 
 export interface ChangeRequest {
   writes: { collection: CollectionName; id: string; entry: RawEntry }[];
-  extraFiles?: { path: string; source: string }[];
+  extraFiles?: ExtraFile[];
   /** Files deleted from the draft in the same commit. */
   removeFiles?: string[];
   /** Changes `redirects.yaml` in the same commit (the file is only written if the list changed). */
@@ -46,64 +50,104 @@ export interface ChangeRequest {
   message: string;
   /** Shown to the person when the commit succeeded. */
   success: string;
+  /** Answer when the content would be invalid afterwards, given the formatted issues. */
+  invalid?: (issues: string) => string;
+  /** Answer when the draft already holds exactly these changes. */
+  unchanged?: string;
+  /** Answer when the commit failed and nothing was changed. */
+  failed?: string;
 }
 
-/** Writes entries and removes files in the draft, validates the whole content and commits, or restores. */
+/**
+ * Applies the changes to the draft in memory, validates the whole content and commits them in one
+ * commit. When the draft moved meanwhile, it starts over once from the new head.
+ *
+ * `backend.commit` checks the parent and then writes, which is not atomic: a commit landing in
+ * between would go unnoticed. That is safe only because the tool queue in `tools/index.ts` runs one
+ * tool call at a time; keep every tool that saves on that queue. The queue belongs to one process,
+ * so this assumes one MCP process per editor: two clients started with the same `TVB_EDITOR` share
+ * the draft branch, and their saves are not serialized against each other.
+ */
 export async function saveChanges(ctx: ToolContext, request: ChangeRequest): Promise<ToolResult> {
-  const touched: string[] = [];
   try {
-    const dir = await ctx.repo.ensureDraft();
-    for (const file of request.extraFiles ?? []) {
-      touched.push(file.path);
-      await mkdir(dirname(join(dir, file.path)), { recursive: true });
-      await copyFile(file.source, join(dir, file.path));
-    }
-    for (const path of request.removeFiles ?? []) {
-      touched.push(path);
-      await rm(join(dir, path), { force: true });
-    }
-    for (const write of request.writes) {
-      touched.push(entryPath(write.collection, write.id));
-      await writeEntry(dir, write.collection, write.id, write.entry);
-    }
-
-    for (const file of request.rootFiles ?? []) {
-      touched.push(file.path);
-      await writeRootFile(dir, file.path, file.data);
-    }
-
-    if (request.updateRedirects) {
-      const current = await readRedirects(dir);
-      const next = request.updateRedirects(current);
-      if (JSON.stringify(next) !== JSON.stringify(current)) {
-        touched.push(REDIRECTS_FILE);
-        await writeRedirects(dir, next);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const base = await draftSnapshot(ctx);
+      const current = await readRedirects(base);
+      const next = request.updateRedirects?.(current);
+      const writes: FileWrite[] = [
+        ...(request.extraFiles ?? []).map((file) => ({ path: file.path, content: file.content })),
+        ...request.writes.map((write) => entryWrite(write.collection, write.id, write.entry)),
+        ...(request.rootFiles ?? []).map((file) => rootFileWrite(file.path, file.data)),
+        ...(next && JSON.stringify(next) !== JSON.stringify(current) ? [redirectsWrite(next)] : []),
+      ];
+      // The commit writes before it deletes; a path written here is kept, as validated.
+      const written = new Set(writes.map((write) => write.path));
+      const deletes = (request.removeFiles ?? []).filter((path) => !written.has(path));
+      const result = await loadContent(overlaySnapshot(base, writes, deletes));
+      if (!result.ok) {
+        const issues = formatIssues(result.issues);
+        return fail(
+          request.invalid?.(issues) ?? `Nicht gespeichert. Bitte korrigieren:\n${issues}`,
+        );
+      }
+      try {
+        const head = await ctx.backend.commit({
+          branch: ctx.repo.branch,
+          expectedParent: base.commit,
+          author: ctx.author,
+          message: request.message,
+          writes,
+          deletes,
+        });
+        if (head === base.commit) {
+          return ok(request.unchanged ?? 'Keine Änderung: Der Inhalt war schon so gespeichert.');
+        }
+        return ok(request.success);
+      } catch (error) {
+        if (!(error instanceof StaleBranchError)) throw error;
+        if (!(await movedAside(ctx, base.commit, [...written, ...deletes]))) break;
       }
     }
-
-    const result = await loadContent(dir);
-    if (!result.ok) {
-      await ctx.repo.restore(touched);
-      return fail(`Nicht gespeichert. Bitte korrigieren:\n${formatIssues(result.issues)}`);
-    }
-    const head = await ctx.repo.commit(touched, request.message);
-    if (!head) return ok('Keine Änderung: Der Inhalt war schon so gespeichert.');
-    return ok(request.success);
+    return fail('Der Entwurf wurde gerade geändert, bitte noch einmal.');
   } catch (error) {
-    process.stderr.write(`saveChanges: ${String(error)}\n`);
-    try {
-      await ctx.repo.restore(touched);
-    } catch (restoreError) {
-      process.stderr.write(`saveChanges restore: ${String(restoreError)}\n`);
-      return fail(
-        'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
-      );
-    }
-    return fail('Speichern fehlgeschlagen. Es wurde nichts geändert.');
+    return saveFailed('saveChanges', error, request.failed);
   }
 }
 
-/** Writes one entry into the draft, validates the whole content and commits, or restores. */
+/**
+ * Logs why a save failed and answers the person: with `failed` (default: nothing changed), or with
+ * the request to discard the draft when the commit could not be rolled back.
+ */
+export function saveFailed(
+  where: string,
+  error: unknown,
+  failed = 'Speichern fehlgeschlagen. Es wurde nichts geändert.',
+): ToolResult {
+  process.stderr.write(`${where}: ${String(error)}\n`);
+  if (error instanceof RollbackFailedError) {
+    return fail(
+      'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
+    );
+  }
+  return fail(failed);
+}
+
+/**
+ * Whether the draft only moved on from `base` without touching `paths`, so the save may start over
+ * on the new head. Not when the draft lost commits (discarded) or a new commit changed one of them.
+ */
+async function movedAside(ctx: ToolContext, base: string, paths: string[]): Promise<boolean> {
+  const head = await ctx.backend.head(ctx.repo.branch);
+  if (head === undefined) return false;
+  if ((await ctx.backend.log(head, base)).length > 0) return false;
+  const touched = new Set(paths);
+  const changed = await ctx.backend.diff(base, head);
+  return !changed.some(
+    (file) => touched.has(file.path) || (file.oldPath !== undefined && touched.has(file.oldPath)),
+  );
+}
+
+/** Saves one entry into the draft, validated with the whole content, in one commit. */
 export function saveEntry(ctx: ToolContext, request: SaveRequest): Promise<ToolResult> {
   return saveChanges(ctx, {
     writes: [{ collection: request.collection, id: request.id, entry: request.entry }],

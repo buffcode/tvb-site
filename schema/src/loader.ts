@@ -1,11 +1,9 @@
-import type { Dirent } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { ZodError } from 'zod';
 import { splitFrontmatter } from './frontmatter.ts';
 import { markdownSchema } from './markdown.ts';
 import { ID_PATTERN, MEDIA_FILE_PATTERN } from './primitives.ts';
+import { directorySource, type ContentSource, type SourceEntry } from './source.ts';
 import { checkReferences, checkRequiredPages } from './references.ts';
 import { HOME_FILE, homeSchema, checkHome } from './home.ts';
 import { NAVIGATION_FILE, checkNavigation, navigationSchema } from './navigation.ts';
@@ -59,37 +57,35 @@ function parseMarkdownFile(text: string): Parsed {
 }
 
 async function listFolder(
-  root: string,
+  src: ContentSource,
   name: string,
   issues: ContentIssue[],
-): Promise<Dirent[] | undefined> {
+): Promise<SourceEntry[] | undefined> {
   try {
-    return await readdir(join(root, name), { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      issues.push({ file: name, path: '', message: 'Ordner nicht lesbar' });
-    }
+    return await src.list(name);
+  } catch {
+    issues.push({ file: name, path: '', message: 'Ordner nicht lesbar' });
     return undefined;
   }
 }
 
 async function loadCollection(
-  root: string,
+  src: ContentSource,
   name: CollectionName,
   store: ContentStore,
   issues: ContentIssue[],
 ): Promise<void> {
   const { format, schema } = collections[name];
   const extension = format === 'yaml' ? '.yaml' : '.md';
-  const entries = await listFolder(root, name, issues); // a missing folder means "no entries"
+  const entries = await listFolder(src, name, issues); // a missing folder means "no entries"
   if (!entries) return;
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     const file = `${name}/${entry.name}`;
-    if (entry.isSymbolicLink()) {
+    if (entry.kind === 'symlink') {
       issues.push({ file, path: '', message: 'Symbolische Links sind nicht erlaubt' });
       continue;
     }
-    if (!entry.isFile() || !entry.name.endsWith(extension)) {
+    if (entry.kind !== 'file' || !entry.name.endsWith(extension)) {
       issues.push({ file, path: '', message: `Nur ${extension}-Dateien erlaubt` });
       continue;
     }
@@ -102,11 +98,20 @@ async function loadCollection(
       });
       continue;
     }
-    if ((await stat(join(root, file))).size > MAX_FILE_BYTES) {
+    const size = await src.size(file);
+    if (size === undefined) {
+      issues.push({ file, path: '', message: 'Datei nicht lesbar' });
+      continue;
+    }
+    if (size > MAX_FILE_BYTES) {
       issues.push({ file, path: '', message: 'Datei ist zu groß (max. 256 KB)' });
       continue;
     }
-    const text = await readFile(join(root, file), 'utf8');
+    const text = await src.readText(file);
+    if (text === undefined) {
+      issues.push({ file, path: '', message: 'Datei nicht lesbar' });
+      continue;
+    }
     const parsed = format === 'yaml' ? parseYamlFile(text) : parseMarkdownFile(text);
     if ('error' in parsed) {
       issues.push({ file, path: '', message: parsed.error });
@@ -130,16 +135,20 @@ async function loadCollection(
   }
 }
 
-async function loadMedia(root: string, store: ContentStore, issues: ContentIssue[]): Promise<void> {
-  const entries = await listFolder(root, 'media', issues);
+async function loadMedia(
+  src: ContentSource,
+  store: ContentStore,
+  issues: ContentIssue[],
+): Promise<void> {
+  const entries = await listFolder(src, 'media', issues);
   if (!entries) return;
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     const file = `media/${entry.name}`;
-    if (entry.isSymbolicLink()) {
+    if (entry.kind === 'symlink') {
       issues.push({ file, path: '', message: 'Symbolische Links sind nicht erlaubt' });
       continue;
     }
-    if (!entry.isFile() || !MEDIA_FILE_PATTERN.test(entry.name)) {
+    if (entry.kind !== 'file' || !MEDIA_FILE_PATTERN.test(entry.name)) {
       issues.push({ file, path: '', message: 'Ungültiger Dateiname oder Dateityp in media/' });
       continue;
     }
@@ -149,24 +158,34 @@ async function loadMedia(root: string, store: ContentStore, issues: ContentIssue
 
 /** Reads and parses a YAML file of the content root; undefined (with an issue) when unusable or absent. */
 async function readRootYaml(
-  root: string,
+  src: ContentSource,
   file: string,
   issues: ContentIssue[],
 ): Promise<{ data: unknown } | undefined> {
-  let size: number;
+  let size: number | undefined;
   try {
-    size = (await stat(join(root, file))).size;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; // optional file
+    size = await src.size(file);
+  } catch {
     issues.push({ file, path: '', message: 'Datei nicht lesbar' });
     return undefined;
   }
+  if (size === undefined) return undefined; // optional file
   if (size > MAX_FILE_BYTES) {
     issues.push({ file, path: '', message: 'Datei ist zu groß (max. 256 KB)' });
     return undefined;
   }
+  let text: string | undefined;
   try {
-    return { data: parseYaml(await readFile(join(root, file), 'utf8'), { maxAliasCount: 20 }) };
+    text = await src.readText(file);
+  } catch {
+    text = undefined;
+  }
+  if (text === undefined) {
+    issues.push({ file, path: '', message: 'Datei nicht lesbar' });
+    return undefined;
+  }
+  try {
+    return { data: parseYaml(text, { maxAliasCount: 20 }) };
   } catch (error) {
     issues.push({ file, path: '', message: `YAML-Fehler: ${(error as Error).message}` });
     return undefined;
@@ -177,12 +196,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 async function loadRedirects(
-  root: string,
+  src: ContentSource,
   store: ContentStore,
   issues: ContentIssue[],
 ): Promise<void> {
   const file = REDIRECTS_FILE;
-  const read = await readRootYaml(root, file, issues);
+  const read = await readRootYaml(src, file, issues);
   if (!read) return;
   const data = read.data ?? [];
   if (!Array.isArray(data)) {
@@ -199,11 +218,11 @@ async function loadRedirects(
 }
 
 async function loadNavigation(
-  root: string,
+  src: ContentSource,
   store: ContentStore,
   issues: ContentIssue[],
 ): Promise<void> {
-  const read = await readRootYaml(root, NAVIGATION_FILE, issues);
+  const read = await readRootYaml(src, NAVIGATION_FILE, issues);
   if (!read) return;
   const data = read.data ?? {};
   if (!isRecord(data)) {
@@ -219,8 +238,12 @@ async function loadNavigation(
   else issues.push(...zodIssues(NAVIGATION_FILE, result.error));
 }
 
-async function loadHome(root: string, store: ContentStore, issues: ContentIssue[]): Promise<void> {
-  const read = await readRootYaml(root, HOME_FILE, issues);
+async function loadHome(
+  src: ContentSource,
+  store: ContentStore,
+  issues: ContentIssue[],
+): Promise<void> {
+  const read = await readRootYaml(src, HOME_FILE, issues);
   if (!read) return;
   const data = read.data ?? {};
   if (!isRecord(data)) {
@@ -236,15 +259,18 @@ async function loadHome(root: string, store: ContentStore, issues: ContentIssue[
   else issues.push(...zodIssues(HOME_FILE, result.error));
 }
 
-export async function loadContent(dir: string): Promise<LoadResult> {
-  let rootEntries;
+/** Loads and validates a content tree; a string names a directory on disk. */
+export async function loadContent(source: string | ContentSource): Promise<LoadResult> {
+  const src = typeof source === 'string' ? directorySource(source) : source;
+  let rootEntries: SourceEntry[] | undefined;
   try {
-    rootEntries = await readdir(dir, { withFileTypes: true });
+    rootEntries = await src.list('');
   } catch {
-    return {
-      ok: false,
-      issues: [{ file: dir, path: '', message: 'Inhaltsordner nicht gefunden' }],
-    };
+    rootEntries = undefined;
+  }
+  if (!rootEntries) {
+    const file = typeof source === 'string' ? source : '.';
+    return { ok: false, issues: [{ file, path: '', message: 'Inhaltsordner nicht gefunden' }] };
   }
   const issues: ContentIssue[] = [];
   const store = emptyStore();
@@ -256,24 +282,24 @@ export async function loadContent(dir: string): Promise<LoadResult> {
         path: '',
         message: 'Unbekannte Datei oder unbekannter Ordner',
       });
-    } else if (entry.isSymbolicLink()) {
+    } else if (entry.kind === 'symlink') {
       issues.push({ file: entry.name, path: '', message: 'Symbolische Links sind nicht erlaubt' });
       unusable.add(entry.name);
-    } else if (FOLDER_NAMES.has(entry.name) && !entry.isDirectory()) {
+    } else if (FOLDER_NAMES.has(entry.name) && entry.kind !== 'directory') {
       issues.push({ file: entry.name, path: '', message: 'Muss ein Ordner sein' });
       unusable.add(entry.name);
-    } else if ((ROOT_FILES as readonly string[]).includes(entry.name) && !entry.isFile()) {
+    } else if ((ROOT_FILES as readonly string[]).includes(entry.name) && entry.kind !== 'file') {
       issues.push({ file: entry.name, path: '', message: 'Muss eine Datei sein' });
       unusable.add(entry.name);
     }
   }
   for (const name of COLLECTION_NAMES) {
-    if (!unusable.has(name)) await loadCollection(dir, name, store, issues);
+    if (!unusable.has(name)) await loadCollection(src, name, store, issues);
   }
-  if (!unusable.has('media')) await loadMedia(dir, store, issues);
-  if (!unusable.has(REDIRECTS_FILE)) await loadRedirects(dir, store, issues);
-  if (!unusable.has(NAVIGATION_FILE)) await loadNavigation(dir, store, issues);
-  if (!unusable.has(HOME_FILE)) await loadHome(dir, store, issues);
+  if (!unusable.has('media')) await loadMedia(src, store, issues);
+  if (!unusable.has(REDIRECTS_FILE)) await loadRedirects(src, store, issues);
+  if (!unusable.has(NAVIGATION_FILE)) await loadNavigation(src, store, issues);
+  if (!unusable.has(HOME_FILE)) await loadHome(src, store, issues);
   issues.push(
     ...checkReferences(store),
     ...checkRequiredPages(store),

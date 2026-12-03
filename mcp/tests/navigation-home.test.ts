@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { describe, expect, it } from 'vitest';
 import { readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
@@ -124,14 +124,16 @@ describe('club pages the default menu leaves out', () => {
 
 describe('save_navigation', () => {
   it('writes navigation.yaml, commits "Navigation geändert" and the file validates', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const result = await saveNavigation(ctx, { main: MAIN });
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('Vorschau');
     expect(await repo.changes()).toEqual(['Navigation geändert']);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
-    const stored = (await readRootFile(repo.draftDir, 'navigation.yaml')) as { main: unknown[] };
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
+    expect((await loadContent(draftDir)).ok).toBe(true);
+    const stored = (await readRootFile(directorySource(draftDir), 'navigation.yaml')) as {
+      main: unknown[];
+    };
     expect(stored.main).toHaveLength(3);
     // the footer of the default menu is kept when only main is sent
     expect(stored).toMatchObject({ footer: [{ label: 'Kontakt', target: 'area:kontakt' }] });
@@ -179,10 +181,10 @@ describe('save_navigation', () => {
   });
 
   it('replaces only the footer when only footer is sent', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     await saveNavigation(ctx, { main: MAIN });
     await saveNavigation(ctx, { footer: [{ label: 'Hallen', target: 'area:hallen' }] });
-    const stored = (await readRootFile(repo.draftDir, 'navigation.yaml')) as {
+    const stored = (await readRootFile(directorySource(draftDir), 'navigation.yaml')) as {
       main: unknown[];
       footer: unknown[];
     };
@@ -191,7 +193,7 @@ describe('save_navigation', () => {
   });
 
   it('refuses invalid menus with a German list and commits nothing', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const result = await saveNavigation(ctx, {
       main: [{ label: 'Weg', target: 'page:gibt-es-nicht' }],
     });
@@ -199,8 +201,8 @@ describe('save_navigation', () => {
     expect(text(result)).toContain('Nicht gespeichert');
     expect(text(result)).toContain('Verweis ins Leere');
     expect(await repo.changes()).toEqual([]);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect(await readRootFile(repo.draftDir, 'navigation.yaml')).toBeUndefined();
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await readRootFile(directorySource(draftDir), 'navigation.yaml')).toBeUndefined();
   });
 
   it('refuses without main and footer', async () => {
@@ -242,12 +244,12 @@ const SECTIONS = [
 
 describe('save_home', () => {
   it('writes home.yaml, commits "Startseite geändert" and round-trips', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const result = await saveHome(ctx, { sections: SECTIONS });
     expect(result.isError).toBeUndefined();
     expect(await repo.changes()).toEqual(['Startseite geändert']);
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
+    expect((await loadContent(draftDir)).ok).toBe(true);
     const answer = text(await getHome(ctx));
     expect(answer).not.toContain('Standard');
     expect(answer).toContain('2. highlight');
@@ -299,18 +301,18 @@ describe('save_home', () => {
   });
 
   it('refuses invalid sections with a German list and commits nothing', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, repo, draftDir } = await createTestPoc();
     const result = await saveHome(ctx, {
       sections: [{ type: 'highlight', target: 'news:gibt-es-nicht', variant: 'large' }],
     });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Verweis ins Leere');
     expect(await repo.changes()).toEqual([]);
-    expect(await readRootFile(repo.draftDir, 'home.yaml')).toBeUndefined();
+    expect(await readRootFile(directorySource(draftDir), 'home.yaml')).toBeUndefined();
   });
 
   it('stores an uploaded image as { file, alt } and copies the file', async () => {
-    const { ctx, repo, pocDir } = await createTestPoc();
+    const { ctx, pocDir, draftDir } = await createTestPoc();
     const uploadId = await receive(pocDir, 'webp');
     const result = await saveHome(ctx, {
       sections: [
@@ -324,18 +326,18 @@ describe('save_home', () => {
       ],
     });
     expect(result.isError).toBeUndefined();
-    const stored = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const stored = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { image: { file: string; alt: string; caption: string } }[];
     };
     const image = stored.sections[0]!.image;
     expect(image.file).toMatch(/^media\/home-text-image-[0-9a-f]+\.webp$/);
     expect(image.alt).toBe('Spielerinnen in der Halle');
     expect(image.caption).toBe('Training');
-    expect(await readFile(join(repo.draftDir, image.file), 'utf8')).toBe('datei');
+    expect(await readFile(join(draftDir, image.file), 'utf8')).toBe('datei');
   });
 
   it('accepts an existing file for the hero image', async () => {
-    const { ctx, repo } = await createTestPoc();
+    const { ctx, draftDir } = await createTestPoc();
     const result = await saveHome(ctx, {
       sections: [
         {
@@ -347,7 +349,7 @@ describe('save_home', () => {
       ],
     });
     expect(result.isError).toBeUndefined();
-    const stored = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const stored = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { image: unknown }[];
     };
     expect(stored.sections[0]?.image).toEqual({
@@ -478,7 +480,7 @@ async function withFilter() {
 
 describe('news filters of the home page', () => {
   it('rename_content rewrites the team filter of a news section in the same commit', async () => {
-    const { ctx, repo } = await withFilter();
+    const { ctx, repo, draftDir } = await withFilter();
     const before = (await repo.changes()).length;
     const result = await renameContent(ctx, {
       collection: 'teams',
@@ -487,11 +489,11 @@ describe('news filters of the home page', () => {
     });
     expect(result.isError).toBeUndefined();
     expect((await repo.changes()).length).toBe(before + 1);
-    const home = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const home = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { team?: string }[];
     };
     expect(home.sections[1]?.team).toBe('damen-eins');
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(draftDir)).ok).toBe(true);
   });
 
   it('rename_content rewrites the department filter of a news section', async () => {
@@ -505,7 +507,7 @@ describe('news filters of the home page', () => {
       newId: 'tanz',
     });
     expect(result.isError).toBeUndefined();
-    const home = (await readRootFile(poc.repo.draftDir, 'home.yaml')) as {
+    const home = (await readRootFile(directorySource(poc.draftDir), 'home.yaml')) as {
       sections: { department?: string }[];
     };
     expect(home.sections[0]?.department).toBe('tanz');
@@ -533,7 +535,7 @@ describe('news filters of the home page', () => {
 
 describe('references in navigation and home', () => {
   it('rename_content rewrites page targets in navigation and home in the same commit', async () => {
-    const { ctx, repo } = await withUses();
+    const { ctx, repo, draftDir } = await withUses();
     const before = (await repo.changes()).length;
     const result = await renameContent(ctx, {
       collection: 'pages',
@@ -542,24 +544,24 @@ describe('references in navigation and home', () => {
     });
     expect(result.isError).toBeUndefined();
     expect((await repo.changes()).length).toBe(before + 1);
-    const nav = (await readRootFile(repo.draftDir, 'navigation.yaml')) as {
+    const nav = (await readRootFile(directorySource(draftDir), 'navigation.yaml')) as {
       main: { children: { target: string }[] }[];
     };
     expect(nav.main[0]?.children[0]?.target).toBe('page:eltern#anmeldung');
-    const home = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const home = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { target?: string; text?: string; button?: { target: string } }[];
     };
     expect(home.sections[0]?.target).toBe('page:eltern');
     expect(home.sections[1]?.button?.target).toBe('page:eltern');
     expect(home.sections[1]?.text).toContain('(/eltern/)');
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(draftDir)).ok).toBe(true);
   });
 
   it('rename_content leaves other pages with a similar id alone', async () => {
-    const { ctx, repo } = await withUses();
+    const { ctx, draftDir } = await withUses();
     await savePage(ctx, { title: 'Infos für Eltern Zwei', text: 'x' });
     await renameContent(ctx, { collection: 'pages', id: 'infos-fuer-eltern', newId: 'eltern' });
-    const home = (await readRootFile(repo.draftDir, 'home.yaml')) as {
+    const home = (await readRootFile(directorySource(draftDir), 'home.yaml')) as {
       sections: { target?: string }[];
     };
     expect(home.sections[0]?.target).toBe('page:eltern');

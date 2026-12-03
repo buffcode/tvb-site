@@ -6,7 +6,7 @@ import {
   type Redirect,
 } from '@tvb/schema';
 import { readEntry, readRedirects } from './content-files.ts';
-import type { ToolContext } from './context.ts';
+import { draftSnapshot, type ToolContext } from './context.ts';
 import { galleryFiles, resolveGallery } from './gallery.ts';
 import { withoutRedirect } from './redirects.ts';
 import {
@@ -18,7 +18,7 @@ import {
   type MediaKind,
 } from './media.ts';
 import { fail, withNote, type ToolResult } from './result.ts';
-import { saveEntry } from './save-entry.ts';
+import { saveEntry, type ExtraFile } from './save-entry.ts';
 import { scheduledLinkNotes } from './scheduled-links.ts';
 import { slugify } from './slug.ts';
 import { markUploadUsed } from './uploads.ts';
@@ -89,7 +89,7 @@ function withEmptiedNotes(
 export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promise<ToolResult> {
   const { collection, nameField } = request;
   if (request.id !== undefined && !ID_PATTERN.test(request.id)) return fail('Ungültige ID.');
-  const dir = await ctx.repo.ensureDraft();
+  const draft = await draftSnapshot(ctx);
 
   const noun = request.noun ?? 'Eintrag';
   const missingFor = (): string[] =>
@@ -112,7 +112,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
       if (!id) return fail(MISSING_NAME[nameField]);
     }
   }
-  const existing = await readEntry(dir, collection, id);
+  const existing = await readEntry(draft, collection, id);
   if (derived && existing) {
     const name = String(request.fields[nameField] ?? id);
     return fail(
@@ -127,11 +127,11 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const data: Record<string, unknown> = { ...existing?.data, ...sent };
   for (const [key, value] of Object.entries(sent)) if (value === null) delete data[key];
 
-  const extraFiles: { path: string; source: string }[] = [];
+  const extraFiles: ExtraFile[] = [];
   const removeFiles: string[] = [];
   const uploads: { id: string; ref: string }[] = [];
   const dropped: string[] = [];
-  const owners = ownersLookup(dir);
+  const owners = ownersLookup(draft);
   /** Files the stored entry references outside `field` (all of them for `field` undefined). */
   const storedRefsBesides = (field?: string): string[] => {
     if (!existing) return [];
@@ -148,7 +148,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
         delete data[media.field];
         continue;
       }
-      const gallery = await resolveGallery(ctx, dir, {
+      const gallery = await resolveGallery(ctx, draft, {
         owner: mediaOwner(collection, id),
         entryId: id,
         field: media.field,
@@ -172,7 +172,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     }
     const { alt, caption, ...rest } = (media.input ?? {}) as Record<string, unknown>;
     const source = media.photo ? rest : media.input;
-    const resolved = await resolveMedia(ctx, dir, {
+    const resolved = await resolveMedia(ctx, draft, {
       owner: mediaOwner(collection, id),
       entryId: id,
       field: media.field,
@@ -197,7 +197,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   if (dropped.length > 0) {
     const kept = mediaRefs(`${JSON.stringify(data)}\n${body}`);
     removeFiles.push(
-      ...(await unusedMedia(dir, mediaOwner(collection, id), dropped, kept, owners)),
+      ...(await unusedMedia(draft, mediaOwner(collection, id), dropped, kept, owners)),
     );
   }
 
@@ -205,7 +205,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   const address = existing ? undefined : entryAddress(collection, id);
   const freed =
     address !== undefined &&
-    (await readRedirects(dir)).some(
+    (await readRedirects(draft)).some(
       (redirect) => normalizeAddress(redirect.from) === normalizeAddress(address),
     )
       ? address
@@ -227,7 +227,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
   });
   if (result.isError) return result;
   for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
-  const linkNotes = await scheduledLinkNotes(dir, collection, id);
+  const linkNotes = await scheduledLinkNotes(await draftSnapshot(ctx), collection, id);
   const saved = withNote(
     withEmptiedNotes(result, existing?.data, data),
     linkNotes.length > 0 ? linkNotes.join('\n') : undefined,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '@tvb/schema';
+import { loadContent, directorySource } from '@tvb/schema';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { getHistory, revertChange } from '../src/tools/history.ts';
@@ -78,7 +78,7 @@ describe('get_history', () => {
 describe('revert_change', () => {
   it('reverts a live commit in the draft with the editor as author and leaves live alone', async () => {
     const poc = await createTestPoc();
-    const { ctx, repo } = poc;
+    const { ctx, repo, draftDir } = poc;
     await saveTeam(ctx, { id: 'kiga', name: 'Kiga neu' });
     await publish(poc);
     const id = await shortId(poc, 'Kiga neu');
@@ -86,14 +86,16 @@ describe('revert_change', () => {
     const result = await revertChange(ctx, { commit: id });
     expect(result.isError).toBeUndefined();
     expect(text(result)).toContain('publish_draft');
-    expect((await readEntry(repo.draftDir, 'teams', 'kiga'))?.data.name).toBe('KiGa-Liga');
+    expect((await readEntry(directorySource(draftDir), 'teams', 'kiga'))?.data.name).toBe(
+      'KiGa-Liga',
+    );
     expect(await git(poc.contentDir, ['rev-parse', 'main'])).toBe(liveBefore);
-    expect(await git(repo.draftDir, ['log', '-1', '--format=%an <%ae>'])).toBe(
+    expect(await git(draftDir, ['log', '-1', '--format=%an <%ae>'])).toBe(
       'Erika Muster <erika@example.org>',
     );
-    expect(await git(repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
     expect(await repo.changes()).toHaveLength(1);
-    expect((await loadContent(repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(draftDir)).ok).toBe(true);
   });
 
   it('reverts a rename together with its redirect', async () => {
@@ -103,9 +105,9 @@ describe('revert_change', () => {
     const id = await shortId(poc, 'ID geschichte');
     const result = await revertChange(poc.ctx, { commit: id });
     expect(result.isError).toBeUndefined();
-    expect(await readEntry(poc.repo.draftDir, 'pages', 'geschichte')).toBeDefined();
-    expect(await readEntry(poc.repo.draftDir, 'pages', 'chronik')).toBeUndefined();
-    expect((await loadContent(poc.repo.draftDir)).ok).toBe(true);
+    expect(await readEntry(directorySource(poc.draftDir), 'pages', 'geschichte')).toBeDefined();
+    expect(await readEntry(directorySource(poc.draftDir), 'pages', 'chronik')).toBeUndefined();
+    expect((await loadContent(poc.draftDir)).ok).toBe(true);
   });
 
   it('aborts cleanly on a conflict', async () => {
@@ -120,8 +122,10 @@ describe('revert_change', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Konflikt');
     expect(await poc.repo.head()).toBe(before);
-    expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
-    expect((await readEntry(poc.repo.draftDir, 'teams', 'kiga'))?.data.name).toBe('Zwei');
+    expect(await git(poc.draftDir, ['status', '--porcelain'])).toBe('');
+    expect((await readEntry(directorySource(poc.draftDir), 'teams', 'kiga'))?.data.name).toBe(
+      'Zwei',
+    );
   });
 
   it('aborts cleanly when the result is invalid', async () => {
@@ -135,7 +139,7 @@ describe('revert_change', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('ungültig');
     expect(await poc.repo.head()).toBe(before);
-    expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(poc.draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('refuses malformed ids, unknown commits and commits that are not on main', async () => {
@@ -149,7 +153,7 @@ describe('revert_change', () => {
     const result = await revertChange(poc.ctx, { commit: head });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Live');
-    expect(await git(poc.repo.draftDir, ['status', '--porcelain'])).toBe('');
+    expect(await git(poc.draftDir, ['status', '--porcelain'])).toBe('');
   });
 
   it('keeps archive redirects consistent when an archive commit is reverted', async () => {
@@ -159,6 +163,58 @@ describe('revert_change', () => {
     const id = await shortId(poc, 'KiGa-Liga');
     const result = await revertChange(poc.ctx, { commit: id });
     expect(result.isError).toBeUndefined();
-    expect((await loadContent(poc.repo.draftDir)).ok).toBe(true);
+    expect((await loadContent(poc.draftDir)).ok).toBe(true);
+  });
+
+  it('merges a revert with a later draft change to another line of the same entry', async () => {
+    const poc = await createTestPoc();
+    await saveTeam(poc.ctx, { id: 'kiga', name: 'Kiga neu' });
+    await publish(poc);
+    const id = await shortId(poc, 'Kiga neu');
+    await saveTeam(poc.ctx, { id: 'kiga', order: 95 });
+    const result = await revertChange(poc.ctx, { commit: id });
+    expect(result.isError).toBeUndefined();
+    expect(text(result)).toContain('im Entwurf zurückgenommen');
+    const data = (await readEntry(directorySource(poc.draftDir), 'teams', 'kiga'))?.data;
+    expect(data?.name).toBe('KiGa-Liga');
+    expect(data?.order).toBe(95);
+  });
+
+  it('refuses with the conflict text when the draft changed the adjacent line', async () => {
+    const poc = await createTestPoc();
+    await saveTeam(poc.ctx, { id: 'kiga', name: 'Kiga neu' });
+    await publish(poc);
+    const id = await shortId(poc, 'Kiga neu');
+    await saveTeam(poc.ctx, { id: 'kiga', gender: 'female' });
+    const before = await poc.repo.head();
+    const result = await revertChange(poc.ctx, { commit: id });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Konflikt mit späteren Änderungen');
+    expect(await poc.repo.head()).toBe(before);
+  });
+
+  it('refuses a merge commit with the conflict text', async () => {
+    const poc = await createTestPoc();
+    const dir = poc.contentDir;
+    await git(dir, ['checkout', '-q', '-b', 'seite']);
+    await git(dir, ['commit', '-q', '--allow-empty', '-m', 'Seite', '--author', 'X <x@localhost>']);
+    await git(dir, ['checkout', '-q', 'main']);
+    await git(dir, ['commit', '-q', '--allow-empty', '-m', 'Haupt', '--author', 'X <x@localhost>']);
+    await git(dir, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@localhost',
+      'merge',
+      '-q',
+      '--no-ff',
+      '-m',
+      'Zusammenführung',
+      'seite',
+    ]);
+    const merge = await git(dir, ['rev-parse', 'main']);
+    const result = await revertChange(poc.ctx, { commit: merge.slice(0, 8) });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Konflikt mit späteren Änderungen');
   });
 });

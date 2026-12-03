@@ -7,10 +7,9 @@ import {
   collections,
   type CollectionName,
 } from '@tvb/schema';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry, readRootFile, type RawEntry } from '../content-files.ts';
-import { readDir, type ToolContext } from '../context.ts';
+import { readSource, type ToolContext } from '../context.ts';
 import { planMediaRename } from '../media.ts';
 import { renameRedirects } from '../redirects.ts';
 import {
@@ -21,7 +20,7 @@ import {
   rewriteTargetsDeep,
 } from '../references.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
-import { saveChanges } from '../save-entry.ts';
+import { saveChanges, saveFailed, type ExtraFile } from '../save-entry.ts';
 import { slugify } from '../slug.ts';
 import { collectionSchema } from './read.ts';
 
@@ -75,8 +74,13 @@ export async function renameContent(
   if (collection === 'pages' && REQUIRED_PAGE_IDS.includes(id)) {
     return fail(`Die Seite "${id}" ist eine Pflichtseite, die ID muss bleiben.`);
   }
-  const dir = await readDir(ctx);
-  const existing = await readEntry(dir, collection, id);
+  let source;
+  try {
+    source = await readSource(ctx);
+  } catch (error) {
+    return saveFailed('renameContent', error);
+  }
+  const existing = await readEntry(source, collection, id);
   if (!existing) return fail(`${label} "${id}" gibt es nicht.`);
   if (existing.data.archived === true) {
     return fail(
@@ -86,20 +90,20 @@ export async function renameContent(
   const newId = input.newId ?? defaultId(collection, existing);
   if (!newId) return fail('Aus dem Namen lässt sich keine ID bilden. Bitte newId angeben.');
   if (newId === id) return ok('Die Adresse passt bereits zum Namen.');
-  if (await readEntry(dir, collection, newId)) {
+  if (await readEntry(source, collection, newId)) {
     return fail(`Die ID "${newId}" ist schon vergeben.`);
   }
 
-  const media = await planMediaRename(dir, collection, id, newId);
+  const media = await planMediaRename(source, collection, id, newId);
   if (!media.ok) return fail(media.message);
   const renameFiles = (value: string): string =>
     media.moves.reduce((text, move) => text.replaceAll(move.from, move.to), value);
 
   const writes: { collection: CollectionName; id: string; entry: RawEntry }[] = [];
   for (const holder of COLLECTION_NAMES) {
-    for (const holderId of await listIds(dir, holder)) {
+    for (const holderId of await listIds(source, holder)) {
       const isSelf = holder === collection && holderId === id;
-      const entry = isSelf ? existing : await readEntry(dir, holder, holderId);
+      const entry = isSelf ? existing : await readEntry(source, holder, holderId);
       if (!entry) continue;
       const data = rewriteLinksDeep(
         rewriteReferences(entry.data, collection, holder, id, newId),
@@ -130,7 +134,7 @@ export async function renameContent(
   // Menu and home page hold targets such as `page:<id>` and links in their texts.
   const rootFiles: { path: string; data: unknown }[] = [];
   for (const path of [NAVIGATION_FILE, HOME_FILE]) {
-    const data = await readRootFile(dir, path);
+    const data = await readRootFile(source, path);
     if (data === undefined) continue;
     const rewritten = rewriteTargetsDeep(
       rewriteLinksDeep(
@@ -147,11 +151,21 @@ export async function renameContent(
       rootFiles.push({ path, data: rewritten });
   }
 
+  const extraFiles: ExtraFile[] = [];
+  try {
+    for (const move of media.moves) {
+      const content = await source.readBytes(move.from);
+      if (!content) throw new Error(`${move.from} ist nicht lesbar`);
+      extraFiles.push({ path: move.to, content });
+    }
+  } catch (error) {
+    return saveFailed('renameContent', error);
+  }
   const redirects = renameRedirects(collection, id, newId);
   return saveChanges(ctx, {
     writes,
     rootFiles,
-    extraFiles: media.moves.map((move) => ({ path: move.to, source: join(dir, move.from) })),
+    extraFiles,
     removeFiles: [entryPath(collection, id), ...media.moves.map((move) => move.from)],
     updateRedirects: redirects,
     message: `${label}: ID ${id} → ${newId}`,

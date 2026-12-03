@@ -1,13 +1,13 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import {
   REDIRECTS_FILE,
   collections,
   splitFrontmatter,
   type CollectionName,
+  type ContentSource,
   type Redirect,
 } from '@tvb/schema';
 import { parse, stringify } from 'yaml';
+import type { FileWrite } from './backend.ts';
 
 /** An entry as stored in the file: frontmatter or YAML data, plus the Markdown body. */
 export interface RawEntry {
@@ -35,59 +35,39 @@ export function serializeEntry(collection: CollectionName, entry: RawEntry): str
 }
 
 export async function readEntry(
-  dir: string,
+  source: ContentSource,
   collection: CollectionName,
   id: string,
 ): Promise<RawEntry | undefined> {
-  let text: string;
-  try {
-    text = await readFile(join(dir, entryPath(collection, id)), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
+  const text = await source.readText(entryPath(collection, id));
+  if (text === undefined) return undefined;
   if (collections[collection].format === 'yaml') return { data: parseData(text), body: '' };
   const parts = splitFrontmatter(text);
   if (!parts) return { data: {}, body: text };
   return { data: parseData(parts.frontmatter), body: parts.body.replace(/^(\r?\n)+/, '') };
 }
 
-/** Writes the entry and returns its path relative to `dir`. */
-export async function writeEntry(
-  dir: string,
-  collection: CollectionName,
-  id: string,
-  entry: RawEntry,
-): Promise<string> {
-  const path = entryPath(collection, id);
-  await mkdir(dirname(join(dir, path)), { recursive: true });
-  await writeFile(join(dir, path), serializeEntry(collection, entry));
-  return path;
+/** The file of an entry, ready to commit. */
+export function entryWrite(collection: CollectionName, id: string, entry: RawEntry): FileWrite {
+  return { path: entryPath(collection, id), content: serializeEntry(collection, entry) };
 }
 
-export async function listIds(dir: string, collection: CollectionName): Promise<string[]> {
+export async function listIds(
+  source: ContentSource,
+  collection: CollectionName,
+): Promise<string[]> {
   const ext = extension(collection);
-  try {
-    const names = await readdir(join(dir, collection));
-    return names
-      .filter((name) => name.endsWith(ext))
-      .map((name) => name.slice(0, -ext.length))
-      .toSorted();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+  const entries = (await source.list(collection)) ?? [];
+  return entries
+    .filter((entry) => entry.kind === 'file' && entry.name.endsWith(ext))
+    .map((entry) => entry.name.slice(0, -ext.length))
+    .toSorted();
 }
 
 /** The redirects stored in `redirects.yaml`; none if the file is absent or not a list. */
-export async function readRedirects(dir: string): Promise<Redirect[]> {
-  let text: string;
-  try {
-    text = await readFile(join(dir, REDIRECTS_FILE), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+export async function readRedirects(source: ContentSource): Promise<Redirect[]> {
+  const text = await source.readText(REDIRECTS_FILE);
+  if (text === undefined) return [];
   const value: unknown = parse(text);
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): Redirect[] => {
@@ -97,27 +77,20 @@ export async function readRedirects(dir: string): Promise<Redirect[]> {
 }
 
 /** A YAML file of the content root (`navigation.yaml`, `home.yaml`); undefined when it is absent. */
-export async function readRootFile(dir: string, file: string): Promise<unknown> {
-  let text: string;
-  try {
-    text = await readFile(join(dir, file), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
-  return parse(text);
+export async function readRootFile(source: ContentSource, file: string): Promise<unknown> {
+  const text = await source.readText(file);
+  return text === undefined ? undefined : parse(text);
 }
 
-/** Writes a YAML file of the content root and returns its path. */
-export async function writeRootFile(dir: string, file: string, data: unknown): Promise<string> {
-  await writeFile(join(dir, file), stringify(data, { lineWidth: 0 }));
-  return file;
+/** A YAML file of the content root, ready to commit. */
+export function rootFileWrite(file: string, data: unknown): FileWrite {
+  return { path: file, content: stringify(data, { lineWidth: 0 }) };
 }
 
-export async function writeRedirects(dir: string, list: readonly Redirect[]): Promise<string> {
-  await writeFile(
-    join(dir, REDIRECTS_FILE),
-    list.length === 0 ? '[]\n' : stringify(list, { lineWidth: 0 }),
-  );
-  return REDIRECTS_FILE;
+/** `redirects.yaml` with `list`, ready to commit. */
+export function redirectsWrite(list: readonly Redirect[]): FileWrite {
+  return {
+    path: REDIRECTS_FILE,
+    content: list.length === 0 ? '[]\n' : stringify(list, { lineWidth: 0 }),
+  };
 }

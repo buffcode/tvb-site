@@ -1,0 +1,191 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const SRC = join(ROOT, 'mcp/src');
+const GIT_ALLOWED = new Set(['local-backend.ts']);
+const FS_ALLOWED = new Set([
+  'local-backend.ts',
+  'snapshot-dir.ts',
+  'uploads.ts',
+  'status.ts',
+  'config.ts',
+  'main.ts',
+  'git.ts',
+  'tools/view-upload.ts',
+]);
+const DIRECTORY_SOURCE_ALLOWED = new Set(['snapshot-dir.ts']);
+
+/** Module specifiers a text imports: static and dynamic imports, re-exports and `require`. */
+function specifiers(text: string): string[] {
+  const found: string[] = [];
+  const patterns = [
+    /\bfrom\s*(['"])([^'"]+)\1/g,
+    /\bimport\s*(['"])([^'"]+)\1/g,
+    /\bimport\s*\(\s*(['"`])([^'"`]+)\1/g,
+    /\brequire\s*\(\s*(['"`])([^'"`]+)\1/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) found.push(match[2]!);
+  }
+  return found;
+}
+
+/** Imports `git.ts` of the same package, by any relative path. */
+const importsGit = (text: string): boolean =>
+  specifiers(text).some((spec) => /^\.{1,2}\/(?:\.\.\/)*(?:[\w-]+\/)*git\.ts$/.test(spec));
+
+/** Reaches the file system or runs processes, with or without the `node:` prefix. */
+const touchesFileSystem = (text: string): boolean =>
+  specifiers(text).some((spec) => /^(?:node:)?(?:fs|fs\/promises|child_process)$/.test(spec));
+
+/** Loads modules around the import graph: `require` and `createRequire`. */
+const usesRequire = (text: string): boolean => /\b(?:require|createRequire)\s*\(/.test(text);
+
+/** Loads content from a path instead of a snapshot: a string literal or `join(…)` argument. */
+const loadsContentFromPath = (text: string): boolean =>
+  /\bloadContent\s*\(\s*(?:['"`]|join\s*\()/.test(text);
+
+/** Imports the other package: `poc` from `mcp` or the reverse. */
+const importsPackage = (text: string, other: 'mcp' | 'poc'): boolean =>
+  specifiers(text).some(
+    (spec) =>
+      spec === `@tvb/${other}` ||
+      spec.startsWith(`@tvb/${other}/`) ||
+      new RegExp(`^(?:\\.\\.\\/)+${other}(?:\\/|$)`).test(spec),
+  );
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.name === 'node_modules'
+      ? []
+      : entry.isDirectory()
+        ? sources(join(dir, entry.name))
+        : entry.name.endsWith('.ts')
+          ? [join(dir, entry.name)]
+          : [],
+  );
+}
+
+const filesOf = (dir: string) =>
+  sources(dir).map((path) => ({
+    name: relative(dir, path).split('\\').join('/'),
+    text: readFileSync(path, 'utf8'),
+  }));
+
+describe('storage boundary matchers', () => {
+  it('see every way to import a module', () => {
+    expect(
+      specifiers(
+        [
+          `import { readFile } from "node:fs/promises";`,
+          `import 'node:fs';`,
+          `export { git } from './git.ts';`,
+          `const fs = await import('node:fs');`,
+          'const cp = await import(`child_process`);',
+          `const x = require("fs");`,
+        ].join('\n'),
+      ),
+    ).toEqual(['node:fs/promises', './git.ts', 'node:fs', 'node:fs', 'child_process', 'fs']);
+  });
+
+  it.each([
+    `import { git } from './git.ts';`,
+    `import { git } from "../git.ts";`,
+    `const { git } = await import('./git.ts');`,
+    `export * from '../../git.ts';`,
+  ])('find git: %s', (text) => {
+    expect(importsGit(text)).toBe(true);
+  });
+
+  it('do not take another module ending in git for git.ts', () => {
+    expect(importsGit(`import { x } from './digit.ts';`)).toBe(false);
+  });
+
+  it.each([
+    `import { readFile } from 'node:fs/promises';`,
+    `import { readFile } from "fs/promises";`,
+    `import { existsSync } from 'fs';`,
+    `import { execFile } from 'child_process';`,
+    `const { readFile } = await import('node:fs/promises');`,
+    `const fs = require('fs');`,
+  ])('find the file system: %s', (text) => {
+    expect(touchesFileSystem(text)).toBe(true);
+  });
+
+  it('find require and createRequire', () => {
+    expect(usesRequire(`const fs = require('fs');`)).toBe(true);
+    expect(usesRequire(`const load = createRequire(import.meta.url);`)).toBe(true);
+    expect(usesRequire(`// requires a draft`)).toBe(false);
+  });
+
+  it.each([
+    `await loadContent('/srv/content');`,
+    `await loadContent("content");`,
+    'await loadContent(`${dir}/content`);',
+    `await loadContent(join(pocDir, 'content'));`,
+  ])('find content loaded from a path: %s', (text) => {
+    expect(loadsContentFromPath(text)).toBe(true);
+  });
+
+  it('accept content loaded from a snapshot', () => {
+    expect(loadsContentFromPath(`await loadContent(overlaySnapshot(base, writes, []));`)).toBe(
+      false,
+    );
+  });
+
+  it('find imports between mcp and poc', () => {
+    expect(importsPackage(`import { x } from '../../poc/src/git.ts';`, 'poc')).toBe(true);
+    expect(importsPackage(`import { x } from "@tvb/poc";`, 'poc')).toBe(true);
+    expect(importsPackage(`import { x } from '@tvb/mcp/src/status.ts';`, 'mcp')).toBe(true);
+    expect(importsPackage(`import { x } from '../status.ts';`, 'poc')).toBe(false);
+  });
+});
+
+describe('storage boundary', () => {
+  const files = filesOf(SRC);
+
+  it('runs git only in the local backend', () => {
+    const offenders = files
+      .filter((f) => importsGit(f.text) && !GIT_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
+  it('touches the file system only where the plan allows it', () => {
+    const offenders = files
+      .filter((f) => touchesFileSystem(f.text) && !FS_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
+  it('never loads modules with require', () => {
+    expect(files.filter((f) => usesRequire(f.text)).map((f) => f.name)).toEqual([]);
+  });
+
+  it('builds directory sources only in snapshot-dir.ts', () => {
+    const offenders = files
+      .filter((f) => /\bdirectorySource\b/.test(f.text) && !DIRECTORY_SOURCE_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
+  it('loads content only from snapshots, never from a path', () => {
+    expect(files.filter((f) => loadsContentFromPath(f.text)).map((f) => f.name)).toEqual([]);
+  });
+
+  it('keeps mcp and poc apart', () => {
+    expect(
+      filesOf(join(ROOT, 'mcp'))
+        // This file quotes such imports as samples for the matchers.
+        .filter((f) => f.name !== 'tests/boundary.test.ts' && importsPackage(f.text, 'poc'))
+        .map((f) => f.name),
+    ).toEqual([]);
+    expect(
+      filesOf(join(ROOT, 'poc'))
+        .filter((f) => importsPackage(f.text, 'mcp'))
+        .map((f) => f.name),
+    ).toEqual([]);
+  });
+});
