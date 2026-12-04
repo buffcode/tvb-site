@@ -2,7 +2,7 @@ import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
 import { z } from 'zod';
 import { parseEntry } from '../changes.ts';
 import { entryPath } from '../content-files.ts';
-import type { ChangedFile } from '../backend.ts';
+import { BackendUnavailableError, type ChangedFile } from '../backend.ts';
 import { draftSnapshot, type ToolContext } from '../context.ts';
 import { describeError, log } from '../log.ts';
 import { revertChanges } from '../revert.ts';
@@ -124,6 +124,7 @@ export async function revertChange(
     revert = await revertChanges(ctx.backend, await draftSnapshot(ctx), live.id);
   } catch (error) {
     log(`revertChange: ${describeError(error)}`);
+    if (error instanceof BackendUnavailableError) return fail(error.message);
     return fail(REVERT_FAILED);
   }
   if (!revert.ok) {

@@ -3,6 +3,7 @@ import {
   HOME_FILE,
   collections,
   markdownAccessibility,
+  SourceUnavailableError,
   type CollectionName,
 } from '@tvb/schema';
 import { listIds, readEntry, readRootFile } from '../content-files.ts';
@@ -216,6 +217,7 @@ export async function checkAccessibility(ctx: ToolContext): Promise<ToolResult> 
   try {
     sections = homeSections(await readRootFile(source, HOME_FILE));
   } catch (error) {
+    if (error instanceof SourceUnavailableError) throw error;
     const reason = ((error as Error).message.split('\n')[0] ?? '').replace(/[.:\s]+$/, '');
     extra.push(
       `${HOME_FILE} ist nicht lesbar, die Startseite wurde nicht geprüft: ${reason}. Mit get_home den Fehler ansehen.`,

@@ -1,4 +1,4 @@
-import type { ContentSource } from '@tvb/schema';
+import { SourceUnavailableError, type ContentSource } from '@tvb/schema';
 
 /**
  * The content of one branch at one commit. A draft snapshot of `LocalGitBackend` reads the draft's
@@ -83,8 +83,11 @@ export interface BackendDiagnostics {
   errorName?: string;
 }
 
-/** The storage could not be reached; the message is German and safe to show. */
-export class BackendUnavailableError extends Error {
+/**
+ * The storage could not be reached; the message is German and safe to show. A
+ * `SourceUnavailableError`, so `loadContent` passes it on instead of reporting unreadable files.
+ */
+export class BackendUnavailableError extends SourceUnavailableError {
   readonly diagnostics: BackendDiagnostics | undefined;
   constructor(message: string, diagnostics?: BackendDiagnostics) {
     super(message);

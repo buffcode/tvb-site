@@ -21,6 +21,7 @@ import {
   type NavLink,
   type Navigation,
   type Section,
+  SourceUnavailableError,
 } from '@tvb/schema';
 import type { ZodType } from 'zod';
 import { readEntry, readRootFile } from './content-files.ts';
@@ -54,6 +55,8 @@ async function readValid<T>(
   try {
     raw = await readRootFile(source, file);
   } catch (error) {
+    // An outage is not the file's fault: the tool answers it (`guarded`).
+    if (error instanceof SourceUnavailableError) throw error;
     return { exists: true, problem: `${file} ist nicht lesbar: ${(error as Error).message}` };
   }
   if (raw === undefined) return { exists: false };
