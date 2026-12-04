@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { ToolContext } from '../context.ts';
-import { log } from '../log.ts';
+import { BackendUnavailableError } from '../backend.ts';
+import { describeError, log } from '../log.ts';
 import { createSerial } from '../serial.ts';
 import { fail, type ToolResult } from '../result.ts';
 import { archiveContent, archiveContentShape, type ArchiveContentInput } from './archive.ts';
@@ -62,7 +63,8 @@ function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
     try {
       return await run();
     } catch (error) {
-      log(`tool error: ${String(error)}`);
+      log(`tool error: ${describeError(error)}`);
+      if (error instanceof BackendUnavailableError) return fail(error.message);
       return fail('Unerwarteter Fehler. Es wurde nichts geändert.');
     }
   });

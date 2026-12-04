@@ -20,6 +20,7 @@ import {
 } from './content-files.ts';
 import { draftSnapshot, type ToolContext } from './context.ts';
 import { overlaySnapshot } from './overlay.ts';
+import { describeError, log } from './log.ts';
 import { fail, ok, type ToolResult } from './result.ts';
 
 /** A file committed as it is, e.g. an uploaded image. */
@@ -129,7 +130,7 @@ export function saveFailed(
   error: unknown,
   failed = 'Speichern fehlgeschlagen. Es wurde nichts geändert.',
 ): ToolResult {
-  process.stderr.write(`${where}: ${String(error)}\n`);
+  log(`${where}: ${describeError(error)}`);
   if (error instanceof RollbackFailedError) {
     return fail(
       'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',

@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadContent } from '@tvb/schema';
+import { buildServer } from '../src/build-server.ts';
 import { readEntry, readRedirects } from '../src/content-files.ts';
 import type { FetchLike } from '../src/github/client.ts';
 import { resultText as text } from '../src/result.ts';
@@ -208,5 +210,31 @@ describe('tools on the GitHub backend', () => {
     const result = await saveNews(scopedCtx(), { title: 'Neu', date: '2026-12-01', text: 'Text' });
     expect(result.isError).toBe(true);
     expect(text(result)).toBe(OUTAGE);
+  });
+
+  it('answers a read tool with the German outage text and logs the diagnostics', async () => {
+    const { ctx } = await setup(() => async () => {
+      throw new TypeError('fetch failed');
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const server = buildServer(ctx, 'Anleitung für den Test');
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await server.connect(serverTransport);
+      const client = new Client({ name: 'test', version: '0' });
+      await client.connect(clientTransport);
+      const result = await client.callTool({
+        name: 'list_content',
+        arguments: { collection: 'news' },
+      });
+      await client.close();
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([{ type: 'text', text: OUTAGE }]);
+      const line = logged.mock.calls.map((call) => String(call[0])).join('\n');
+      expect(line).toContain('"reason":"network"');
+      expect(line).toContain('"errorName":"TypeError"');
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

@@ -4,6 +4,7 @@ import { parseEntry } from '../changes.ts';
 import { entryPath } from '../content-files.ts';
 import type { ChangedFile } from '../backend.ts';
 import { draftSnapshot, type ToolContext } from '../context.ts';
+import { describeError, log } from '../log.ts';
 import { revertChanges } from '../revert.ts';
 import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
@@ -122,7 +123,7 @@ export async function revertChange(
   try {
     revert = await revertChanges(ctx.backend, await draftSnapshot(ctx), live.id);
   } catch (error) {
-    process.stderr.write(`revertChange: ${String(error)}\n`);
+    log(`revertChange: ${describeError(error)}`);
     return fail(REVERT_FAILED);
   }
   if (!revert.ok) {

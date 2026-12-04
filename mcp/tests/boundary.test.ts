@@ -15,19 +15,9 @@ const FS_ALLOWED = new Set([
   'main.ts',
   'git.ts',
 ]);
-// `git.ts` reads `process.env`. The rest still write to `process.stderr` and move to `log` once phase 4a
-// (which owns those files) has landed; then only `main.ts`, `config.ts` and `git.ts` remain.
-const PROCESS_ALLOWED = new Set([
-  'main.ts',
-  'config.ts',
-  'git.ts',
-  'local-backend.ts',
-  'save-entry.ts',
-  'tools/history.ts',
-]);
-// Reachable from build-server.ts but owned by phase 4a, which moves their `process.stderr` to `log`;
-// remove these entries once it has landed.
-const BUILD_SERVER_PENDING = new Set(['save-entry.ts: process.', 'tools/history.ts: process.']);
+// `main.ts` reports a fatal start error and exits, `config.ts` and `git.ts` read `process.env`;
+// everything else logs through `log()`.
+const PROCESS_ALLOWED = new Set(['main.ts', 'config.ts', 'git.ts']);
 const DIRECTORY_SOURCE_ALLOWED = new Set(['snapshot-dir.ts']);
 
 /** Module specifiers a text imports: static and dynamic imports, re-exports and `require`. */
@@ -63,6 +53,9 @@ const importsNodeBuiltin = (text: string): boolean =>
 const isWorkerCode = (name: string): boolean =>
   name.startsWith('github/') || name === 'github-backend.ts';
 
+/** Worker code that `build-server.ts` does not import: the backend and upload logic it is given. */
+const WORKER_ENTRIES = ['github-backend.ts', 'upload-store.ts', 'uploads.ts'];
+
 /** Uses the Node-only `process` global, which a Worker lacks. */
 const usesProcess = (text: string): boolean => /\bprocess\./.test(text);
 
@@ -96,7 +89,7 @@ function nodeOnlyReasons(text: string): string[] {
   const reasons = runtimeSpecifiers(text).filter(
     (spec) =>
       spec.startsWith('node:') ||
-      /^(?:fs|fs\/promises|child_process|path|os)$/.test(spec) ||
+      builtinModules.includes(spec.split('/')[0]!) ||
       spec === '@tvb/schema/node' ||
       /^\.{1,2}\/(?:\.\.\/)*(?:[\w-]+\/)*git\.ts$/.test(spec),
   );
@@ -231,6 +224,7 @@ describe('storage boundary matchers', () => {
     ]);
     expect(nodeOnlyReasons(`import { git } from '../git.ts';`)).toEqual(['../git.ts']);
     expect(nodeOnlyReasons(`const home = process.env.HOME;`)).toEqual(['process.']);
+    expect(nodeOnlyReasons(`import { Buffer } from 'buffer';`)).toEqual(['buffer']);
     expect(nodeOnlyReasons(`import { z } from 'zod';`)).toEqual([]);
   });
 
@@ -313,10 +307,16 @@ describe('storage boundary', () => {
   });
 
   it('builds the server without anything only Node can load', () => {
-    const offenders = nodeOnlyReachable(join(SRC, 'build-server.ts')).filter(
-      (offender) => !BUILD_SERVER_PENDING.has(offender),
-    );
-    expect(offenders).toEqual([]);
+    expect(nodeOnlyReachable(join(SRC, 'build-server.ts'))).toEqual([]);
+  });
+
+  it('keeps the GitHub backend and the upload logic free of anything only Node can load', () => {
+    const entries = [
+      ...WORKER_ENTRIES,
+      ...files.filter((f) => f.name.startsWith('github/')).map((f) => f.name),
+    ];
+    expect(entries).toContain('github/client.ts');
+    expect(entries.flatMap((entry) => nodeOnlyReachable(join(SRC, entry)))).toEqual([]);
   });
 
   it('keeps mcp and poc apart', () => {
