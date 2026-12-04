@@ -598,12 +598,12 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     );
   }
 
-  /** One commit with one page of its files: 300 per page (at most), as GitHub pages them. */
+  /** One commit with one page of its files: 30 per page by default, at most 100, as GitHub documents it. */
   async function getCommit(rev: string, params: URLSearchParams): Promise<Response> {
     const sha = await resolve(rev, 'commit');
     if (!sha) throw invalid(`No commit found for SHA: ${rev}`);
     const info = await commitInfo(sha);
-    const perPage = Math.min(Math.max(Number(params.get('per_page') ?? 300) || 300, 1), 300);
+    const perPage = Math.min(Math.max(Number(params.get('per_page') ?? 30) || 30, 1), 100);
     const page = Math.max(Number(params.get('page') ?? 1) || 1, 1);
     const files = (await changes(info.parents[0], sha)).slice((page - 1) * perPage, page * perPage);
     return json(200, { ...restCommitBody(info), files });

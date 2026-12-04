@@ -41,11 +41,13 @@ const BLOB_CACHE_BYTES = 8 * 1024 * 1024;
 const BLOB_CACHE_ENTRIES = 2048;
 /** Commit → tree ids stay cached for this many commits (80 bytes each). */
 const COMMIT_TREE_ENTRIES = 256;
-/** GitHub lists at most this many files of a compare (and per page of a commit), and this many compared commits. */
+/** GitHub lists at most this many files of a compare, and this many compared commits. */
 const MAX_FILES = 300;
 const MAX_COMPARED_COMMITS = 250;
-/** A commit's files come in pages of 300, at most 3000 in all. */
-const MAX_FILE_PAGES = 10;
+/** A commit's files come in pages of at most 100 (GitHub's documented `per_page` maximum for "Get a commit"). */
+const COMMIT_FILES_PAGE = 100;
+/** At most this many pages of a commit's files (3000 files) are read. */
+const MAX_FILE_PAGES = 30;
 /** Rename hops `formerPaths` follows at most. */
 const MAX_RENAMES = 50;
 const PAGE = 100;
@@ -624,15 +626,16 @@ export class GitHubBackend implements ContentBackend {
     return comparison;
   }
 
-  /** A commit with all its files: GitHub pages them by 300, up to 3000. Unknown → undefined. */
+  /** A commit with all its files: GitHub pages them by 100, read up to 3000. Unknown → undefined. */
   async #commitWithFiles(rev: string): Promise<RestCommit | undefined> {
     const pageOf = (sha: string, page: number) =>
-      this.#get<RestCommit>(`/commits/${sha}?per_page=${MAX_FILES}&page=${page}`, true);
+      this.#get<RestCommit>(`/commits/${sha}?per_page=${COMMIT_FILES_PAGE}&page=${page}`, true);
     const first = await pageOf(rev, 1);
     if (!first) return undefined;
     let last = first.files ?? [];
     const files = [...last];
-    for (let page = 2; last.length >= MAX_FILES; page += 1) {
+    // A full page may be followed by more; a short one is the last.
+    for (let page = 2; last.length >= COMMIT_FILES_PAGE; page += 1) {
       if (page > MAX_FILE_PAGES) throw new Error('GitHub listed too many changed files to be sure');
       last = (await pageOf(first.sha, page))?.files ?? [];
       files.push(...last);

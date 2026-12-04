@@ -363,14 +363,17 @@ describe('GitHubBackend', () => {
     await expect(backend.log('main', 'draft/erika')).rejects.toThrow();
   });
 
-  it('reads every page of the files of a commit with more than 300 files', async () => {
-    const { backend } = await setup();
+  // GitHub lists at most 100 files per page of a commit (the fake as well): 150 needs two pages,
+  // 301 needs four.
+  it.each([150, 301])('reads every page of the files of a commit with %i files', async (count) => {
+    const { backend, seen } = await setup();
     await backend.createBranch('draft/erika', 'main');
     const main = (await backend.head('main'))!;
     const paths = Array.from(
-      { length: 301 },
+      { length: count },
       (_, i) => `media/viele/f${String(i).padStart(3, '0')}.txt`,
     );
+    const last = paths.at(-1)!;
     const head = await backend.commit({
       branch: 'draft/erika',
       expectedParent: main,
@@ -379,18 +382,23 @@ describe('GitHubBackend', () => {
       writes: paths.map((path, i) => ({ path, content: `${i}\n` })),
       deletes: [],
     });
+    const before = seen.length;
     const [latest] = await backend.history('draft/erika', { limit: 1 });
-    expect(latest?.files).toHaveLength(301);
+    expect(latest?.files).toHaveLength(count);
+    const pages = seen
+      .slice(before)
+      .map((request) => new URL(request.url))
+      .filter((url) => url.pathname.endsWith(`/commits/${head}`));
+    expect(pages.map((url) => url.searchParams.get('per_page'))).toEqual(pages.map(() => '100'));
+    expect(pages).toHaveLength(Math.floor(count / 100) + 1);
     expect(
-      await backend.history('draft/erika', { limit: 3, path: paths[300]!, follow: true }),
-    ).toMatchObject([{ id: head, files: [{ status: 'A', path: paths[300] }] }]);
-    expect(await backend.formerPaths('draft/erika', paths[300]!)).toEqual([paths[300]]);
+      await backend.history('draft/erika', { limit: 3, path: last, follow: true }),
+    ).toMatchObject([{ id: head, files: [{ status: 'A', path: last }] }]);
+    expect(await backend.formerPaths('draft/erika', last)).toEqual([last]);
     const changes = await backend.changesOf(head);
-    expect(changes).toHaveLength(301);
-    expect(changes.at(-1)).toMatchObject({ path: paths[300], before: undefined });
-    expect((await backend.log('main', 'draft/erika', paths[300]!)).map((c) => c.id)).toEqual([
-      head,
-    ]);
+    expect(changes).toHaveLength(count);
+    expect(changes.at(-1)).toMatchObject({ path: last, before: undefined });
+    expect((await backend.log('main', 'draft/erika', last)).map((c) => c.id)).toEqual([head]);
   });
 
   it.each([
