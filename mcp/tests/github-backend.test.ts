@@ -500,6 +500,31 @@ describe('GitHubBackend', () => {
     ).rejects.toBeInstanceOf(StaleBranchError);
   });
 
+  it('gives a scoped view its own client and shares the caches with it', async () => {
+    const { backend, fake } = await setup();
+    // Warm the shared caches: the snapshot of main and its blob.
+    const kiga = await (await backend.snapshot('main'))!.readText('teams/kiga.yaml');
+    const seen: string[] = [];
+    const tokens: string[] = [];
+    const perRequest = new GitHubClient({
+      repo: fake.repo,
+      token: async () => 'request-token',
+      fetch: (request) => {
+        seen.push(`${request.method} ${repoPath(request).replace(/[0-9a-f]{40}/g, '<sha>')}`);
+        tokens.push(request.headers.get('authorization')!);
+        return fake.fetch(request);
+      },
+    });
+    const view = backend.scoped({ client: perRequest });
+    expect(await (await view.snapshot('main'))!.readText('teams/kiga.yaml')).toBe(kiga);
+    // Only the head is asked, with the view's client; tree and blob come from the shared cache.
+    expect(seen).toEqual(['GET /git/ref/heads/main']);
+    expect(tokens).toEqual(['Bearer request-token']);
+    // A view of the view keeps that client.
+    await view.scoped().head('main');
+    expect(seen).toHaveLength(2);
+  });
+
   it('deletes a branch that is already gone without an error', async () => {
     const { backend } = await setup();
     await backend.createBranch('draft/erika', 'main');

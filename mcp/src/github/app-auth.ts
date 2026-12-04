@@ -101,9 +101,34 @@ async function appJwt(key: CryptoKey, appId: string, nowMs: number): Promise<str
   return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
 }
 
+/** An installation token and when GitHub lets it expire (ms since the epoch). */
+export interface TokenCacheEntry {
+  token: string;
+  expiresAt: number;
+}
+
+/** Where the token is kept; by default in the token function itself. */
+export interface TokenCache {
+  get(): TokenCacheEntry | undefined;
+  set(value: TokenCacheEntry): void;
+}
+
+/** A cache in memory, private to one token function. */
+function memoryCache(): TokenCache {
+  let entry: TokenCacheEntry | undefined;
+  return {
+    get: () => entry,
+    set: (value) => {
+      entry = value;
+    },
+  };
+}
+
 /**
- * Installation tokens of a GitHub App, made with WebCrypto. A token is kept until five minutes
- * before it expires; callers asking at the same time share one request.
+ * Installation tokens of a GitHub App, made with WebCrypto. A token is kept in `cache` (default:
+ * in memory) until five minutes before it expires. With `dedupe` (default), callers asking at the
+ * same time share one request; `dedupe: false` gives each its own, for runtimes that must not
+ * share a promise between requests (Workers).
  */
 export function githubAppAuth(options: {
   appId: string;
@@ -112,12 +137,15 @@ export function githubAppAuth(options: {
   fetch?: FetchLike;
   baseUrl?: string;
   now?: () => number;
+  cache?: TokenCache;
+  dedupe?: boolean;
 }): () => Promise<string> {
   const fetchFn = options.fetch ?? runtimeFetch;
   const now = options.now ?? Date.now;
+  const cache = options.cache ?? memoryCache();
+  const dedupe = options.dedupe ?? true;
   const url = `${trimBase(options.baseUrl ?? GITHUB_API)}/app/installations/${options.installationId}/access_tokens`;
   let key: Promise<CryptoKey> | undefined;
-  let cached: { token: string; refreshAt: number } | undefined;
   let pending: Promise<string> | undefined;
 
   async function fetchToken(): Promise<string> {
@@ -148,12 +176,16 @@ export function githubAppAuth(options: {
     const { token, expires_at: expiresAt } = (body ?? {}) as Record<string, unknown>;
     const expires = typeof expiresAt === 'string' ? Date.parse(expiresAt) : Number.NaN;
     if (typeof token !== 'string' || !token || Number.isNaN(expires)) throw malformed();
-    cached = { token, refreshAt: expires - REFRESH_MARGIN_MS };
+    cache.set({ token, expiresAt: expires });
     return token;
   }
 
   return () => {
-    if (cached && now() < cached.refreshAt) return Promise.resolve(cached.token);
+    const cached = cache.get();
+    if (cached && now() < cached.expiresAt - REFRESH_MARGIN_MS) {
+      return Promise.resolve(cached.token);
+    }
+    if (!dedupe) return fetchToken();
     pending ??= fetchToken().finally(() => {
       pending = undefined;
     });

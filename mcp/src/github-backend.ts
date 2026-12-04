@@ -296,10 +296,13 @@ export class GitHubBackend implements ContentBackend {
   /**
    * A view for one tool call: shares the caches of commits, trees and blobs, and also remembers
    * branch heads it read. Every call that moves a ref forgets them (and learns the new head when
-   * it succeeds); `commit` always reads the head itself before it builds on it.
+   * it succeeds); `commit` always reads the head itself before it builds on it. `client` gives the
+   * view its own client (a Worker request with its own `fetch` and token function); the caches
+   * hold nothing but immutable git objects, so sharing them across clients is safe.
    */
-  scoped(): GitHubBackend {
-    const view = new GitHubBackend({ client: this.#client, checkName: this.#checkName });
+  scoped(options: { client?: GitHubClient } = {}): GitHubBackend {
+    const client = options.client ?? this.#client;
+    const view = new GitHubBackend({ client, checkName: this.#checkName });
     view.#caches = this.#caches;
     view.#heads = new Map();
     return view;

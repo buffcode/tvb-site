@@ -1,7 +1,7 @@
 import { createPrivateKey } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BackendUnavailableError } from '../src/backend.ts';
-import { githubAppAuth } from '../src/github/app-auth.ts';
+import { githubAppAuth, type TokenCacheEntry } from '../src/github/app-auth.ts';
 import type { FetchLike } from '../src/github/client.ts';
 
 const ALGORITHM = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } as const;
@@ -117,6 +117,62 @@ describe('githubAppAuth', () => {
     });
     expect(await Promise.all([token(), token(), token()])).toEqual(['tok-1', 'tok-1', 'tok-1']);
     expect(seen).toHaveLength(1);
+  });
+
+  it('asks once per caller without dedupe', async () => {
+    const clock = { now: NOW };
+    const { fetch, seen } = tokenServer(clock);
+    const token = githubAppAuth({
+      appId: '1',
+      privateKeyPem: pem.pkcs8,
+      installationId: '2',
+      fetch,
+      now: () => clock.now,
+      dedupe: false,
+    });
+    const tokens = await Promise.all([token(), token(), token()]);
+    expect(tokens.toSorted()).toEqual(['tok-1', 'tok-2', 'tok-3']);
+    expect(seen).toHaveLength(3);
+  });
+
+  it('keeps the token in an injected cache, shared by every token function on it', async () => {
+    const clock = { now: NOW };
+    const { fetch, seen } = tokenServer(clock);
+    let stored: TokenCacheEntry | undefined;
+    const cache = { get: () => stored, set: (value: TokenCacheEntry) => (stored = value) };
+    const auth = () =>
+      githubAppAuth({
+        appId: '1',
+        privateKeyPem: pem.pkcs8,
+        installationId: '2',
+        fetch,
+        now: () => clock.now,
+        cache,
+      });
+    expect(await auth()()).toBe('tok-1');
+    expect(stored).toEqual({ token: 'tok-1', expiresAt: NOW + 60 * 60 * 1000 });
+    // Another isolate (a new token function) finds it in the cache.
+    expect(await auth()()).toBe('tok-1');
+    expect(seen).toHaveLength(1);
+    // Five minutes before it expires, the cached token is renewed and the cache updated.
+    clock.now = NOW + 55 * 60 * 1000;
+    expect(await auth()()).toBe('tok-2');
+    expect(stored?.token).toBe('tok-2');
+    expect(seen).toHaveLength(2);
+  });
+
+  it('uses a token already in the injected cache without asking GitHub', async () => {
+    const { fetch, seen } = tokenServer({ now: NOW });
+    const token = githubAppAuth({
+      appId: '1',
+      privateKeyPem: pem.pkcs8,
+      installationId: '2',
+      fetch,
+      now: () => NOW,
+      cache: { get: () => ({ token: 'from-cache', expiresAt: NOW + 30 * 60 * 1000 }), set() {} },
+    });
+    expect(await token()).toBe('from-cache');
+    expect(seen).toHaveLength(0);
   });
 
   it('uses another base URL when given one', async () => {
