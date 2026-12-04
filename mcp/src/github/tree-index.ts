@@ -73,14 +73,24 @@ export function indexTree(sha: string, tree: IndexEntry[]): TreeIndex {
 /**
  * The index of the tree a commit made from `base`: `deletes` (files of `base`) removed, folders
  * left empty dropped, `writes` added with the folders above them. Equals `indexTree` of the new
- * tree as GitHub lists it, so a save needs no request to read its own result.
+ * tree as GitHub lists it, so a save needs no request to read its own result. Undefined when a
+ * write puts a file where `base` has a folder or a folder where it has a file: how GitHub merges
+ * that is not worth guessing, the caller reads the tree instead.
  */
 export function deriveIndex(
   base: TreeIndex,
   sha: string,
   writes: WrittenBlob[],
   deletes: string[],
-): TreeIndex {
+): TreeIndex | undefined {
+  for (const write of writes) {
+    if (base.entries.get(write.path)?.type === 'tree') return undefined;
+    const segments = write.path.split('/');
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      const above = base.entries.get(segments.slice(0, depth).join('/'));
+      if (above !== undefined && above.type !== 'tree') return undefined;
+    }
+  }
   const entries = new Map(base.entries);
   const children = new Map([...base.children].map(([folder, list]) => [folder, [...list]]));
 

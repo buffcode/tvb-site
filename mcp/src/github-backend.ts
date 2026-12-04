@@ -41,9 +41,11 @@ const BLOB_CACHE_BYTES = 8 * 1024 * 1024;
 const BLOB_CACHE_ENTRIES = 2048;
 /** Commit → tree ids stay cached for this many commits (80 bytes each). */
 const COMMIT_TREE_ENTRIES = 256;
-/** GitHub lists at most this many files of a compare or commit, and this many compared commits. */
+/** GitHub lists at most this many files of a compare (and per page of a commit), and this many compared commits. */
 const MAX_FILES = 300;
 const MAX_COMPARED_COMMITS = 250;
+/** A commit's files come in pages of 300, at most 3000 in all. */
+const MAX_FILE_PAGES = 10;
 /** Rename hops `formerPaths` follows at most. */
 const MAX_RENAMES = 50;
 const PAGE = 100;
@@ -157,6 +159,8 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+/** A surrogate that is not part of a pair (`String.prototype.isWellFormed` is ES2024). */
+const LONE_SURROGATE = /\p{Surrogate}/u;
 const encoder = new TextEncoder();
 
 /** Refuses anything but `main` and `draft/<slug>`; branch names go into request paths. */
@@ -249,7 +253,7 @@ function required<T>(value: T | undefined): T {
   return value;
 }
 
-/** GitHub cuts lists of changed files at 300: a full list would be silently wrong. */
+/** GitHub cuts the files of a compare at 300 (no paging): a full list would be silently wrong. */
 function allFiles(files: GitHubFile[] | undefined): GitHubFile[] {
   const list = files ?? [];
   if (list.length >= MAX_FILES) throw new Error('GitHub listed too many changed files to be sure');
@@ -501,6 +505,9 @@ export class GitHubBackend implements ContentBackend {
 
     const entries: Record<string, unknown>[] = [];
     const written: WrittenBlob[] = [];
+    const seedable = [...writes.values()].every(
+      (content) => typeof content !== 'string' || !LONE_SURROGATE.test(content),
+    );
     for (const [path, content] of writes) {
       const existing = base.entries.get(path);
       const mode = existing?.type === 'blob' && existing.mode === '100755' ? '100755' : '100644';
@@ -519,7 +526,7 @@ export class GitHubBackend implements ContentBackend {
         ).sha;
         entries.push({ path, mode, type: 'blob', sha });
       }
-      this.#caches.blobs.set(sha, bytes.slice(), bytes.length);
+      if (seedable) this.#caches.blobs.set(sha, bytes.slice(), bytes.length);
       written.push({ path, mode, sha, size: bytes.length });
     }
     for (const path of deletes) entries.push({ path, mode: '100644', type: 'blob', sha: null });
@@ -542,7 +549,12 @@ export class GitHubBackend implements ContentBackend {
     await this.#swapRef(branch, expectedParent, commit.sha);
     this.#heads?.set(branch, commit.sha);
     this.#caches.commitTrees.set(commit.sha, commit.tree.sha);
-    this.#caches.trees.set(commit.sha, deriveIndex(base, commit.tree.sha, written, deletes));
+    // Only when every text is well-formed UTF-16: a lone surrogate cannot be sent as UTF-8 as it
+    // is, so the blob GitHub stores may differ from the one computed here.
+    if (seedable) {
+      const derived = deriveIndex(base, commit.tree.sha, written, deletes);
+      if (derived) this.#caches.trees.set(commit.sha, derived);
+    }
     return commit.sha;
   }
 
@@ -574,6 +586,10 @@ export class GitHubBackend implements ContentBackend {
     const now = await this.#fetchHead(branch);
     if (now === commit) return;
     if (now !== expectedParent) throw new StaleBranchError();
+    // The head did not move: GitHub refused us, not the update. Only the type is passed on.
+    const types = result.errors.map((error) => error.type);
+    if (types.includes('RATE_LIMITED')) throw outage({ reason: 'rate-limit', endpoint: 'repo' });
+    if (types.includes('FORBIDDEN')) throw outage({ reason: 'forbidden', endpoint: 'repo' });
     throw new Error('GitHub refused the ref update');
   }
 
@@ -608,10 +624,26 @@ export class GitHubBackend implements ContentBackend {
     return comparison;
   }
 
+  /** A commit with all its files: GitHub pages them by 300, up to 3000. Unknown → undefined. */
+  async #commitWithFiles(rev: string): Promise<RestCommit | undefined> {
+    const pageOf = (sha: string, page: number) =>
+      this.#get<RestCommit>(`/commits/${sha}?per_page=${MAX_FILES}&page=${page}`, true);
+    const first = await pageOf(rev, 1);
+    if (!first) return undefined;
+    let last = first.files ?? [];
+    const files = [...last];
+    for (let page = 2; last.length >= MAX_FILES; page += 1) {
+      if (page > MAX_FILE_PAGES) throw new Error('GitHub listed too many changed files to be sure');
+      last = (await pageOf(first.sha, page))?.files ?? [];
+      files.push(...last);
+    }
+    return { ...first, files };
+  }
+
   async #files(sha: string): Promise<GitHubFile[]> {
-    const commit = await this.#get<RestCommit>(`/commits/${sha}`, true);
+    const commit = await this.#commitWithFiles(sha);
     if (!commit) throw new Error('Unbekannter Stand');
-    return allFiles(commit.files);
+    return commit.files ?? [];
   }
 
   async branches(prefix: string, base: string): Promise<{ name: string; ahead: number }[]> {
@@ -756,7 +788,7 @@ export class GitHubBackend implements ContentBackend {
 
   async changesOf(commit: string): Promise<FileChange[]> {
     if (!HEX.test(commit)) throw new Error('Unbekannter Stand');
-    const info = await this.#get<RestCommit>(`/commits/${commit.toLowerCase()}`, true);
+    const info = await this.#commitWithFiles(commit.toLowerCase());
     if (!info) throw new Error('Unbekannter Stand');
     if (info.parents.length > 1) throw new MergeCommitError(`${info.sha} hat mehrere Eltern`);
     const at = await this.#snapshotOf(info.sha, info.sha);
@@ -764,7 +796,7 @@ export class GitHubBackend implements ContentBackend {
     const parent = parentSha ? await this.#snapshotOf(parentSha, parentSha) : undefined;
     const before = async (path: string) => parent?.readBytes(path);
     const changes: FileChange[] = [];
-    for (const file of allFiles(info.files)) {
+    for (const file of info.files ?? []) {
       const path = file.filename;
       switch (file.status) {
         case 'renamed':

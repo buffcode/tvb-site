@@ -333,21 +333,25 @@ describe('GitHubBackend', () => {
     await expect(backend.merge('draft/erika', head, 'draft/max')).rejects.toThrow();
   });
 
-  it('refuses lists of changed files or commits that GitHub may have cut short', async () => {
+  it('refuses a compare whose files or commits GitHub may have cut short', async () => {
     const { backend } = await setup((fetch) => async (request) => {
       const response = await fetch(request);
       const path = new URL(request.url).pathname;
-      if (request.method !== 'GET' || !/\/(compare|commits)\//.test(path)) return response;
+      if (request.method !== 'GET' || !path.includes('/compare/')) return response;
       const body = (await response.json()) as Record<string, unknown>;
       const commits = Array.isArray(body.commits) ? body.commits : [];
-      const padded = path.includes('/compare/')
-        ? { ...body, commits: Array.from({ length: 250 }, () => commits[0]) }
-        : body;
-      return new Response(JSON.stringify({ ...padded, files: manyFiles(300) }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          ...body,
+          commits: Array.from({ length: 250 }, () => commits[0]),
+          files: manyFiles(300),
+        }),
+        { status: 200 },
+      );
     });
     await backend.createBranch('draft/erika', 'main');
     const main = (await backend.head('main'))!;
-    const head = await backend.commit({
+    await backend.commit({
       branch: 'draft/erika',
       expectedParent: main,
       author: AUTHOR,
@@ -356,9 +360,71 @@ describe('GitHubBackend', () => {
       deletes: [],
     });
     await expect(backend.diff('main', 'draft/erika')).rejects.toThrow();
-    await expect(backend.changesOf(head)).rejects.toThrow();
-    await expect(backend.history('draft/erika', { limit: 1 })).rejects.toThrow();
     await expect(backend.log('main', 'draft/erika')).rejects.toThrow();
+  });
+
+  it('reads every page of the files of a commit with more than 300 files', async () => {
+    const { backend } = await setup();
+    await backend.createBranch('draft/erika', 'main');
+    const main = (await backend.head('main'))!;
+    const paths = Array.from(
+      { length: 301 },
+      (_, i) => `media/viele/f${String(i).padStart(3, '0')}.txt`,
+    );
+    const head = await backend.commit({
+      branch: 'draft/erika',
+      expectedParent: main,
+      author: AUTHOR,
+      message: 'viele',
+      writes: paths.map((path, i) => ({ path, content: `${i}\n` })),
+      deletes: [],
+    });
+    const [latest] = await backend.history('draft/erika', { limit: 1 });
+    expect(latest?.files).toHaveLength(301);
+    expect(
+      await backend.history('draft/erika', { limit: 3, path: paths[300]!, follow: true }),
+    ).toMatchObject([{ id: head, files: [{ status: 'A', path: paths[300] }] }]);
+    expect(await backend.formerPaths('draft/erika', paths[300]!)).toEqual([paths[300]]);
+    const changes = await backend.changesOf(head);
+    expect(changes).toHaveLength(301);
+    expect(changes.at(-1)).toMatchObject({ path: paths[300], before: undefined });
+    expect((await backend.log('main', 'draft/erika', paths[300]!)).map((c) => c.id)).toEqual([
+      head,
+    ]);
+  });
+
+  it.each([
+    ['RATE_LIMITED', 'rate-limit'],
+    ['FORBIDDEN', 'forbidden'],
+  ] as const)('reports a GraphQL refusal of type %s as an outage', async (type, reason) => {
+    const { backend } = await setup(
+      (fetch) => async (request) =>
+        new URL(request.url).pathname === '/graphql'
+          ? new Response(
+              JSON.stringify({
+                data: { updateRefs: null },
+                errors: [{ type, message: 'refs/heads/draft/erika geheim' }],
+              }),
+              { status: 200 },
+            )
+          : fetch(request),
+    );
+    await backend.createBranch('draft/erika', 'main');
+    const parent = (await backend.head('draft/erika'))!;
+    const error = await backend
+      .commit({
+        branch: 'draft/erika',
+        expectedParent: parent,
+        author: AUTHOR,
+        message: 'a',
+        writes: [{ path: 'teams/a.yaml', content: 'name: A\n' }],
+        deletes: [],
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BackendUnavailableError);
+    expect((error as BackendUnavailableError).diagnostics?.reason).toBe(reason);
+    expect(JSON.stringify(error) + String(error)).not.toMatch(/geheim|erika/);
+    expect(await backend.head('draft/erika')).toBe(parent);
   });
 
   it('retries a read once after a server error', async () => {

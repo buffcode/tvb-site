@@ -38,6 +38,46 @@ async function walk(source: ContentSource, folder = ''): Promise<unknown[]> {
   return out;
 }
 
+/** A written blob for the pure index tests; its id does not matter there. */
+const blob = (path: string): WrittenBlob => ({ path, mode: '100644', sha: 'b3', size: 1 });
+
+/** A small seeded PRNG, so the random saves are the same on every run. */
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The index of a commit as GitHub lists it. */
+async function listing(client: GitHubClient, commit: string): Promise<TreeIndex> {
+  const get = async <T>(path: string) => (await client.request<T>('GET', path))!;
+  const treeSha = (await get<{ tree: { sha: string } }>(`/git/commits/${commit}`)).tree.sha;
+  const tree = await get<{ tree: IndexEntry[] }>(`/git/trees/${treeSha}?recursive=1`);
+  return indexTree(treeSha, tree.tree);
+}
+
+/** A fake with the draft `draft/erika`, a client recording request paths and a backend. */
+async function github() {
+  const fake = await githubFake();
+  fakes.push(fake);
+  const paths: string[] = [];
+  const client = new GitHubClient({
+    repo: fake.repo,
+    token: async () => 'test-token',
+    fetch: (request) => {
+      paths.push(new URL(request.url).pathname);
+      return fake.fetch(request);
+    },
+  });
+  const backend = new GitHubBackend({ client });
+  await backend.createBranch('draft/erika', 'main');
+  return { client, backend, paths };
+}
+
 describe('tree index', () => {
   it('computes git blob ids', async () => {
     // `git hash-object --stdin` of 'hello\n' and of nothing
@@ -60,11 +100,6 @@ describe('tree index', () => {
       },
     });
     const get = async <T>(path: string) => (await client.request<T>('GET', path))!;
-    const listing = async (commit: string) => {
-      const treeSha = (await get<{ tree: { sha: string } }>(`/git/commits/${commit}`)).tree.sha;
-      const tree = await get<{ tree: IndexEntry[] }>(`/git/trees/${treeSha}?recursive=1`);
-      return indexTree(treeSha, tree.tree);
-    };
 
     // A base with an executable file, two symlinks and a folder holding a single file.
     const main = (await get<{ object: { sha: string } }>('/git/ref/heads/main')).object.sha;
@@ -106,8 +141,8 @@ describe('tree index', () => {
       deletes,
     });
 
-    const baseIndex = await listing(base);
-    const fresh = await listing(head);
+    const baseIndex = await listing(client, base);
+    const fresh = await listing(client, head);
     const written: WrittenBlob[] = await Promise.all(
       writes.map(async ({ path, content }) => {
         const data = typeof content === 'string' ? new TextEncoder().encode(content) : content;
@@ -115,7 +150,7 @@ describe('tree index', () => {
         return { path, mode, sha: await gitBlobSha(data), size: data.length };
       }),
     );
-    expect(plain(deriveIndex(baseIndex, fresh.sha, written, deletes))).toEqual(plain(fresh));
+    expect(plain(deriveIndex(baseIndex, fresh.sha, written, deletes)!)).toEqual(plain(fresh));
     expect(fresh.entries.get('bin/run.sh')?.mode).toBe('100755');
     expect(fresh.entries.has('alt')).toBe(false);
     expect(fresh.entries.get('link')?.mode).toBe('120000');
@@ -129,5 +164,113 @@ describe('tree index', () => {
     expect(asked.filter((path) => /\/git\/(trees|commits)\//.test(path))).toEqual([]);
     expect(asked.some((path) => path.includes('/git/blobs/'))).toBe(true);
     expect(derivedWalk).toEqual(await walk(await new GitHubBackend({ client }).snapshotAt(head)));
+  });
+
+  it('derives nothing when a file replaces a folder or a folder a file', () => {
+    const base = indexTree('t0', [
+      { path: 'a', mode: '100644', type: 'blob', sha: 'b1', size: 1 },
+      { path: 'd', mode: '040000', type: 'tree' },
+      { path: 'd/x', mode: '100644', type: 'blob', sha: 'b2', size: 1 },
+    ]);
+    expect(deriveIndex(base, 't1', [blob('a/b')], ['a'])).toBeUndefined();
+    expect(deriveIndex(base, 't1', [blob('d')], ['d/x'])).toBeUndefined();
+    expect(deriveIndex(base, 't1', [blob('d/y')], ['d/x'])).toBeDefined();
+  });
+
+  it('matches what GitHub lists over random saves (seeded)', async () => {
+    const { client, backend, paths } = await github();
+    const random = mulberry32(20261204);
+    const pick = <T>(list: T[]): T => list[Math.floor(random() * list.length)]!;
+    // Names that are also folder names, so files and folders collide now and then.
+    const folders = ['p', 'p/q', 'p/q/r', 'p/s'];
+    const names = ['q', 'r', 'x', 'y'];
+    let head = (await backend.head('draft/erika'))!;
+    const save = async (writes: { path: string; content: string }[], deletes: string[]) => {
+      const baseIndex = await listing(client, head);
+      let next: string;
+      try {
+        next = await backend.commit({
+          branch: 'draft/erika',
+          expectedParent: head,
+          author: AUTHOR,
+          message: 'zufall',
+          writes,
+          deletes,
+        });
+      } catch {
+        return 'refused';
+      }
+      if (next === head) return 'unchanged';
+      const fresh = await listing(client, next);
+      const effective = new Map(writes.map((w) => [w.path, w.content]));
+      const written = await Promise.all(
+        [...effective].map(async ([path, content]) => {
+          const data = new TextEncoder().encode(content);
+          return { path, mode: '100644', sha: await gitBlobSha(data), size: data.length };
+        }),
+      );
+      const removed = [...new Set(deletes)].filter(
+        (path) => !effective.has(path) && baseIndex.entries.get(path)?.type === 'blob',
+      );
+      const derived = deriveIndex(baseIndex, fresh.sha, written, removed);
+      if (derived) expect(plain(derived)).toEqual(plain(fresh));
+      // The backend's own snapshot (derived or fetched) reads like a fresh backend's.
+      const before = paths.length;
+      const own = await walk(await backend.snapshotAt(next), 'p');
+      if (derived) {
+        expect(paths.slice(before).filter((p) => /\/git\/(trees|commits)\//.test(p))).toEqual([]);
+      }
+      expect(own).toEqual(await walk(await new GitHubBackend({ client }).snapshotAt(next), 'p'));
+      head = next;
+      return derived ? 'derived' : 'fetched';
+    };
+
+    // A folder emptied over several levels and written into again in the same save.
+    await save(
+      [
+        { path: 'p/q/r/x', content: 'eins\n' },
+        { path: 'p/s/x', content: 'zwei\n' },
+      ],
+      [],
+    );
+    expect(await save([{ path: 'p/q/y', content: 'drei\n' }], ['p/q/r/x'])).toBe('derived');
+    expect(await save([{ path: 'p/s/y', content: 'vier\n' }], ['p/s/x'])).toBe('derived');
+
+    const outcomes = new Map<string, number>();
+    for (let round = 0; round < 30; round += 1) {
+      const files = [...(await listing(client, head)).entries.values()]
+        .filter((entry) => entry.type === 'blob' && entry.path.startsWith('p/'))
+        .map((entry) => entry.path);
+      const writes = Array.from({ length: 1 + Math.floor(random() * 3) }, () => ({
+        path: `${pick(folders)}/${pick(names)}`,
+        content: `${Math.floor(random() * 1000)}\n`,
+      }));
+      const deletes =
+        files.length === 0
+          ? []
+          : Array.from({ length: Math.floor(random() * 3) }, () => pick(files));
+      const outcome = await save(writes, deletes);
+      outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+    }
+    expect(outcomes.get('derived') ?? 0).toBeGreaterThan(10);
+  }, 60_000);
+
+  it('reads the tree again after a save with a lone surrogate in a text', async () => {
+    const { client, backend, paths } = await github();
+    const parent = (await backend.head('draft/erika'))!;
+    const head = await backend.commit({
+      branch: 'draft/erika',
+      expectedParent: parent,
+      author: AUTHOR,
+      message: 'kaputt',
+      writes: [{ path: 'p/kaputt.txt', content: 'a\uD800b\n' }],
+      deletes: [],
+    });
+    const before = paths.length;
+    const text = await (await backend.snapshotAt(head)).readText('p/kaputt.txt');
+    expect(paths.slice(before).some((p) => p.includes('/git/trees/'))).toBe(true);
+    expect(text).toBe(
+      await (await new GitHubBackend({ client }).snapshotAt(head)).readText('p/kaputt.txt'),
+    );
   });
 });

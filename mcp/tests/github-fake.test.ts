@@ -237,6 +237,24 @@ describe('githubFake', () => {
     expect(await draft()).toBe(sibling);
   });
 
+  it('pages the files of a commit, 300 per page', async () => {
+    const { call, mainSha, commitFiles } = await setup();
+    const files = Object.fromEntries(
+      Array.from({ length: 301 }, (_, i) => [
+        `media/viele/f${String(i).padStart(3, '0')}.txt`,
+        `${i}\n`,
+      ]),
+    );
+    const sha = await commitFiles(await mainSha(), files);
+    const first = await call('GET', `/commits/${sha}`);
+    expect(first.body.files).toHaveLength(300);
+    const second = await call('GET', `/commits/${sha}?per_page=300&page=2`);
+    expect(second.body.files.map((f: { filename: string }) => f.filename)).toEqual([
+      'media/viele/f300.txt',
+    ]);
+    expect((await call('GET', `/commits/${sha}?page=3`)).body.files).toEqual([]);
+  });
+
   it('serialises concurrent updates so only one of two racing fast-forwards wins', async () => {
     const { call, mainSha, commitFiles } = await setup();
     const main = await mainSha();

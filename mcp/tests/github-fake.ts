@@ -598,11 +598,15 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     );
   }
 
-  async function getCommit(rev: string): Promise<Response> {
+  /** One commit with one page of its files: 300 per page (at most), as GitHub pages them. */
+  async function getCommit(rev: string, params: URLSearchParams): Promise<Response> {
     const sha = await resolve(rev, 'commit');
     if (!sha) throw invalid(`No commit found for SHA: ${rev}`);
     const info = await commitInfo(sha);
-    return json(200, { ...restCommitBody(info), files: await changes(info.parents[0], sha) });
+    const perPage = Math.min(Math.max(Number(params.get('per_page') ?? 300) || 300, 1), 300);
+    const page = Math.max(Number(params.get('page') ?? 1) || 1, 1);
+    const files = (await changes(info.parents[0], sha)).slice((page - 1) * perPage, page * perPage);
+    return json(200, { ...restCommitBody(info), files });
   }
 
   async function listCheckRuns(rev: string, params: URLSearchParams): Promise<Response> {
@@ -778,7 +782,7 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     if (method === 'GET' && (m = path.match(/^\/commits\/(.+)\/check-runs$/))) {
       return listCheckRuns(m[1]!, params);
     }
-    if (method === 'GET' && (m = path.match(/^\/commits\/(.+)$/))) return getCommit(m[1]!);
+    if (method === 'GET' && (m = path.match(/^\/commits\/(.+)$/))) return getCommit(m[1]!, params);
     throw notFound();
   }
 
