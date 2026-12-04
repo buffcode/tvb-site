@@ -100,6 +100,12 @@ async function errorMessage(response: Response): Promise<string> {
   return '';
 }
 
+/** The answer of a GraphQL request: `errors` set when GitHub refused (part of) it. */
+export interface GraphQLResult<T> {
+  data?: T | null;
+  errors?: { type?: string; message?: string }[];
+}
+
 /** A minimal GitHub REST client for one repository; uses nothing but `fetch`. */
 export class GitHubClient {
   readonly #repo: GitHubRepo;
@@ -131,7 +137,7 @@ export class GitHubClient {
     path: string,
     body?: unknown,
   ): Promise<T | undefined> {
-    return this.#send<T>(method, path, body, false);
+    return this.#send<T>(method, this.#repoUrl(path), body, false);
   }
 
   /**
@@ -143,20 +149,38 @@ export class GitHubClient {
     path: string,
     body?: unknown,
   ): Promise<T | undefined> {
-    return this.#send<T>(method, path, body, true);
+    return this.#send<T>(method, this.#repoUrl(path), body, true);
+  }
+
+  /**
+   * A GraphQL request (`POST /graphql`); answers `data` and `errors` as GitHub sends them (a
+   * refused mutation is a 200 with `errors`). A 404 or an empty answer is an outage.
+   */
+  async graphql<T>(query: string, variables: Record<string, unknown>): Promise<GraphQLResult<T>> {
+    const result = await this.#send<GraphQLResult<T>>(
+      'POST',
+      `${this.#baseUrl}/graphql`,
+      { query, variables },
+      true,
+    );
+    if (result === undefined) throw outage({ reason: 'server', endpoint: 'repo' });
+    return result;
+  }
+
+  #repoUrl(path: string): string {
+    const { owner, repo } = this.#repo;
+    return `${this.#baseUrl}/repos/${owner}/${repo}${path}`;
   }
 
   async #send<T>(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
-    path: string,
+    url: string,
     body: unknown,
     notFoundFails: boolean,
   ): Promise<T | undefined> {
     const token = await this.#token();
     const headers = githubHeaders(token);
     if (body !== undefined) headers.set('Content-Type', 'application/json');
-    const { owner, repo } = this.#repo;
-    const url = `${this.#baseUrl}/repos/${owner}/${repo}${path}`;
     const init: RequestInit = { method, headers };
     if (body !== undefined) init.body = JSON.stringify(body);
     const request = new Request(url, init);

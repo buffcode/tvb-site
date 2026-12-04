@@ -183,6 +183,60 @@ describe('githubFake', () => {
     expect((await call('GET', '/git/ref/heads/draft/erika')).body.object.sha).toBe(sibling);
   });
 
+  it('moves refs with GraphQL updateRefs only while they point at beforeOid', async () => {
+    const { call, mainSha, commitFiles } = await setup();
+    const repo = await call('GET', '');
+    expect(repo.status).toBe(200);
+    const repositoryId = repo.body.node_id as string;
+    expect(repositoryId).toMatch(/\S/);
+    const main = await mainSha();
+    await call('POST', '/git/refs', { ref: 'refs/heads/draft/erika', sha: main });
+    const a = await commitFiles(main, { 'teams/a.yaml': 'name: A\n' });
+    const b = await commitFiles(a, { 'teams/b.yaml': 'name: B\n' });
+    const sibling = await commitFiles(main, { 'teams/c.yaml': 'name: C\n' });
+    const mutation =
+      'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }';
+    const update = (refUpdates: unknown[], id = repositoryId) =>
+      call('POST', 'https://api.github.com/graphql', {
+        query: mutation,
+        variables: { input: { repositoryId: id, refUpdates } },
+      });
+    const draft = async () => (await call('GET', '/git/ref/heads/draft/erika')).body.object.sha;
+    const name = 'refs/heads/draft/erika';
+
+    const moved = await update([{ name, beforeOid: main, afterOid: a }]);
+    expect(moved.status).toBe(200);
+    expect(moved.body.errors).toBeUndefined();
+    expect(moved.body.data).toEqual({ updateRefs: { clientMutationId: null } });
+    expect(await draft()).toBe(a);
+
+    // beforeOid no longer matches (the ref is at a, not main): refused, the ref stays.
+    const stale = await update([{ name, beforeOid: main, afterOid: b }]);
+    expect(stale.status).toBe(200);
+    expect(stale.body.errors).toHaveLength(1);
+    expect(stale.body.data).toEqual({ updateRefs: null });
+    expect(await draft()).toBe(a);
+
+    // Not a fast-forward without force; with force it moves.
+    expect((await update([{ name, beforeOid: a, afterOid: sibling }])).body.errors).toHaveLength(1);
+    expect(await draft()).toBe(a);
+    expect(
+      (await update([{ name, beforeOid: a, afterOid: sibling, force: true }])).body.errors,
+    ).toBeUndefined();
+    expect(await draft()).toBe(sibling);
+
+    // Another repository id, or a mutation the fake does not know, is an error.
+    expect(
+      (await update([{ name, beforeOid: sibling, afterOid: main, force: true }], 'R_x')).body
+        .errors,
+    ).toHaveLength(1);
+    const unknown = await call('POST', 'https://api.github.com/graphql', {
+      query: '{ viewer { login } }',
+    });
+    expect(unknown.body.errors).toHaveLength(1);
+    expect(await draft()).toBe(sibling);
+  });
+
   it('serialises concurrent updates so only one of two racing fast-forwards wins', async () => {
     const { call, mainSha, commitFiles } = await setup();
     const main = await mainSha();

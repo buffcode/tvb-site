@@ -40,20 +40,24 @@ const repoPath = (request: Request) => {
   return url.pathname.replace(/^\/repos\/tvb\/tvb-content/, '') + url.search;
 };
 
+/** `count` added files, more than GitHub lists. */
+const manyFiles = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ filename: `teams/t${i}.yaml`, status: 'added' }));
+
 const notFound = () => new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
 
 const serverError = () =>
   new Response(JSON.stringify({ message: 'Server Error' }), { status: 500 });
 
 describe('GitHubBackend', () => {
-  it('saves one text file in at most 8 requests on a cached head and 10 on an uncached one', async () => {
-    const { backend, client } = await setup();
+  it('saves one text file in 4 requests on a cached head and 7 on an uncached one', async () => {
+    const { backend, client, seen } = await setup();
     await backend.createBranch('draft/erika', 'main');
+    const parent = (await backend.head('draft/erika'))!;
 
-    // Uncached: a fresh backend on the same client knows no snapshot yet.
+    // Uncached: a fresh backend on the same client knows no snapshot and no repository id yet.
     const cold = new GitHubBackend({ client });
-    const before = client.requests;
-    const parent = (await cold.head('draft/erika'))!;
+    const before = seen.length;
     const first = await cold.commit({
       branch: 'draft/erika',
       expectedParent: parent,
@@ -62,13 +66,21 @@ describe('GitHubBackend', () => {
       writes: [{ path: 'teams/a.yaml', content: 'name: A\n' }],
       deletes: [],
     });
-    const uncached = client.requests - before;
-    expect(uncached).toBeLessThanOrEqual(10);
+    expect(
+      seen.slice(before).map((r) => `${r.method} ${repoPath(r).replace(/[0-9a-f]{40}/g, '<sha>')}`),
+    ).toEqual([
+      'GET /git/ref/heads/draft/erika',
+      'GET /git/commits/<sha>',
+      'GET /git/trees/<sha>?recursive=1',
+      'POST /git/trees',
+      'POST /git/commits',
+      'GET ',
+      'POST /graphql',
+    ]);
 
-    // Cached: the snapshot of the head was read before the save.
-    await backend.snapshot('draft/erika');
+    // Cached: the same backend saves again on the commit it just made.
     const start = client.requests;
-    await backend.commit({
+    const second = await cold.commit({
       branch: 'draft/erika',
       expectedParent: first,
       author: AUTHOR,
@@ -76,9 +88,24 @@ describe('GitHubBackend', () => {
       writes: [{ path: 'teams/b.yaml', content: 'name: B\n' }],
       deletes: [],
     });
-    const cached = client.requests - start;
-    expect(cached).toBeLessThanOrEqual(8);
-    expect(cached).toBeLessThan(uncached);
+    expect(client.requests - start).toBe(4);
+
+    // Reading the saved state back costs nothing in a scoped view: head, tree and blob are known.
+    const view = cold.scoped();
+    expect(await view.head('draft/erika')).toBe(second);
+    const afterHead = client.requests;
+    await view.commit({
+      branch: 'draft/erika',
+      expectedParent: second,
+      author: AUTHOR,
+      message: 'c',
+      writes: [{ path: 'teams/c.yaml', content: 'name: C\n' }],
+      deletes: [],
+    });
+    const draft = (await view.snapshot('draft/erika'))!;
+    expect(await draft.readText('teams/c.yaml')).toBe('name: C\n');
+    expect(await draft.readText('teams/b.yaml')).toBe('name: B\n');
+    expect(client.requests - afterHead).toBe(4);
   });
 
   it('sends the tree request of a commit once and each blob request once', async () => {
@@ -111,7 +138,10 @@ describe('GitHubBackend', () => {
       });
       await backend.snapshotAt(head);
     }
-    const trees = () => seen.map(repoPath).filter((p) => p === `/git/commits/${first}`);
+    // The commits' own snapshots came from the saves; only the first tree was ever read.
+    const trees = () => seen.map(repoPath).filter((p) => p.startsWith('/git/trees/'));
+    expect(trees()).toHaveLength(1);
+    await backend.snapshotAt(head);
     expect(trees()).toHaveLength(1);
     await backend.snapshotAt(first);
     expect(trees()).toHaveLength(2);
@@ -202,6 +232,135 @@ describe('GitHubBackend', () => {
     ).rejects.toBeInstanceOf(StaleBranchError);
   });
 
+  it('does not bring back a discard that happened between the head check and the ref update', async () => {
+    let beforeSwap: (() => Promise<unknown>) | undefined;
+    const { backend, client } = await setup((fetch) => async (request) => {
+      const hook = beforeSwap;
+      if (hook && new URL(request.url).pathname === '/graphql') {
+        beforeSwap = undefined;
+        await hook();
+      }
+      return fetch(request);
+    });
+    await backend.createBranch('draft/erika', 'main');
+    const main = (await backend.head('main'))!;
+    const draft = await backend.commit({
+      branch: 'draft/erika',
+      expectedParent: main,
+      author: AUTHOR,
+      message: 'verworfen',
+      writes: [{ path: 'teams/weg.yaml', content: 'name: Weg\n' }],
+      deletes: [],
+    });
+    // Another editor discards the draft (a reset BACKWARDS to main) while this save is underway.
+    // A fast-forward check would accept the save, since main is an ancestor of the new commit.
+    const other = new GitHubBackend({ client });
+    beforeSwap = () => other.resetBranch('draft/erika', main);
+    await expect(
+      backend.commit({
+        branch: 'draft/erika',
+        expectedParent: draft,
+        author: AUTHOR,
+        message: 'danach',
+        writes: [{ path: 'teams/neu.yaml', content: 'name: Neu\n' }],
+        deletes: [],
+      }),
+    ).rejects.toBeInstanceOf(StaleBranchError);
+    expect(await backend.head('draft/erika')).toBe(main);
+    const snapshot = (await backend.snapshot('draft/erika'))!;
+    expect(await snapshot.readText('teams/weg.yaml')).toBeUndefined();
+    expect(await snapshot.readText('teams/neu.yaml')).toBeUndefined();
+  });
+
+  it('remembers heads only in a scoped view and re-reads the head before a commit', async () => {
+    const { backend, client } = await setup();
+    await backend.createBranch('draft/erika', 'main');
+    const main = (await backend.head('main'))!;
+    const view = backend.scoped();
+    expect(await view.head('draft/erika')).toBe(main);
+    const before = client.requests;
+    expect(await view.head('draft/erika')).toBe(main);
+    expect(client.requests).toBe(before);
+    // The unscoped backend always asks.
+    await backend.head('draft/erika');
+    expect(client.requests).toBe(before + 1);
+
+    // Someone else saves; the view still shows its head, but its commit checks the real one.
+    const moved = await backend.commit({
+      branch: 'draft/erika',
+      expectedParent: main,
+      author: AUTHOR,
+      message: 'anderswo',
+      writes: [{ path: 'teams/x.yaml', content: 'name: X\n' }],
+      deletes: [],
+    });
+    expect(await view.head('draft/erika')).toBe(main);
+    await expect(
+      view.commit({
+        branch: 'draft/erika',
+        expectedParent: main,
+        author: AUTHOR,
+        message: 'veraltet',
+        writes: [{ path: 'teams/y.yaml', content: 'name: Y\n' }],
+        deletes: [],
+      }),
+    ).rejects.toBeInstanceOf(StaleBranchError);
+    // A failed ref-changing call forgets what the view knew.
+    const asked = client.requests;
+    expect(await view.head('draft/erika')).toBe(moved);
+    expect(client.requests).toBe(asked + 1);
+
+    // A reset is remembered with its target.
+    await view.resetBranch('draft/erika', main);
+    const afterReset = client.requests;
+    expect(await view.head('draft/erika')).toBe(main);
+    expect(await view.head('main')).toBe(main);
+    expect(client.requests).toBe(afterReset + 1);
+  });
+
+  it('asks for matching refs without a trailing slash and keeps only the prefix', async () => {
+    const { backend, seen } = await setup();
+    await backend.createBranch('draft/erika', 'main');
+    expect(await backend.branches('draft/', 'main')).toEqual([{ name: 'draft/erika', ahead: 0 }]);
+    expect(seen.map(repoPath)).toContain('/git/matching-refs/heads/draft');
+  });
+
+  it('publishes only to main', async () => {
+    const { backend } = await setup();
+    await backend.createBranch('draft/erika', 'main');
+    await backend.createBranch('draft/max', 'main');
+    const head = (await backend.head('draft/erika'))!;
+    await expect(backend.merge('draft/erika', head, 'draft/max')).rejects.toThrow();
+  });
+
+  it('refuses lists of changed files or commits that GitHub may have cut short', async () => {
+    const { backend } = await setup((fetch) => async (request) => {
+      const response = await fetch(request);
+      const path = new URL(request.url).pathname;
+      if (request.method !== 'GET' || !/\/(compare|commits)\//.test(path)) return response;
+      const body = (await response.json()) as Record<string, unknown>;
+      const commits = Array.isArray(body.commits) ? body.commits : [];
+      const padded = path.includes('/compare/')
+        ? { ...body, commits: Array.from({ length: 250 }, () => commits[0]) }
+        : body;
+      return new Response(JSON.stringify({ ...padded, files: manyFiles(300) }), { status: 200 });
+    });
+    await backend.createBranch('draft/erika', 'main');
+    const main = (await backend.head('main'))!;
+    const head = await backend.commit({
+      branch: 'draft/erika',
+      expectedParent: main,
+      author: AUTHOR,
+      message: 'a',
+      writes: [{ path: 'teams/a.yaml', content: 'name: A\n' }],
+      deletes: [],
+    });
+    await expect(backend.diff('main', 'draft/erika')).rejects.toThrow();
+    await expect(backend.changesOf(head)).rejects.toThrow();
+    await expect(backend.history('draft/erika', { limit: 1 })).rejects.toThrow();
+    await expect(backend.log('main', 'draft/erika')).rejects.toThrow();
+  });
+
   it('retries a read once after a server error', async () => {
     let failNext = true;
     const { backend, client } = await setup((fetch) => async (request) => {
@@ -249,7 +408,11 @@ describe('GitHubBackend', () => {
   it('treats a 404 on a ref update as an error, never as success', async () => {
     const { backend } = await setup(
       (fetch) => async (request) =>
-        request.method === 'PATCH' || request.method === 'DELETE' ? notFound() : fetch(request),
+        request.method === 'PATCH' ||
+        request.method === 'DELETE' ||
+        new URL(request.url).pathname === '/graphql'
+          ? notFound()
+          : fetch(request),
     );
     await backend.createBranch('draft/erika', 'main');
     const parent = (await backend.head('draft/erika'))!;
@@ -321,6 +484,23 @@ describe('GitHubBackend', () => {
       [
         'a failed run without output',
         { status: 'completed', conclusion: 'failure' },
+        { state: 'failed', log: '' },
+      ],
+      ['a neutral run', { status: 'completed', conclusion: 'neutral' }, { state: 'ok' }],
+      ['a skipped run', { status: 'completed', conclusion: 'skipped' }, { state: 'ok' }],
+      [
+        'a cancelled run',
+        { status: 'completed', conclusion: 'cancelled' },
+        { state: 'failed', log: '' },
+      ],
+      [
+        'a timed out run',
+        { status: 'completed', conclusion: 'timed_out' },
+        { state: 'failed', log: '' },
+      ],
+      [
+        'a run waiting for action',
+        { status: 'completed', conclusion: 'action_required' },
         { state: 'failed', log: '' },
       ],
     ] as const)('maps %s', async (_label, run, expected) => {

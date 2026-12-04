@@ -103,6 +103,34 @@ describe('GitHubClient', () => {
     expect(await client.write('DELETE', '/git/refs/heads/draft/erika')).toBeUndefined();
   });
 
+  it('sends a GraphQL request to /graphql and answers data and errors as sent', async () => {
+    const { client, seen } = clientWith(() =>
+      json(200, { data: { updateRefs: null }, errors: [{ message: 'stale' }] }),
+    );
+    const result = await client.graphql('mutation { x }', { input: { a: 1 } });
+    expect(result).toEqual({ data: { updateRefs: null }, errors: [{ message: 'stale' }] });
+    expect(seen[0]!.url).toBe('https://api.github.com/graphql');
+    expect(seen[0]!.method).toBe('POST');
+    expect(seen[0]!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(await seen[0]!.json()).toEqual({
+      query: 'mutation { x }',
+      variables: { input: { a: 1 } },
+    });
+    expect(client.requests).toBe(1);
+  });
+
+  it('treats a GraphQL 404 or an empty answer as an outage', async () => {
+    for (const response of [
+      () => json(404, { message: 'Not Found' }),
+      () => new Response(null, { status: 200 }),
+    ]) {
+      const { client } = clientWith(response);
+      const error = await rejection(client.graphql('mutation { x }', {}));
+      expect(error).toBeInstanceOf(BackendUnavailableError);
+      expect((error as BackendUnavailableError).diagnostics?.reason).toBe('server');
+    }
+  });
+
   it.each([409, 422] as const)('throws GitHubConflict for %i', async (status) => {
     const { client } = clientWith(() => json(status, { message: 'Update is not a fast forward' }));
     const error = await rejection(client.request('PATCH', '/git/refs/heads/main', { sha: 'x' }));

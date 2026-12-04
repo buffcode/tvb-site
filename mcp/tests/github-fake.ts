@@ -6,13 +6,20 @@ import type { FetchLike, GitHubRepo } from '../src/github/client.ts';
 import { TEMPLATE_DIR } from './helpers.ts';
 
 /**
- * A fake of the GitHub REST API endpoints `GitHubBackend` uses, backed by a local bare repo so
+ * A fake of the GitHub REST API endpoints `GitHubBackend` uses (and GraphQL `updateRefs`), backed by a local bare repo so
  * the semantics (fast-forward checks, renames, merge bases) come from real git. Test helper only.
  */
 
 export interface FakeCheckRun {
   status: 'queued' | 'in_progress' | 'completed';
-  conclusion?: 'success' | 'failure';
+  conclusion?:
+    | 'success'
+    | 'failure'
+    | 'neutral'
+    | 'skipped'
+    | 'cancelled'
+    | 'timed_out'
+    | 'action_required';
   output?: { summary?: string; text?: string };
   /** Check name; defaults to `build`. */
   name?: string;
@@ -32,6 +39,8 @@ export interface GitHubFake {
 }
 
 const REPO: GitHubRepo = { owner: 'tvb', repo: 'tvb-content' };
+/** GraphQL node id of the repository, as `GET /repos/{owner}/{repo}` gives it. */
+const NODE_ID = 'R_fakeTvbContent';
 const SHA = /^[0-9a-f]{40}$/;
 /** Names and shas the fake resolves; keeps options and revision syntax out of git's argv. */
 const SAFE_REV = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
@@ -617,6 +626,70 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
     return json(200, { total_count: runs.length, check_runs: runs });
   }
 
+  /**
+   * The GraphQL mutation `updateRefs`, the only one the fake knows: every update needs the ref at
+   * `beforeOid` (when given) and a fast-forward (unless `force`); all or nothing. A refused
+   * mutation answers 200 with `errors`, as GitHub does.
+   */
+  async function graphql(body: Record<string, unknown>): Promise<Response> {
+    const refusedWith = (type: string, message: string) =>
+      json(200, { data: { updateRefs: null }, errors: [{ type, message }] });
+    if (typeof body.query !== 'string' || !/\bupdateRefs\s*\(/.test(body.query)) {
+      return json(200, {
+        errors: [{ type: 'UNSUPPORTED', message: 'The fake knows only updateRefs' }],
+      });
+    }
+    const variables = (body.variables ?? {}) as { input?: Record<string, unknown> };
+    const input = variables.input ?? {};
+    if (input.repositoryId !== NODE_ID) {
+      return refusedWith('NOT_FOUND', 'Could not resolve to a node with the global id');
+    }
+    if (!Array.isArray(input.refUpdates)) return refusedWith('INVALID', 'refUpdates is required');
+    const lines: string[] = [];
+    for (const update of input.refUpdates as Record<string, unknown>[]) {
+      const { name, beforeOid, afterOid, force } = update;
+      if (typeof name !== 'string' || !(await validRef(name))) {
+        return refusedWith('UNPROCESSABLE', 'Invalid reference name');
+      }
+      if (typeof afterOid !== 'string' || !SHA.test(afterOid)) {
+        return refusedWith('INVALID', 'afterOid is not a valid object id');
+      }
+      const current = await refSha(name);
+      if (beforeOid !== undefined && beforeOid !== null) {
+        if (typeof beforeOid !== 'string' || !SHA.test(beforeOid)) {
+          return refusedWith('INVALID', 'beforeOid is not a valid object id');
+        }
+        if ((beforeOid === ZERO ? undefined : beforeOid) !== current) {
+          return refusedWith('STALE_DATA', 'A reference was updated since it was read');
+        }
+      }
+      if (afterOid === ZERO) {
+        if (!current) return refusedWith('UNPROCESSABLE', 'Reference does not exist');
+        if (name === 'refs/heads/main') {
+          return refusedWith('UNPROCESSABLE', 'Cannot delete the default branch');
+        }
+        lines.push(`delete ${name} ${current}`);
+        continue;
+      }
+      if ((await objectType(afterOid)) !== 'commit') {
+        return refusedWith('UNPROCESSABLE', 'Object does not exist');
+      }
+      if (current && force !== true && !(await isAncestor(current, afterOid))) {
+        return refusedWith('UNPROCESSABLE', 'Update is not a fast forward');
+      }
+      lines.push(`update ${name} ${afterOid} ${current ?? ZERO}`);
+    }
+    // One transaction with the old values: all refs move or none.
+    const result = await runGit(bareDir, ['update-ref', '--stdin'], {
+      input: `${lines.join('\n')}\n`,
+    });
+    if (result.code !== 0)
+      return refusedWith('STALE_DATA', 'A reference was updated since it was read');
+    return json(200, {
+      data: { updateRefs: { clientMutationId: input.clientMutationId ?? null } },
+    });
+  }
+
   // ---- routing --------------------------------------------------------------------------
 
   async function route(request: Request): Promise<Response> {
@@ -661,7 +734,16 @@ export async function githubFake(options: { template?: string } = {}): Promise<G
       });
     }
 
+    if (method === 'POST' && url.pathname === '/graphql') return graphql(await body());
     const prefix = `/repos/${REPO.owner}/${REPO.repo}`;
+    if (method === 'GET' && url.pathname === prefix) {
+      return json(200, {
+        node_id: NODE_ID,
+        name: REPO.repo,
+        full_name: `${REPO.owner}/${REPO.repo}`,
+        default_branch: 'main',
+      });
+    }
     if (!url.pathname.startsWith(`${prefix}/`)) throw notFound();
     let path: string;
     try {

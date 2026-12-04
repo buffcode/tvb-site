@@ -1,4 +1,3 @@
-import type { SourceEntry } from '@tvb/schema';
 import {
   BackendUnavailableError,
   MergeCommitError,
@@ -13,11 +12,20 @@ import {
   type Snapshot,
 } from './backend.ts';
 import { GitHubConflict, outage, type GitHubClient } from './github/client.ts';
+import {
+  deriveIndex,
+  gitBlobSha,
+  indexTree,
+  type IndexEntry,
+  type TreeIndex,
+  type WrittenBlob,
+} from './github/tree-index.ts';
 
 /**
- * `ContentBackend` over the GitHub REST API (git database, commits, compare, check runs). Uses
+ * `ContentBackend` over the GitHub REST API (git database, commits, compare, check runs) and the
+ * GraphQL mutation `updateRefs` (the compare-and-swap of a save). Uses
  * nothing but `fetch` through `GitHubClient`, so it runs in a Worker. Commits are built from a
- * base tree and land with one fast-forward ref update, so a failed save leaves nothing behind.
+ * base tree and land with one compare-and-swap of the ref, so a failed save leaves nothing behind.
  */
 
 const DRAFT = /^draft\/[a-z0-9][a-z0-9-]*$/;
@@ -31,6 +39,11 @@ const SNAPSHOT_CACHE_ENTRIES = 8;
 /** Blobs stay cached up to this many bytes in total (Worker memory is 128 MB). */
 const BLOB_CACHE_BYTES = 8 * 1024 * 1024;
 const BLOB_CACHE_ENTRIES = 2048;
+/** Commit → tree ids stay cached for this many commits (80 bytes each). */
+const COMMIT_TREE_ENTRIES = 256;
+/** GitHub lists at most this many files of a compare or commit, and this many compared commits. */
+const MAX_FILES = 300;
+const MAX_COMPARED_COMMITS = 250;
 /** Rename hops `formerPaths` follows at most. */
 const MAX_RENAMES = 50;
 const PAGE = 100;
@@ -40,21 +53,17 @@ const LIVE_CHANGED =
 const DRAFT_CHANGED =
   'Der Entwurf hat sich während der Prüfung geändert. Bitte erneut veröffentlichen.';
 
+/** Moves refs only while they point at `beforeOid` (docs.github.com/en/graphql/reference/git). */
+const UPDATE_REFS =
+  'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }';
+
 interface GitRef {
   ref: string;
   object: { sha: string };
 }
 
-interface TreeEntry {
-  path: string;
-  mode: string;
-  type: string;
-  sha: string;
-  size?: number;
-}
-
 interface GitTree {
-  tree: TreeEntry[];
+  tree: IndexEntry[];
   truncated: boolean;
 }
 
@@ -130,29 +139,6 @@ class Lru<V> {
       this.#weight -= entry.weight;
     }
   }
-}
-
-/** The entries of one commit's tree by path, and the children of each folder. */
-interface TreeIndex {
-  /** Id of the tree (not of the commit). */
-  sha: string;
-  entries: Map<string, TreeEntry>;
-  children: Map<string, SourceEntry[]>;
-}
-
-function indexTree(sha: string, tree: GitTree): TreeIndex {
-  const entries = new Map<string, TreeEntry>();
-  const children = new Map<string, SourceEntry[]>();
-  for (const entry of tree.tree) {
-    entries.set(entry.path, entry);
-    const slash = entry.path.lastIndexOf('/');
-    const folder = slash === -1 ? '' : entry.path.slice(0, slash);
-    const kind = entry.mode === '120000' ? 'symlink' : entry.type === 'tree' ? 'directory' : 'file';
-    const list = children.get(folder) ?? [];
-    list.push({ name: entry.path.slice(slash + 1), kind });
-    children.set(folder, list);
-  }
-  return { sha, entries, children };
 }
 
 function fromBase64(text: string): Uint8Array {
@@ -250,14 +236,32 @@ function filesAt(files: GitHubFile[], path: string | undefined, follow: boolean)
   return shown;
 }
 
-/** An error for a GitHub refusal that names neither the path nor GitHub's message. */
+/**
+ * An error for a GitHub refusal that names neither the path nor GitHub's message. Not for users:
+ * tools log it and answer with their own German message (`guarded`, `saveFailed`).
+ */
 const refused = (method: string, status: number): Error =>
   new Error(`GitHub refused ${method} with ${status}`);
 
-/** A 2xx without the expected body: GitHub answered something we cannot use. */
-function required<T>(value: T | undefined, status: number): T {
-  if (value === undefined) throw outage({ reason: 'server', status, endpoint: 'repo' });
+/** A success without the expected body: GitHub answered something we cannot use. */
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw outage({ reason: 'server', endpoint: 'repo' });
   return value;
+}
+
+/** GitHub cuts lists of changed files at 300: a full list would be silently wrong. */
+function allFiles(files: GitHubFile[] | undefined): GitHubFile[] {
+  const list = files ?? [];
+  if (list.length >= MAX_FILES) throw new Error('GitHub listed too many changed files to be sure');
+  return list;
+}
+
+/** The caches every view of one backend shares: commits, trees and blobs never change. */
+interface SharedCaches {
+  trees: Lru<TreeIndex>;
+  commitTrees: Lru<string>;
+  blobs: Lru<Uint8Array>;
+  repositoryId?: string;
 }
 
 /** Network errors and 5xx answers may pass on their own; nothing else does. */
@@ -268,14 +272,31 @@ const transient = (error: unknown): boolean =>
 export class GitHubBackend implements ContentBackend {
   readonly #client: GitHubClient;
   readonly #checkName: string;
-  readonly #trees = new Lru<TreeIndex>(SNAPSHOT_CACHE_ENTRIES);
-  readonly #blobs = new Lru<Uint8Array>(BLOB_CACHE_ENTRIES, BLOB_CACHE_BYTES);
+  #caches: SharedCaches = {
+    trees: new Lru<TreeIndex>(SNAPSHOT_CACHE_ENTRIES),
+    commitTrees: new Lru<string>(COMMIT_TREE_ENTRIES),
+    blobs: new Lru<Uint8Array>(BLOB_CACHE_ENTRIES, BLOB_CACHE_BYTES),
+  };
+  /** Branch heads seen by this view; only a scoped view (one tool call) keeps them. */
+  #heads: Map<string, string | undefined> | undefined;
   /** No remote to sync with: GitHub is the store itself. */
   readonly syncError: string | undefined = undefined;
 
   constructor(options: { client: GitHubClient; checkName?: string }) {
     this.#client = options.client;
     this.#checkName = options.checkName ?? 'build';
+  }
+
+  /**
+   * A view for one tool call: shares the caches of commits, trees and blobs, and also remembers
+   * branch heads it read. Every call that moves a ref forgets them (and learns the new head when
+   * it succeeds); `commit` always reads the head itself before it builds on it.
+   */
+  scoped(): GitHubBackend {
+    const view = new GitHubBackend({ client: this.#client, checkName: this.#checkName });
+    view.#caches = this.#caches;
+    view.#heads = new Map();
+    return view;
   }
 
   // ---- requests -------------------------------------------------------------------------
@@ -327,38 +348,47 @@ export class GitHubBackend implements ContentBackend {
   // ---- snapshots ------------------------------------------------------------------------
 
   async #tree(commit: string): Promise<TreeIndex> {
-    const cached = this.#trees.get(commit);
+    const { trees, commitTrees } = this.#caches;
+    const cached = trees.get(commit);
     if (cached) return cached;
     // A tree read by commit id answers with the commit id as `sha`; the tree id comes from the commit.
-    const treeSha = (await this.#get<GitCommit>(`/git/commits/${commit}`))?.tree.sha;
+    const treeSha =
+      commitTrees.get(commit) ?? (await this.#get<GitCommit>(`/git/commits/${commit}`))?.tree.sha;
     if (!treeSha) throw new Error('Unbekannter Stand');
+    commitTrees.set(commit, treeSha);
     const tree = await this.#get<GitTree>(`/git/trees/${treeSha}?recursive=1`);
     if (!tree) throw new Error('Unbekannter Stand');
     if (tree.truncated) throw outage({ reason: 'server', endpoint: 'repo' });
-    const index = indexTree(treeSha, tree);
-    this.#trees.set(commit, index);
+    const index = indexTree(treeSha, tree.tree);
+    trees.set(commit, index);
     return index;
   }
 
   async #blob(sha: string): Promise<Uint8Array> {
-    const cached = this.#blobs.get(sha);
+    const cached = this.#caches.blobs.get(sha);
     if (cached) return cached.slice();
-    const blob = required(await this.#get<GitBlob>(`/git/blobs/${sha}`), 404);
+    const blob = required(await this.#get<GitBlob>(`/git/blobs/${sha}`));
     const bytes =
       blob.encoding === 'base64' ? fromBase64(blob.content) : encoder.encode(blob.content);
-    this.#blobs.set(sha, bytes, bytes.length);
+    this.#caches.blobs.set(sha, bytes, bytes.length);
     return bytes.slice();
+  }
+
+  /** The repository's GraphQL node id (asked once, it never changes). */
+  async #repositoryId(): Promise<string> {
+    this.#caches.repositoryId ??= required(await this.#get<{ node_id: string }>('')).node_id;
+    return this.#caches.repositoryId;
   }
 
   async #snapshotOf(commit: string, ref: string): Promise<Snapshot> {
     const index = await this.#tree(commit);
-    const blobAt = (path: string): TreeEntry | undefined => {
+    const blobAt = (path: string): IndexEntry | undefined => {
       const entry = index.entries.get(path);
       return entry?.type === 'blob' ? entry : undefined;
     };
     const readBytes = async (path: string): Promise<Uint8Array | undefined> => {
       const entry = blobAt(path);
-      return entry && this.#blob(entry.sha);
+      return entry?.sha === undefined ? undefined : this.#blob(entry.sha);
     };
     return {
       ref,
@@ -379,9 +409,29 @@ export class GitHubBackend implements ContentBackend {
     };
   }
 
+  /** The head as GitHub has it now, never from the view's memory; remembered for later reads. */
+  async #fetchHead(branch: string): Promise<string | undefined> {
+    checkBranch(branch);
+    const head = (await this.#get<GitRef>(`/git/ref/heads/${branch}`))?.object.sha;
+    this.#heads?.set(branch, head);
+    return head;
+  }
+
+  /** Runs a call that moves refs: the view forgets every head first and on any error. */
+  async #movingRefs<T>(run: () => Promise<T>): Promise<T> {
+    this.#heads?.clear();
+    try {
+      return await run();
+    } catch (error) {
+      this.#heads?.clear();
+      throw error;
+    }
+  }
+
   async head(branch: string): Promise<string | undefined> {
     checkBranch(branch);
-    return (await this.#get<GitRef>(`/git/ref/heads/${branch}`))?.object.sha;
+    if (this.#heads?.has(branch)) return this.#heads.get(branch);
+    return this.#fetchHead(branch);
   }
 
   async snapshot(branch: string): Promise<Snapshot | undefined> {
@@ -395,37 +445,50 @@ export class GitHubBackend implements ContentBackend {
 
   // ---- branches -------------------------------------------------------------------------
 
-  async createBranch(name: string, from: string): Promise<void> {
-    if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
-    const sha = await this.#resolve(from);
-    try {
-      await this.#client.write('POST', '/git/refs', { ref: `refs/heads/${name}`, sha });
-    } catch (error) {
-      if (!(error instanceof GitHubConflict)) throw error;
-      // The branch exists already (created before, or by a concurrent request): nothing to do.
-      if ((await this.head(name)) === undefined) throw refused('POST', error.status);
-    }
+  createBranch(name: string, from: string): Promise<void> {
+    return this.#movingRefs(async () => {
+      if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
+      const sha = await this.#resolve(from);
+      try {
+        await this.#client.write('POST', '/git/refs', { ref: `refs/heads/${name}`, sha });
+        this.#heads?.set(name, sha);
+      } catch (error) {
+        if (!(error instanceof GitHubConflict)) throw error;
+        // The branch exists already (created before, or by a concurrent request): nothing to do.
+        if ((await this.#fetchHead(name)) === undefined) throw refused('POST', error.status);
+      }
+    });
   }
 
-  async deleteBranch(name: string): Promise<void> {
-    if (name === 'main') throw new Error('Der Hauptzweig main kann nicht gelöscht werden');
-    if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
-    await this.#write('DELETE', `/git/refs/heads/${name}`);
+  deleteBranch(name: string): Promise<void> {
+    return this.#movingRefs(async () => {
+      if (name === 'main') throw new Error('Der Hauptzweig main kann nicht gelöscht werden');
+      if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
+      await this.#write('DELETE', `/git/refs/heads/${name}`);
+      this.#heads?.set(name, undefined);
+    });
   }
 
-  async resetBranch(name: string, to: string): Promise<void> {
-    if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
-    const sha = await this.#resolve(to);
-    await this.#write('PATCH', `/git/refs/heads/${name}`, { sha, force: true });
+  resetBranch(name: string, to: string): Promise<void> {
+    return this.#movingRefs(async () => {
+      if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
+      const sha = await this.#resolve(to);
+      await this.#write('PATCH', `/git/refs/heads/${name}`, { sha, force: true });
+      this.#heads?.set(name, sha);
+    });
   }
 
   // ---- commit and merge -----------------------------------------------------------------
 
-  async commit(input: CommitInput): Promise<string> {
+  commit(input: CommitInput): Promise<string> {
+    return this.#movingRefs(() => this.#commit(input));
+  }
+
+  async #commit(input: CommitInput): Promise<string> {
     const { branch, expectedParent } = input;
     checkBranch(branch);
     for (const path of [...input.writes.map((w) => w.path), ...input.deletes]) checkPath(path);
-    if ((await this.head(branch)) !== expectedParent) throw new StaleBranchError();
+    if ((await this.#fetchHead(branch)) !== expectedParent) throw new StaleBranchError();
     if (input.writes.length === 0 && input.deletes.length === 0) return expectedParent;
 
     const base = await this.#tree(expectedParent);
@@ -437,21 +500,27 @@ export class GitHubBackend implements ContentBackend {
     if (writes.size === 0 && deletes.length === 0) return expectedParent;
 
     const entries: Record<string, unknown>[] = [];
+    const written: WrittenBlob[] = [];
     for (const [path, content] of writes) {
       const existing = base.entries.get(path);
       const mode = existing?.type === 'blob' && existing.mode === '100755' ? '100755' : '100644';
+      const bytes = typeof content === 'string' ? encoder.encode(content) : content;
+      let sha: string;
       if (typeof content === 'string') {
+        // Sent inline; its id is git's blob id, so the saved text needs no request to read back.
+        sha = await gitBlobSha(bytes);
         entries.push({ path, mode, type: 'blob', content });
       } else {
-        const blob = required(
+        sha = required(
           await this.#write<{ sha: string }>('POST', '/git/blobs', {
             content: toBase64(content),
             encoding: 'base64',
           }),
-          201,
-        );
-        entries.push({ path, mode, type: 'blob', sha: blob.sha });
+        ).sha;
+        entries.push({ path, mode, type: 'blob', sha });
       }
+      this.#caches.blobs.set(sha, bytes.slice(), bytes.length);
+      written.push({ path, mode, sha, size: bytes.length });
     }
     for (const path of deletes) entries.push({ path, mode: '100644', type: 'blob', sha: null });
 
@@ -460,43 +529,73 @@ export class GitHubBackend implements ContentBackend {
         base_tree: base.sha,
         tree: entries,
       }),
-      201,
     );
     if (tree.sha === base.sha) return expectedParent;
     const commit = required(
-      await this.#write<{ sha: string }>('POST', '/git/commits', {
+      await this.#write<{ sha: string; tree: { sha: string } }>('POST', '/git/commits', {
         message: input.message,
         tree: tree.sha,
         parents: [expectedParent],
         author: { name: input.author.name, email: input.author.email },
       }),
-      201,
     );
-    // The only call that changes what anyone sees; it refuses unless it fast-forwards.
-    await this.#write(
-      'PATCH',
-      `/git/refs/heads/${branch}`,
-      { sha: commit.sha, force: false },
-      () => new StaleBranchError(),
-    );
+    await this.#swapRef(branch, expectedParent, commit.sha);
+    this.#heads?.set(branch, commit.sha);
+    this.#caches.commitTrees.set(commit.sha, commit.tree.sha);
+    this.#caches.trees.set(commit.sha, deriveIndex(base, commit.tree.sha, written, deletes));
     return commit.sha;
   }
 
-  async merge(source: string, sourceHead: string, target: string): Promise<void> {
-    checkBranch(source);
-    checkBranch(target);
-    if (!SHA.test(sourceHead) || (await this.head(source)) !== sourceHead) {
-      throw new MergeRefusedError(DRAFT_CHANGED);
-    }
-    const comparison = await this.#get<Comparison>(`/compare/${target}...${sourceHead}`);
-    if (!comparison) throw new Error('Unbekannter Stand');
-    if (comparison.behind_by > 0) throw new MergeRefusedError(LIVE_CHANGED);
-    await this.#write(
-      'PATCH',
-      `/git/refs/heads/${target}`,
-      { sha: sourceHead, force: false },
-      () => new MergeRefusedError(LIVE_CHANGED),
-    );
+  /**
+   * The only call of a save that changes what anyone sees: GraphQL `updateRefs` moves the branch
+   * from `expectedParent` to `commit` only while it still points at `expectedParent` (a real
+   * compare-and-swap). A REST fast-forward would also accept a branch that was reset backwards
+   * (discarded) meanwhile and bring the discarded commits back.
+   *
+   * A network error here may hide a successful update; a retry then finds the branch moved
+   * (StaleBranchError) or its content unchanged, so nothing is lost.
+   */
+  async #swapRef(branch: string, expectedParent: string, commit: string): Promise<void> {
+    const result = await this.#client.graphql(UPDATE_REFS, {
+      input: {
+        repositoryId: await this.#repositoryId(),
+        refUpdates: [
+          {
+            name: `refs/heads/${branch}`,
+            beforeOid: expectedParent,
+            afterOid: commit,
+            force: false,
+          },
+        ],
+      },
+    });
+    if (!result.errors?.length) return;
+    // GitHub's error names the ref; it stays out of ours. Why it refused shows in the head.
+    const now = await this.#fetchHead(branch);
+    if (now === commit) return;
+    if (now !== expectedParent) throw new StaleBranchError();
+    throw new Error('GitHub refused the ref update');
+  }
+
+  merge(source: string, sourceHead: string, target: string): Promise<void> {
+    return this.#movingRefs(async () => {
+      checkBranch(source);
+      if (target !== 'main') throw new Error('Veröffentlicht wird nur nach main');
+      if (!SHA.test(sourceHead) || (await this.#fetchHead(source)) !== sourceHead) {
+        throw new MergeRefusedError(DRAFT_CHANGED);
+      }
+      const comparison = await this.#get<Comparison>(`/compare/${target}...${sourceHead}`);
+      if (!comparison) throw new Error('Unbekannter Stand');
+      if (comparison.behind_by > 0) throw new MergeRefusedError(LIVE_CHANGED);
+      // main only ever moves forward, so a fast-forward check is enough here.
+      await this.#write(
+        'PATCH',
+        `/git/refs/heads/${target}`,
+        { sha: sourceHead, force: false },
+        () => new MergeRefusedError(LIVE_CHANGED),
+      );
+      this.#heads?.set(target, sourceHead);
+    });
   }
 
   // ---- comparisons and history ----------------------------------------------------------
@@ -512,13 +611,14 @@ export class GitHubBackend implements ContentBackend {
   async #files(sha: string): Promise<GitHubFile[]> {
     const commit = await this.#get<RestCommit>(`/commits/${sha}`, true);
     if (!commit) throw new Error('Unbekannter Stand');
-    return commit.files ?? [];
+    return allFiles(commit.files);
   }
 
   async branches(prefix: string, base: string): Promise<{ name: string; ahead: number }[]> {
     if (!PREFIX.test(prefix)) throw new Error('Unbekannter Branch');
     const baseSha = await this.#resolve(base);
-    const refs = (await this.#get<GitRef[]>(`/git/matching-refs/heads/${prefix}`)) ?? [];
+    // Asked without the trailing slash (`heads/draft`), filtered to the prefix below.
+    const refs = (await this.#get<GitRef[]>(`/git/matching-refs/heads/${trimSlash(prefix)}`)) ?? [];
     const found = refs
       .filter((ref) => ref.ref.startsWith(`refs/heads/${prefix}`))
       .map((ref) => ({ name: ref.ref.slice('refs/heads/'.length), sha: ref.object.sha }))
@@ -532,11 +632,15 @@ export class GitHubBackend implements ContentBackend {
   }
 
   async diff(base: string, head: string): Promise<ChangedFile[]> {
-    return ((await this.#compare(base, head)).files ?? []).map(changedFile);
+    return allFiles((await this.#compare(base, head)).files).map(changedFile);
   }
 
   async log(base: string, head: string, path?: string): Promise<{ id: string; subject: string }[]> {
-    const commits = (await this.#compare(base, head)).commits.toReversed();
+    const compared = (await this.#compare(base, head)).commits;
+    if (compared.length >= MAX_COMPARED_COMMITS) {
+      throw new Error('GitHub listed too many commits to be sure');
+    }
+    const commits = compared.toReversed();
     const kept: RestCommit[] = [];
     for (const commit of commits) {
       if (path !== undefined) {
@@ -660,7 +764,7 @@ export class GitHubBackend implements ContentBackend {
     const parent = parentSha ? await this.#snapshotOf(parentSha, parentSha) : undefined;
     const before = async (path: string) => parent?.readBytes(path);
     const changes: FileChange[] = [];
-    for (const file of info.files ?? []) {
+    for (const file of allFiles(info.files)) {
       const path = file.filename;
       switch (file.status) {
         case 'renamed':
@@ -698,8 +802,15 @@ export class GitHubBackend implements ContentBackend {
     );
     const run = runs?.check_runs[0];
     if (!run || run.status !== 'completed') return { state: 'pending' };
-    if (run.conclusion === 'success') return { state: 'ok' };
-    // Any other conclusion (failure, cancelled, timed_out, …) means the site was not built.
+    // success, neutral and skipped let the check pass (GitHub shows them green); failure,
+    // cancelled, timed_out, action_required and anything else mean the site was not built.
+    if (
+      run.conclusion === 'success' ||
+      run.conclusion === 'neutral' ||
+      run.conclusion === 'skipped'
+    ) {
+      return { state: 'ok' };
+    }
     const log = [run.output?.summary, run.output?.text].filter(Boolean).join('\n');
     return { state: 'failed', log };
   }
