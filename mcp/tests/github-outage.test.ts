@@ -118,6 +118,25 @@ describe('a GitHub outage while reading the content root', () => {
   });
 });
 
+describe('a GitHub outage during get_content', () => {
+  it.each([
+    ['5xx', badGateway, GITHUB_OUTAGE],
+    ['429', tooMany, GITHUB_RATE_LIMITED],
+  ])(
+    '(%s) answers the outage text, never that the entry does not exist',
+    async (_kind, answer, expected) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const github = await setupWithRootFiles();
+      const pages = (await (await github.backend.snapshot(BRANCH))!.list('pages')) ?? [];
+      const page = pages.find((entry) => entry.kind === 'file')!.name.replace(/\.md$/, '');
+      const failing = await contextFailingOn(github, `pages/${page}.md`, answer);
+      const result = await callTool(failing, 'get_content', { collection: 'pages', id: page });
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([{ type: 'text', text: expected }]);
+    },
+  );
+});
+
 describe('a GitHub outage during revert_change', () => {
   it('answers the German outage text, not the generic revert failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
