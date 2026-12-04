@@ -9,13 +9,25 @@ const GIT_ALLOWED = new Set(['local-backend.ts']);
 const FS_ALLOWED = new Set([
   'local-backend.ts',
   'snapshot-dir.ts',
-  'uploads.ts',
+  'local-uploads.ts',
   'status.ts',
   'config.ts',
   'main.ts',
   'git.ts',
-  'tools/view-upload.ts',
 ]);
+// `git.ts` reads `process.env`. The rest still write to `process.stderr` and move to `log` once phase 4a
+// (which owns those files) has landed; then only `main.ts`, `config.ts` and `git.ts` remain.
+const PROCESS_ALLOWED = new Set([
+  'main.ts',
+  'config.ts',
+  'git.ts',
+  'local-backend.ts',
+  'save-entry.ts',
+  'tools/history.ts',
+]);
+// Reachable from build-server.ts but owned by phase 4a, which moves their `process.stderr` to `log`;
+// remove these entries once it has landed.
+const BUILD_SERVER_PENDING = new Set(['save-entry.ts: process.', 'tools/history.ts: process.']);
 const DIRECTORY_SOURCE_ALLOWED = new Set(['snapshot-dir.ts']);
 
 /** Module specifiers a text imports: static and dynamic imports, re-exports and `require`. */
@@ -51,6 +63,9 @@ const importsNodeBuiltin = (text: string): boolean =>
 const isWorkerCode = (name: string): boolean =>
   name.startsWith('github/') || name === 'github-backend.ts';
 
+/** Uses the Node-only `process` global, which a Worker lacks. */
+const usesProcess = (text: string): boolean => /\bprocess\./.test(text);
+
 /** Loads modules around the import graph: `require` and `createRequire`. */
 const usesRequire = (text: string): boolean => /\b(?:require|createRequire)\s*\(/.test(text);
 
@@ -66,6 +81,44 @@ const importsPackage = (text: string, other: 'mcp' | 'poc'): boolean =>
       spec.startsWith(`@tvb/${other}/`) ||
       new RegExp(`^(?:\\.\\.\\/)+${other}(?:\\/|$)`).test(spec),
   );
+
+/** Specifiers that load code at run time: `import type` and `export type` lines are erased. */
+const runtimeSpecifiers = (text: string): string[] =>
+  specifiers(
+    text
+      .split('\n')
+      .filter((line) => !/^\s*(?:import|export)\s+type\b/.test(line))
+      .join('\n'),
+  );
+
+/** What a Worker cannot load: Node built-ins, `git.ts`, the schema's Node entry, or `process`. */
+function nodeOnlyReasons(text: string): string[] {
+  const reasons = runtimeSpecifiers(text).filter(
+    (spec) =>
+      spec.startsWith('node:') ||
+      /^(?:fs|fs\/promises|child_process|path|os)$/.test(spec) ||
+      spec === '@tvb/schema/node' ||
+      /^\.{1,2}\/(?:\.\.\/)*(?:[\w-]+\/)*git\.ts$/.test(spec),
+  );
+  return usesProcess(text) ? [...reasons, 'process.'] : reasons;
+}
+
+/** Every file reachable from `entry` through relative runtime imports, with what makes it Node-only. */
+function nodeOnlyReachable(entry: string): string[] {
+  const seen = new Set<string>();
+  const offenders: string[] = [];
+  const visit = (path: string) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const text = readFileSync(path, 'utf8');
+    for (const reason of nodeOnlyReasons(text)) offenders.push(`${relative(SRC, path)}: ${reason}`);
+    for (const spec of runtimeSpecifiers(text)) {
+      if (spec.startsWith('.')) visit(resolve(dirname(path), spec));
+    }
+  };
+  visit(entry);
+  return offenders;
+}
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -137,6 +190,12 @@ describe('storage boundary matchers', () => {
     expect(touchesFileSystem(text)).toBe(true);
   });
 
+  it('find the process global', () => {
+    expect(usesProcess(`process.stderr.write('x');`)).toBe(true);
+    expect(usesProcess(`const { env } = process.env;`)).toBe(true);
+    expect(usesProcess(`await processEntry(x);`)).toBe(false);
+  });
+
   it('find require and createRequire', () => {
     expect(usesRequire(`const fs = require('fs');`)).toBe(true);
     expect(usesRequire(`const load = createRequire(import.meta.url);`)).toBe(true);
@@ -156,6 +215,23 @@ describe('storage boundary matchers', () => {
     expect(loadsContentFromPath(`await loadContent(overlaySnapshot(base, writes, []));`)).toBe(
       false,
     );
+  });
+
+  it('ignore type-only imports, which are erased', () => {
+    expect(runtimeSpecifiers(`import type { Config } from './config.ts';`)).toEqual([]);
+    expect(runtimeSpecifiers(`import { type Config, load } from './config.ts';`)).toEqual([
+      './config.ts',
+    ]);
+  });
+
+  it('name what only Node can load', () => {
+    expect(nodeOnlyReasons(`import { join } from 'node:path';`)).toEqual(['node:path']);
+    expect(nodeOnlyReasons(`import { directorySource } from '@tvb/schema/node';`)).toEqual([
+      '@tvb/schema/node',
+    ]);
+    expect(nodeOnlyReasons(`import { git } from '../git.ts';`)).toEqual(['../git.ts']);
+    expect(nodeOnlyReasons(`const home = process.env.HOME;`)).toEqual(['process.']);
+    expect(nodeOnlyReasons(`import { z } from 'zod';`)).toEqual([]);
   });
 
   it('find imports between mcp and poc', () => {
@@ -207,6 +283,13 @@ describe('storage boundary', () => {
     expect([...offenders]).toEqual([]);
   });
 
+  it('uses process only where the plan allows it', () => {
+    const offenders = files
+      .filter((f) => usesProcess(f.text) && !PROCESS_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
   it('never loads modules with require', () => {
     expect(files.filter((f) => usesRequire(f.text)).map((f) => f.name)).toEqual([]);
   });
@@ -227,6 +310,13 @@ describe('storage boundary', () => {
 
   it('loads content only from snapshots, never from a path', () => {
     expect(files.filter((f) => loadsContentFromPath(f.text)).map((f) => f.name)).toEqual([]);
+  });
+
+  it('builds the server without anything only Node can load', () => {
+    const offenders = nodeOnlyReachable(join(SRC, 'build-server.ts')).filter(
+      (offender) => !BUILD_SERVER_PENDING.has(offender),
+    );
+    expect(offenders).toEqual([]);
   });
 
   it('keeps mcp and poc apart', () => {

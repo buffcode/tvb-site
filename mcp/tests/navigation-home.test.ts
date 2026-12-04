@@ -1,20 +1,18 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { describe, expect, it } from 'vitest';
 import { readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { createServer } from '../src/server.ts';
-import { createUpload } from '../src/uploads.ts';
 import { archiveContent } from '../src/tools/archive.ts';
 import { getHome, saveHome } from '../src/tools/home.ts';
 import { getNavigation, saveNavigation } from '../src/tools/navigation.ts';
 import { renameContent } from '../src/tools/rename.ts';
 import { savePage } from '../src/tools/save-page.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
-import { createTestPoc, editor } from './helpers.ts';
+import { createTestPoc, createUpload, editor } from './helpers.ts';
 import { resultText, type ToolResult } from '../src/result.ts';
 
 const text = resultText;

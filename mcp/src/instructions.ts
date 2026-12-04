@@ -1,3 +1,4 @@
+import { log } from './log.ts';
 import type { ContentSource } from '@tvb/schema';
 
 const WORKFLOW = `Du hilfst dabei, die Webseite des TV Biefang 1912 e.V. zu pflegen. Antworte auf Deutsch.
@@ -51,7 +52,7 @@ export async function buildInstructions(source: ContentSource | undefined): Prom
     const rules = await source?.readText('AGENTS.md');
     return rules === undefined ? WORKFLOW : `${WORKFLOW}\n\n${rules.trim()}`;
   } catch (error) {
-    process.stderr.write(`AGENTS.md konnte nicht gelesen werden: ${String(error)}\n`);
+    log(`AGENTS.md konnte nicht gelesen werden: ${String(error)}`);
     return WORKFLOW;
   }
 }

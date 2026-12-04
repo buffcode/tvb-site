@@ -1,4 +1,4 @@
-import { cp, mkdtemp } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Config, Editor } from '../src/config.ts';
@@ -8,6 +8,8 @@ import { git } from '../src/git.ts';
 import { GitHubClient, type FetchLike } from '../src/github/client.ts';
 import { GitHubBackend } from '../src/github-backend.ts';
 import { LocalGitBackend } from '../src/local-backend.ts';
+import { LocalUploadStore } from '../src/local-uploads.ts';
+import type { UploadRecord } from '../src/upload-store.ts';
 import { githubFake } from './github-fake.ts';
 
 export const TEMPLATE_DIR = resolve(import.meta.dirname, '../../content-template');
@@ -60,20 +62,24 @@ export function contextFor(config: Config, options: { pushTimeoutMs?: number } =
     repo,
     backend,
     author: { name: config.editor.name, email: config.editor.email },
+    uploads: new LocalUploadStore(config.pocDir),
   };
   return { repo, backend, ctx };
 }
 
 /**
  * A `GitHubBackend` over `githubFake` and tool contexts on it. `ctx` uses the backend itself;
- * `scopedCtx()` gives each tool call its own `scoped()` view, as the Worker does. `wrap` may
- * intercept the requests (outages, counting). Call `close()` when done.
+ * `scopedCtx()` gives each tool call its own `scoped()` view, as the Worker does. Uploads live in
+ * a `LocalUploadStore` in a temporary directory, shared by all contexts. `wrap` may intercept the
+ * requests (outages, counting). Call `close()` when done.
  */
 export async function createTestGitHub(options: { wrap?: (fetch: FetchLike) => FetchLike } = {}) {
   const fake = await githubFake();
   const fetch = options.wrap ? options.wrap(fake.fetch) : fake.fetch;
   const client = new GitHubClient({ repo: fake.repo, token: async () => 'test-token', fetch });
   const backend = new GitHubBackend({ client });
+  const uploadsDir = await mkdtemp(join(tmpdir(), 'tvb-github-uploads-'));
+  const uploads = new LocalUploadStore(uploadsDir);
   const config: Config = {
     editor,
     pocDir: '/nonexistent/tvb-github',
@@ -86,6 +92,7 @@ export async function createTestGitHub(options: { wrap?: (fetch: FetchLike) => F
     repo: new ContentRepo(view, config.editor),
     backend: view,
     author: { name: editor.name, email: editor.email },
+    uploads,
   });
   return {
     fake,
@@ -93,6 +100,17 @@ export async function createTestGitHub(options: { wrap?: (fetch: FetchLike) => F
     backend,
     ctx: contextOf(backend),
     scopedCtx: () => contextOf(backend.scoped()),
-    close: fake.close,
+    uploadsDir,
+    close: async () => {
+      await fake.close();
+      await rm(uploadsDir, { recursive: true, force: true });
+    },
   };
+}
+
+/** A new upload record for `forEditor` in `pocDir`, as `request_upload` makes one. */
+export async function createUpload(pocDir: string, forEditor: Editor, now = new Date()) {
+  const store = new LocalUploadStore(pocDir, () => now);
+  const id = await store.create(forEditor.email);
+  return (await store.record(id)) as UploadRecord;
 }

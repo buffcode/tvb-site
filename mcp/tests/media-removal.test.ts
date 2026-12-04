@@ -13,8 +13,7 @@ import { savePerson } from '../src/tools/save-person.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { requestUpload } from '../src/tools/upload.ts';
 import { createTestPoc } from './helpers.ts';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 
 const text = resultText;
 type Ctx = Parameters<typeof requestUpload>[0];
