@@ -9,6 +9,7 @@ import { GitHubClient, type FetchLike } from '../src/github/client.ts';
 import { GitHubBackend } from '../src/github-backend.ts';
 import { LocalGitBackend } from '../src/local-backend.ts';
 import { LocalUploadStore } from '../src/local-uploads.ts';
+import type { ToolConfig } from '../src/tool-config.ts';
 import type { UploadRecord } from '../src/upload-store.ts';
 import { githubFake } from './github-fake.ts';
 
@@ -52,12 +53,15 @@ export async function createTestPoc() {
   return { pocDir, contentDir, draftDir, ensureDraft, config, repo, backend, ctx };
 }
 
+/** A tool context of the local server, whose config knows the poc directory. */
+export type LocalToolContext = ToolContext & { config: Config };
+
 /** Repo, backend and tool context for `config`, pushing to `config.contentRemote` when set. */
 export function contextFor(config: Config, options: { pushTimeoutMs?: number } = {}) {
   const remote = config.contentRemote;
   const backend = new LocalGitBackend(config.pocDir, { remote, ...options });
   const repo = new ContentRepo(backend, config.editor);
-  const ctx: ToolContext = {
+  const ctx: LocalToolContext = {
     config,
     repo,
     backend,
@@ -80,9 +84,8 @@ export async function createTestGitHub(options: { wrap?: (fetch: FetchLike) => F
   const backend = new GitHubBackend({ client });
   const uploadsDir = await mkdtemp(join(tmpdir(), 'tvb-github-uploads-'));
   const uploads = new LocalUploadStore(uploadsDir);
-  const config: Config = {
+  const config: ToolConfig = {
     editor,
-    pocDir: '/nonexistent/tvb-github',
     previewUrl: 'https://vorschau.example.org/',
     liveUrl: 'https://www.example.org/',
     uploadUrl: 'https://mcp.example.org/u/',

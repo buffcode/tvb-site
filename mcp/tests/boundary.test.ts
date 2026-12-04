@@ -18,6 +18,8 @@ const FS_ALLOWED = new Set([
 // `main.ts` reports a fatal start error and exits, `config.ts` and `git.ts` read `process.env`;
 // everything else logs through `log()`.
 const PROCESS_ALLOWED = new Set(['main.ts', 'config.ts', 'git.ts']);
+// Node built-ins of any kind (`node:crypto`, `node:module`, …): the same files as the file system.
+const NODE_ALLOWED = new Set(FS_ALLOWED);
 const DIRECTORY_SOURCE_ALLOWED = new Set(['snapshot-dir.ts']);
 
 /** Module specifiers a text imports: static and dynamic imports, re-exports and `require`. */
@@ -54,10 +56,18 @@ const isWorkerCode = (name: string): boolean =>
   name.startsWith('github/') || name === 'github-backend.ts';
 
 /** Worker code that `build-server.ts` does not import: the backend and upload logic it is given. */
-const WORKER_ENTRIES = ['github-backend.ts', 'upload-store.ts', 'uploads.ts'];
+const WORKER_ENTRIES = [
+  'github-backend.ts',
+  'upload-store.ts',
+  'uploads.ts',
+  'instructions.ts',
+  'log.ts',
+  'tool-config.ts',
+];
 
-/** Uses the Node-only `process` global, which a Worker lacks. */
-const usesProcess = (text: string): boolean => /\bprocess\./.test(text);
+/** Uses the Node-only `process` global, which a Worker lacks: `process.`, `process?.`, `= process`. */
+const usesProcess = (text: string): boolean =>
+  /\bprocess\s*\??\.|=\s*process\b(?!\s*\()/.test(text);
 
 /** Loads modules around the import graph: `require` and `createRequire`. */
 const usesRequire = (text: string): boolean => /\b(?:require|createRequire)\s*\(/.test(text);
@@ -186,7 +196,12 @@ describe('storage boundary matchers', () => {
   it('find the process global', () => {
     expect(usesProcess(`process.stderr.write('x');`)).toBe(true);
     expect(usesProcess(`const { env } = process.env;`)).toBe(true);
+    expect(usesProcess(`const env = process?.env;`)).toBe(true);
+    expect(usesProcess(`const { env } = process;`)).toBe(true);
+    expect(usesProcess(`const p = process`)).toBe(true);
     expect(usesProcess(`await processEntry(x);`)).toBe(false);
+    expect(usesProcess(`const done = processed;`)).toBe(false);
+    expect(usesProcess(`const result = process(x);`)).toBe(false);
   });
 
   it('find require and createRequire', () => {
@@ -249,6 +264,13 @@ describe('storage boundary', () => {
   it('touches the file system only where the plan allows it', () => {
     const offenders = files
       .filter((f) => touchesFileSystem(f.text) && !FS_ALLOWED.has(f.name))
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
+  });
+
+  it('imports Node built-ins only where the plan allows it', () => {
+    const offenders = files
+      .filter((f) => importsNodeBuiltin(f.text) && !NODE_ALLOWED.has(f.name))
       .map((f) => f.name);
     expect(offenders).toEqual([]);
   });

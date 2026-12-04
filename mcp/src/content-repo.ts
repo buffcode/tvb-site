@@ -1,5 +1,5 @@
 import { MergeRefusedError, type ChangedFile, type ContentBackend } from './backend.ts';
-import type { Editor } from './config.ts';
+import type { Editor } from './tool-config.ts';
 
 /** Publishing is not possible; the message is German and safe to show. */
 export class PublishError extends Error {}

@@ -1,4 +1,4 @@
-import type { Editor } from './config.ts';
+import type { Editor } from './tool-config.ts';
 import { UPLOAD_FILE, type UploadRecord, type UploadStore } from './upload-store.ts';
 
 /** The record names a file, but its bytes are gone. */
