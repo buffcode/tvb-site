@@ -237,22 +237,22 @@ describe('githubFake', () => {
     expect(await draft()).toBe(sibling);
   });
 
-  it('pages the files of a commit, 300 per page', async () => {
+  it('pages the files of a commit, 30 by default and at most 100 per page', async () => {
     const { call, mainSha, commitFiles } = await setup();
     const files = Object.fromEntries(
-      Array.from({ length: 301 }, (_, i) => [
+      Array.from({ length: 201 }, (_, i) => [
         `media/viele/f${String(i).padStart(3, '0')}.txt`,
         `${i}\n`,
       ]),
     );
     const sha = await commitFiles(await mainSha(), files);
-    const first = await call('GET', `/commits/${sha}`);
-    expect(first.body.files).toHaveLength(300);
-    const second = await call('GET', `/commits/${sha}?per_page=300&page=2`);
-    expect(second.body.files.map((f: { filename: string }) => f.filename)).toEqual([
-      'media/viele/f300.txt',
+    expect((await call('GET', `/commits/${sha}`)).body.files).toHaveLength(30);
+    expect((await call('GET', `/commits/${sha}?per_page=300`)).body.files).toHaveLength(100);
+    const third = await call('GET', `/commits/${sha}?per_page=100&page=3`);
+    expect(third.body.files.map((f: { filename: string }) => f.filename)).toEqual([
+      'media/viele/f200.txt',
     ]);
-    expect((await call('GET', `/commits/${sha}?page=3`)).body.files).toEqual([]);
+    expect((await call('GET', `/commits/${sha}?per_page=100&page=4`)).body.files).toEqual([]);
   });
 
   it('serialises concurrent updates so only one of two racing fast-forwards wins', async () => {
@@ -378,7 +378,7 @@ describe('githubFake', () => {
     expect(one.body.commit.author.date).toMatch(ISO_UTC);
     expect((await call('GET', '/commits/main')).body.sha).toBe(second);
     expect((await call('GET', `/commits/${'f'.repeat(40)}`)).status).toBe(422);
-    const root = await call('GET', `/commits/${main}`);
+    const root = await call('GET', `/commits/${main}?per_page=100`);
     expect(root.body.parents).toEqual([]);
     expect(root.body.files).toContainEqual(
       expect.objectContaining({ filename: 'teams/kiga.yaml', status: 'added' }),
