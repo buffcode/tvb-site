@@ -2,8 +2,9 @@ import { collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
 import { z } from 'zod';
 import { parseEntry } from '../changes.ts';
 import { entryPath } from '../content-files.ts';
-import type { ChangedFile } from '../backend.ts';
+import { BackendUnavailableError, type ChangedFile } from '../backend.ts';
 import { draftSnapshot, type ToolContext } from '../context.ts';
+import { describeError, log } from '../log.ts';
 import { revertChanges } from '../revert.ts';
 import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
@@ -11,6 +12,24 @@ import { collectionSchema } from './read.ts';
 
 const STATE = { A: 'neu', M: 'geändert', D: 'entfernt', R: 'umbenannt' } as const;
 const MAX_FILES_SHOWN = 6;
+
+const DATE_FORMAT = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** An ISO commit date as `TT.MM.JJJJ HH:MM` in Berlin time. */
+function germanDate(iso: string): string {
+  const parts = Object.fromEntries(
+    DATE_FORMAT.formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
+  );
+  return `${parts.day}.${parts.month}.${parts.year} ${parts.hour}:${parts.minute}`;
+}
 
 export const getHistoryShape = {
   collection: collectionSchema
@@ -76,7 +95,7 @@ export async function getHistory(ctx: ToolContext, input: GetHistoryInput): Prom
     const more = commit.files.length - shown.length;
     const files = [...shown, ...(more > 0 ? [`und ${more} weitere`] : [])].join(', ');
     return (
-      `- ${commit.short} · ${commit.date} · ${commit.author} · ${commit.subject}` +
+      `- ${commit.short} · ${germanDate(commit.date)} · ${commit.author} · ${commit.subject}` +
       (files ? `\n  Geändert: ${files}` : '')
     );
   });
@@ -104,7 +123,8 @@ export async function revertChange(
   try {
     revert = await revertChanges(ctx.backend, await draftSnapshot(ctx), live.id);
   } catch (error) {
-    process.stderr.write(`revertChange: ${String(error)}\n`);
+    log(`revertChange: ${describeError(error)}`);
+    if (error instanceof BackendUnavailableError) return fail(error.message);
     return fail(REVERT_FAILED);
   }
   if (!revert.ok) {

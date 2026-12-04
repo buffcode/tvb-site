@@ -1,20 +1,13 @@
 import { resolve } from 'node:path';
 import { pagesBranch, pagesUrl } from '@tvb/schema';
 import { slugify } from './slug.ts';
+import type { Editor, ToolConfig } from './tool-config.ts';
 
-export interface Editor {
-  name: string;
-  email: string;
-  slug: string;
-}
+export type { Editor } from './tool-config.ts';
 
-export interface Config {
-  editor: Editor;
+/** The configuration of the local (Node) server: the tools' config plus the poc directory. */
+export interface Config extends ToolConfig {
   pocDir: string;
-  previewUrl: string;
-  liveUrl: string;
-  uploadUrl: string;
-  contentRemote?: string;
 }
 
 const EDITOR = /^\s*([^<>]+?)\s*<([^<>\s@]+@[^<>\s@]+)>\s*$/;

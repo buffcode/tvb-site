@@ -11,7 +11,7 @@ import type { Snapshot } from './backend.ts';
 import { listIds, readEntry, readRootFile } from './content-files.ts';
 import type { ToolContext } from './context.ts';
 import type { ExtraFile } from './save-entry.ts';
-import { readUpload, resolveUpload } from './uploads.ts';
+import { MISSING_UPLOAD_FILE, resolveUpload } from './uploads.ts';
 
 export type MediaKind = 'image' | 'pdf';
 
@@ -208,7 +208,7 @@ export async function resolveMedia(
     return { ok: true, ref: file, extraFiles: restore, removeFiles: [] };
   }
 
-  const upload = await resolveUpload(ctx.config.pocDir, uploadId ?? '', ctx.config.editor);
+  const upload = await resolveUpload(ctx.uploads, uploadId ?? '', ctx.config.editor);
   if (!upload.ok) {
     if (upload.usedAs && (await exists(source, upload.usedAs))) {
       const note = `Die Datei liegt schon im Entwurf als ${upload.usedAs}; verwende file: "${upload.usedAs}".`;
@@ -219,6 +219,8 @@ export async function resolveMedia(
   if (!allowed(options.kinds, upload.ext)) {
     return { ok: false, message: `${options.field}: ${kindMessage(options.kinds)}` };
   }
+  const bytes = await ctx.uploads.bytes(uploadId ?? '', 'file');
+  if (!bytes) return { ok: false, message: MISSING_UPLOAD_FILE };
   const kept = new Set(options.kept ?? []);
   const usedElsewhere = (stem: string) =>
     KNOWN_EXTENSIONS.some((ext) => kept.has(`media/${stem}.${ext}`));
@@ -248,7 +250,7 @@ export async function resolveMedia(
   return {
     ok: true,
     ref,
-    extraFiles: [{ path: ref, content: await readUpload(upload.path) }],
+    extraFiles: [{ path: ref, content: bytes }],
     removeFiles,
     uploadId,
   };

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { readRedirects } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { archiveContent } from '../src/tools/archive.ts';
@@ -34,7 +34,7 @@ describe('save_redirect, list_redirects, remove_redirect', () => {
     expect(await readRedirects(directorySource(draftDir))).toEqual([
       { from: '/index.php/verein', to: '/mitglied-werden/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
 
     const removed = await removeRedirect(ctx, { from: '/index.php/verein' });
     expect(removed.isError).toBeUndefined();
@@ -84,7 +84,7 @@ describe('automatic redirects', () => {
       { from: '/joomla/damen/', to: '/mannschaften/damen-eins/' },
       { from: '/mannschaften/damen-1/', to: '/mannschaften/damen-eins/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
     expect(await repo.changes()).toHaveLength(2);
   });
 
@@ -125,7 +125,7 @@ describe('automatic redirects', () => {
     expect(await readRedirects(directorySource(draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
     const page = await archiveContent(ctx, { collection: 'pages', id: 'geschichte' });
     expect(page.isError).toBeUndefined();
     expect(await readRedirects(directorySource(draftDir))).toContainEqual({
@@ -162,7 +162,7 @@ describe('redirects with a #fragment', () => {
       { from: '/x/', to: '/mannschaften/damen-eins/#training' },
       { from: '/mannschaften/damen-1/', to: '/mannschaften/damen-eins/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('archive rewrites a redirect to the archived address with a fragment', async () => {
@@ -174,7 +174,7 @@ describe('redirects with a #fragment', () => {
       { from: '/x/', to: '/mannschaften/#training' },
       { from: '/mannschaften/kiga/', to: '/mannschaften/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 });
 
@@ -213,7 +213,7 @@ describe('redirects of former ids', () => {
     expect(await readRedirects(directorySource(draftDir))).toEqual([
       { from: '/mannschaften/kiga/', to: '/mannschaften/minis/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('follows several renames, also when the entry has a photo named after its id', async () => {
@@ -266,7 +266,7 @@ describe('redirects of former ids', () => {
     expect(await readRedirects(directorySource(draftDir))).toEqual([
       { from: '/geschichte/', to: '/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('renaming back leaves no self-loop and no stale redirect', async () => {
@@ -276,7 +276,7 @@ describe('redirects of former ids', () => {
     expect(await readRedirects(directorySource(draftDir))).toEqual([
       { from: '/mannschaften/minis/', to: '/mannschaften/kiga/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('collapses a chain of three renames onto the last address', async () => {
@@ -291,7 +291,7 @@ describe('redirects of former ids', () => {
       { from: '/mannschaften/minis/', to: '/mannschaften/knirpse/' },
       { from: '/mannschaften/zwerge/', to: '/mannschaften/knirpse/' },
     ]);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 });
 
@@ -308,7 +308,7 @@ describe('creating an entry at an address that redirects', () => {
     expect(await git(draftDir, ['show', '--name-only', '--format=', 'HEAD'])).toBe(
       'pages/geschichte.md\nredirects.yaml',
     );
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('says nothing about redirects when changing an existing entry', async () => {

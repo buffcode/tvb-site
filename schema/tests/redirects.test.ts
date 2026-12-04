@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '../src/loader.ts';
+import { loadContentFromDir } from '../src/node.ts';
 import { entryAddress, redirectSchema } from '../src/redirects.ts';
 import { writeTree } from './helpers.ts';
 
@@ -11,7 +11,7 @@ async function load(redirects: string | undefined, files: Record<string, string>
     ...(redirects === undefined ? {} : { 'redirects.yaml': redirects }),
     ...files,
   });
-  return loadContent(dir);
+  return loadContentFromDir(dir);
 }
 
 async function issues(redirects: string, files: Record<string, string> = {}) {
@@ -147,7 +147,7 @@ describe('redirects.yaml', () => {
 
   it('refuses a symlink or folder named redirects.yaml', async () => {
     const dir = await writeTree({ 'redirects.yaml/x': 'x' });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     expect(result.ok).toBe(false);
   });
 });

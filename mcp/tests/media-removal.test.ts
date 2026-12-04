@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { readEntry, readRootFile } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { resultText } from '../src/result.ts';
@@ -13,8 +13,7 @@ import { savePerson } from '../src/tools/save-person.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { requestUpload } from '../src/tools/upload.ts';
 import { createTestPoc } from './helpers.ts';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 
 const text = resultText;
 type Ctx = Parameters<typeof requestUpload>[0];
@@ -64,7 +63,7 @@ describe('removing a photo with null', () => {
       file: string;
     };
     expect(await exists(join(draftDir, shared.file))).toBe(true);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('removes the photo of a person and the image of a post', async () => {

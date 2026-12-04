@@ -66,11 +66,11 @@ async function bareRemote(contentDir: string) {
 const remoteHead = (remote: string, ref: string) =>
   git(remote, ['rev-parse', '--verify', '-q', `refs/heads/${ref}`]).catch(() => '');
 
-const captureStderr = () => {
+/** Lines written with `log()`. */
+const captureLog = () => {
   const lines: string[] = [];
-  vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
-    lines.push(String(chunk));
-    return true;
+  vi.spyOn(console, 'error').mockImplementation((message) => {
+    lines.push(String(message));
   });
   return lines;
 };
@@ -159,7 +159,7 @@ describe('LocalGitBackend.commit', () => {
     const { backend, main } = await withDraft();
     const dir = backend.draftDir('draft/erika');
     const [team] = (await (await backend.snapshot('draft/erika'))!.list('teams')) ?? [];
-    const lines = captureStderr();
+    const lines = captureLog();
     // A lock file makes both `git add` and the rollback's `git reset` fail.
     const gitDir = await git(dir, ['rev-parse', '--git-dir']);
     await writeFile(join(gitDir, 'index.lock'), '');
@@ -181,7 +181,7 @@ describe('LocalGitBackend.commit', () => {
     const { backend, main } = await withDraft();
     const dir = backend.draftDir('draft/erika');
     const [team] = (await (await backend.snapshot('draft/erika'))!.list('teams')) ?? [];
-    captureStderr();
+    captureLog();
     const gitDir = await git(dir, ['rev-parse', '--git-dir']);
     await writeFile(join(gitDir, 'index.lock'), '');
     const error = await backend
@@ -318,6 +318,18 @@ describe('LocalGitBackend with a remote', () => {
     expect(await remoteHead(remote, 'draft/erika')).toBe(main);
   });
 
+  it('removes a deleted draft branch from the remote', async () => {
+    const poc = await createTestPoc();
+    const remote = await bareRemote(poc.contentDir);
+    const backend = new LocalGitBackend(poc.pocDir, { remote });
+    await backend.createBranch('draft/erika', 'main');
+    await backend.resetBranch('draft/erika', 'main');
+    expect(await remoteHead(remote, 'draft/erika')).not.toBe('');
+    await backend.deleteBranch('draft/erika');
+    expect(await remoteHead(remote, 'draft/erika')).toBe('');
+    expect(backend.syncError).toBeUndefined();
+  });
+
   it('keeps main untouched when the remote refuses the publish', async () => {
     const poc = await createTestPoc();
     const remote = await bareRemote(poc.contentDir);
@@ -344,7 +356,7 @@ describe('LocalGitBackend with a remote', () => {
       writes: [{ path: 'teams/neu.yaml', content: 'name: Neu\n' }],
       deletes: [],
     });
-    const lines = captureStderr();
+    const lines = captureLog();
     const error = await backend.merge('draft/erika', head, 'main').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(MergeRefusedError);
     expect((error as Error).message).toContain('GitHub');
@@ -358,7 +370,7 @@ describe('LocalGitBackend with a remote', () => {
     const backend = new LocalGitBackend(poc.pocDir, { remote });
     await backend.createBranch('draft/erika', 'main');
     const main = (await backend.head('main'))!;
-    const lines = captureStderr();
+    const lines = captureLog();
     const first = await backend.commit({
       branch: 'draft/erika',
       expectedParent: main,
@@ -386,7 +398,7 @@ describe('LocalGitBackend with a remote', () => {
     vi.stubEnv('GIT_ALLOW_PROTOCOL', 'ext');
     try {
       const { backend, main } = await withDraft({ remote: 'ext::sleep 5', pushTimeoutMs: 300 });
-      const lines = captureStderr();
+      const lines = captureLog();
       const started = Date.now();
       await backend.commit({
         branch: 'draft/erika',

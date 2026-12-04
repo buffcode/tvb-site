@@ -1,4 +1,10 @@
-import { COLLECTION_NAMES, collections, ID_PATTERN, type CollectionName } from '@tvb/schema';
+import {
+  COLLECTION_NAMES,
+  collections,
+  ID_PATTERN,
+  SourceUnavailableError,
+  type CollectionName,
+} from '@tvb/schema';
 import { z } from 'zod';
 import { entryPath, listIds, readEntry } from '../content-files.ts';
 import { readSource, type ToolContext } from '../context.ts';
@@ -46,7 +52,9 @@ export async function getContent(
   try {
     const text = await (await readSource(ctx)).readText(entryPath(input.collection, input.id));
     return text === undefined ? fail(missing) : ok(text);
-  } catch {
+  } catch (error) {
+    // An outage must not read as "does not exist": the model would then create a duplicate.
+    if (error instanceof SourceUnavailableError) throw error;
     return fail(missing);
   }
 }

@@ -1,12 +1,12 @@
-import { directorySource } from '@tvb/schema';
+import { directorySource } from '@tvb/schema/node';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { describe, expect, it } from 'vitest';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { buildInstructions } from '../src/instructions.ts';
+import { buildServer } from '../src/build-server.ts';
 import { createServer } from '../src/server.ts';
 import { createTestPoc, TEMPLATE_DIR } from './helpers.ts';
 
@@ -89,6 +89,23 @@ async function connect() {
 }
 
 describe('MCP server', () => {
+  it('builds the server from a tool context and the given instructions', async () => {
+    const { ctx } = await createTestPoc();
+    const server = buildServer(ctx, 'Anleitung für den Test');
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(clientTransport);
+    expect(client.getInstructions()).toBe('Anleitung für den Test');
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).toSorted()).toEqual(TOOLS.toSorted());
+    const listed = await client.callTool({
+      name: 'list_content',
+      arguments: { collection: 'teams' },
+    });
+    expect(listed.isError).toBeFalsy();
+  });
+
   it('lists the tools and saves a post through the protocol', async () => {
     const { config, draftDir } = await createTestPoc();
     const server = await createServer(config);

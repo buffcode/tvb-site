@@ -5,7 +5,12 @@ import {
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
-import { RollbackFailedError, StaleBranchError, type FileWrite } from './backend.ts';
+import {
+  BackendUnavailableError,
+  RollbackFailedError,
+  StaleBranchError,
+  type FileWrite,
+} from './backend.ts';
 import {
   entryWrite,
   readRedirects,
@@ -15,6 +20,7 @@ import {
 } from './content-files.ts';
 import { draftSnapshot, type ToolContext } from './context.ts';
 import { overlaySnapshot } from './overlay.ts';
+import { describeError, log } from './log.ts';
 import { fail, ok, type ToolResult } from './result.ts';
 
 /** A file committed as it is, e.g. an uploaded image. */
@@ -62,9 +68,10 @@ export interface ChangeRequest {
  * Applies the changes to the draft in memory, validates the whole content and commits them in one
  * commit. When the draft moved meanwhile, it starts over once from the new head.
  *
- * `backend.commit` checks the parent and then writes, which is not atomic: a commit landing in
- * between would go unnoticed. That is safe only because the tool queue in `tools/index.ts` runs one
- * tool call at a time; keep every tool that saves on that queue. The queue belongs to one process,
+ * `LocalGitBackend.commit` checks the parent and then writes, which is not atomic: a commit landing
+ * in between would go unnoticed. That is safe only because the tool queue in `tools/index.ts` runs
+ * one tool call at a time; keep every tool that saves on that queue. (`GitHubBackend.commit` moves
+ * the ref by compare-and-swap, so there a concurrent commit always ends in `StaleBranchError`.) The queue belongs to one process,
  * so this assumes one MCP process per editor: two clients started with the same `TVB_EDITOR` share
  * the draft branch, and their saves are not serialized against each other.
  */
@@ -123,12 +130,13 @@ export function saveFailed(
   error: unknown,
   failed = 'Speichern fehlgeschlagen. Es wurde nichts geändert.',
 ): ToolResult {
-  process.stderr.write(`${where}: ${String(error)}\n`);
+  log(`${where}: ${describeError(error)}`);
   if (error instanceof RollbackFailedError) {
     return fail(
       'Speichern fehlgeschlagen. Der Entwurf konnte nicht vollständig zurückgesetzt werden; bitte discard_draft aufrufen.',
     );
   }
+  if (error instanceof BackendUnavailableError) return fail(error.message);
   return fail(failed);
 }
 

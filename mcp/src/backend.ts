@@ -1,4 +1,4 @@
-import type { ContentSource } from '@tvb/schema';
+import { SourceUnavailableError, type ContentSource } from '@tvb/schema';
 
 /**
  * The content of one branch at one commit. A draft snapshot of `LocalGitBackend` reads the draft's
@@ -40,6 +40,7 @@ export interface ChangedFile {
 export interface CommitInfo {
   id: string;
   short: string;
+  /** ISO 8601 with offset */
   date: string;
   author: string;
   subject: string;
@@ -69,6 +70,32 @@ export class MergeCommitError extends Error {}
 /** `merge` refused; the message is German and safe to show. */
 export class MergeRefusedError extends Error {}
 
+/**
+ * Why a backend was unavailable, for operators: never a secret, a path or a remote message.
+ * `auth`: credentials refused; `forbidden`: a permission is missing; `server`: an error or
+ * malformed answer of the server; `network`: no answer; `rate-limit`: too many requests.
+ */
+export interface BackendDiagnostics {
+  reason: 'auth' | 'forbidden' | 'server' | 'network' | 'rate-limit';
+  status?: number;
+  endpoint?: 'access_tokens' | 'repo';
+  /** `name` of a network error (its message may quote the request). */
+  errorName?: string;
+}
+
+/**
+ * The storage could not be reached; the message is German and safe to show. A
+ * `SourceUnavailableError`, so `loadContent` passes it on instead of reporting unreadable files.
+ */
+export class BackendUnavailableError extends SourceUnavailableError {
+  readonly diagnostics: BackendDiagnostics | undefined;
+  constructor(message: string, diagnostics?: BackendDiagnostics) {
+    super(message);
+    this.name = 'BackendUnavailableError';
+    this.diagnostics = diagnostics;
+  }
+}
+
 export interface ContentBackend {
   /** Current head of a branch; undefined when the branch does not exist. */
   head(branch: string): Promise<string | undefined>;
@@ -77,6 +104,8 @@ export interface ContentBackend {
   /** Content at any commit (history, revert); slower, read few files. */
   snapshotAt(commit: string): Promise<Snapshot>;
   createBranch(name: string, from: string): Promise<void>;
+  /** Removes a draft branch (admin discard of someone else's draft). */
+  deleteBranch(name: string): Promise<void>;
   /** Moves `name` to `to` (discarding its own commits). */
   resetBranch(name: string, to: string): Promise<void>;
   /** One commit on `branch`; returns its id, or `expectedParent` when nothing changed. */

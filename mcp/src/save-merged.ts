@@ -5,6 +5,7 @@ import {
   type CollectionName,
   type Redirect,
 } from '@tvb/schema';
+import { BackendUnavailableError } from './backend.ts';
 import { readEntry, readRedirects } from './content-files.ts';
 import { draftSnapshot, type ToolContext } from './context.ts';
 import { galleryFiles, resolveGallery } from './gallery.ts';
@@ -18,10 +19,9 @@ import {
   type MediaKind,
 } from './media.ts';
 import { fail, withNote, type ToolResult } from './result.ts';
-import { saveEntry, type ExtraFile } from './save-entry.ts';
+import { saveEntry, saveFailed, type ExtraFile } from './save-entry.ts';
 import { scheduledLinkNotes } from './scheduled-links.ts';
 import { slugify } from './slug.ts';
-import { markUploadUsed } from './uploads.ts';
 
 export interface MediaRequest {
   field: string;
@@ -85,8 +85,20 @@ function withEmptiedNotes(
   return withNote(result, notes.length > 0 ? notes.join('\n') : undefined);
 }
 
-/** Creates an entry, or merges the given fields into the stored one, then saves the draft. */
+/**
+ * Creates an entry, or merges the given fields into the stored one, then saves the draft. An outage
+ * while reading the draft answers with its German message, like one while committing.
+ */
 export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promise<ToolResult> {
+  try {
+    return await mergeAndSave(ctx, request);
+  } catch (error) {
+    if (error instanceof BackendUnavailableError) return saveFailed('saveMerged', error);
+    throw error;
+  }
+}
+
+async function mergeAndSave(ctx: ToolContext, request: MergeRequest): Promise<ToolResult> {
   const { collection, nameField } = request;
   if (request.id !== undefined && !ID_PATTERN.test(request.id)) return fail('Ungültige ID.');
   const draft = await draftSnapshot(ctx);
@@ -226,7 +238,7 @@ export async function saveMerged(ctx: ToolContext, request: MergeRequest): Promi
     label: String(data[nameField] ?? id),
   });
   if (result.isError) return result;
-  for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
+  for (const upload of uploads) await ctx.uploads.markUsed(upload.id, upload.ref);
   const linkNotes = await scheduledLinkNotes(await draftSnapshot(ctx), collection, id);
   const saved = withNote(
     withEmptiedNotes(result, existing?.data, data),

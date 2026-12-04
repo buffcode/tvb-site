@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_HOME, checkHome, homeSchema } from '../src/home.ts';
-import { loadContent } from '../src/loader.ts';
+import { loadContentFromDir } from '../src/node.ts';
 import { resolveTarget } from '../src/navigation.ts';
 import { writeTree } from './helpers.ts';
 
@@ -10,7 +10,7 @@ const NEWS = '---\ntitle: Derby\ndate: 2026-12-01\n---\nText.\n';
 const IMAGE = '{ file: media/hero.webp, alt: Halle }';
 
 async function load(home: string | undefined, files: Record<string, string | Uint8Array> = {}) {
-  return loadContent(
+  return loadContentFromDir(
     await writeTree({ ...(home === undefined ? {} : { 'home.yaml': home }), ...files }),
   );
 }
@@ -344,7 +344,7 @@ describe('DEFAULT_HOME', () => {
   });
 
   it('is accepted by loadContent for content-template and resolves completely', async () => {
-    const result = await loadContent('content-template');
+    const result = await loadContentFromDir('content-template');
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
     const store = { ...result.store, home: DEFAULT_HOME };
     expect(checkHome(store)).toEqual([]);

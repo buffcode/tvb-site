@@ -5,12 +5,11 @@ import { git } from '../src/git.ts';
 import { statusFile, type BuildStatus } from '../src/status.ts';
 import { discardDraft, getPreview, publishDraft } from '../src/tools/draft.ts';
 import { saveNews } from '../src/tools/save-news.ts';
-import { createUpload } from '../src/uploads.ts';
 import { renameContent } from '../src/tools/rename.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
 import { saveVenue } from '../src/tools/save-venue.ts';
 import { join } from 'node:path';
-import { createTestPoc, editor } from './helpers.ts';
+import { createTestPoc, createUpload, editor } from './helpers.ts';
 import { resultText } from '../src/result.ts';
 
 const text = resultText;

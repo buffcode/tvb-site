@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent } from '../src/loader.ts';
+import { loadContentFromDir } from '../src/node.ts';
 import {
   AREA_KEYS,
   DEFAULT_NAVIGATION,
@@ -15,7 +15,7 @@ const TEAM =
 const PAGE = '---\ntitle: Infos für Eltern\n---\nText.\n';
 
 async function load(navigation: string | undefined, files: Record<string, string> = {}) {
-  return loadContent(
+  return loadContentFromDir(
     await writeTree({
       ...(navigation === undefined ? {} : { 'navigation.yaml': navigation }),
       ...files,
@@ -208,7 +208,7 @@ describe('navigation.yaml in loadContent', () => {
       expect.objectContaining({ message: expect.stringContaining('YAML-Fehler') }),
     );
     const dir = await writeTree({ 'navigation.yaml/x': 'x' });
-    expect((await loadContent(dir)).ok).toBe(false);
+    expect((await loadContentFromDir(dir)).ok).toBe(false);
   });
 });
 
@@ -276,7 +276,7 @@ describe('DEFAULT_NAVIGATION', () => {
   });
 
   it('resolves completely for content-template, also with club pages', async () => {
-    const result = await loadContent('content-template');
+    const result = await loadContentFromDir('content-template');
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
     for (const navigation of [DEFAULT_NAVIGATION, defaultNavigation(result.store)]) {
       expect(navigationSchema.safeParse(navigation).success).toBe(true);

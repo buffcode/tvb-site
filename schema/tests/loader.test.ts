@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatIssues, loadContent } from '../src/loader.ts';
+import { formatIssues } from '../src/loader.ts';
+import { loadContentFromDir } from '../src/node.ts';
 import { writeTree } from './helpers.ts';
 
 const venue =
@@ -16,7 +17,7 @@ async function issuesFor(
   const outside = await mkdtemp(join(tmpdir(), 'tvb-outside-'));
   await writeFile(join(outside, 'logo.png'), 'x');
   await extra(dir, outside);
-  const result = await loadContent(dir);
+  const result = await loadContentFromDir(dir);
   if (result.ok) throw new Error('expected issues');
   return result.issues;
 }
@@ -29,7 +30,7 @@ describe('loadContent', () => {
       'media/logo.png': new Uint8Array([137, 80, 78, 71]),
       'AGENTS.md': '# Regeln\n',
     });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.store.venues[0]).toMatchObject({
@@ -46,7 +47,7 @@ describe('loadContent', () => {
   });
 
   it('reports a missing content directory', async () => {
-    const result = await loadContent('/does/not/exist');
+    const result = await loadContentFromDir('/does/not/exist');
     expect(result).toEqual({
       ok: false,
       issues: [{ file: '/does/not/exist', path: '', message: 'Inhaltsordner nicht gefunden' }],
@@ -55,7 +56,7 @@ describe('loadContent', () => {
 
   it('rejects unknown root entries', async () => {
     const dir = await writeTree({ 'scripts/build.js': 'alert(1)' });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issues).toContainEqual({
@@ -67,7 +68,7 @@ describe('loadContent', () => {
 
   it('rejects wrong file extensions and invalid ids', async () => {
     const dir = await writeTree({ 'venues/halle.yml': venue, 'venues/Halle_2.yaml': venue });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues).toContainEqual({
       file: 'venues/halle.yml',
@@ -83,7 +84,7 @@ describe('loadContent', () => {
 
   it('reports schema violations with file and field path', async () => {
     const dir = await writeTree({ 'venues/halle.yaml': venue.replace('"46149"', '"4614"') });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues).toContainEqual({
       file: 'venues/halle.yaml',
@@ -97,7 +98,7 @@ describe('loadContent', () => {
       'venues/halle.yaml': 'name: [unclosed',
       'news/a.md': 'Kein Kopfbereich\n',
     });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues.find((i) => i.file === 'venues/halle.yaml')?.message).toMatch(
       /^YAML-Fehler/,
@@ -113,14 +114,14 @@ describe('loadContent', () => {
     const dir = await writeTree({
       'news/a.md': '---\ntitle: A\ndate: 2026-11-01\n---\n[x](http://example.org)\n',
     });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues[0]).toMatchObject({ file: 'news/a.md', path: 'body' });
   });
 
   it('rejects media files with unsupported names or types', async () => {
     const dir = await writeTree({ 'media/run.sh': 'echo', 'media/Foto 1.jpg': 'x' });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues.map((i) => i.file).toSorted()).toEqual([
       'media/Foto 1.jpg',
@@ -201,7 +202,7 @@ describe('loadContent', () => {
   it('rejects YAML alias bombs', async () => {
     const aliases = Array.from({ length: 25 }, () => '*a').join(', ');
     const dir = await writeTree({ 'venues/halle.yaml': `a: &a x\nb: [${aliases}]\n` });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues[0]).toMatchObject({ file: 'venues/halle.yaml', path: '' });
     expect(result.issues[0]?.message).toMatch(/^YAML-Fehler/);
@@ -209,7 +210,7 @@ describe('loadContent', () => {
 
   it('rejects a __proto__ key in a venue file', async () => {
     const dir = await writeTree({ 'venues/halle.yaml': `${venue}__proto__:\n  polluted: true\n` });
-    const result = await loadContent(dir);
+    const result = await loadContentFromDir(dir);
     if (result.ok) throw new Error('expected issues');
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]).toMatchObject({ file: 'venues/halle.yaml' });

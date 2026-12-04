@@ -325,6 +325,15 @@ export function describeContentBackend(name: string, create: () => Promise<Contr
       expect(await backend.branches('draft/', 'main')).toEqual([{ name: 'draft/erika', ahead: 0 }]);
     });
 
+    it('deletes a draft branch and refuses to delete main', async () => {
+      const { backend } = await withDraft();
+      await backend.deleteBranch('draft/erika');
+      expect(await backend.head('draft/erika')).toBeUndefined();
+      expect(await backend.branches('draft/', 'main')).toEqual([]);
+      await expect(backend.deleteBranch('main')).rejects.toThrow();
+      expect(await backend.head('main')).toBeDefined();
+    });
+
     it('reports renames, and compares from where the draft branched off after main moved', async () => {
       const { backend, commit } = await withDraft();
       const kiga = (await (await backend.snapshot('main'))!.readText('teams/kiga.yaml'))!;
@@ -400,7 +409,7 @@ export function describeContentBackend(name: string, create: () => Promise<Contr
       });
       expect(followed[1]?.files).toEqual([{ status: 'A', path: 'teams/alt.yaml' }]);
       expect(followed[0]?.short).toBe(renamed.slice(0, followed[0]!.short.length));
-      expect(followed[0]?.date).toMatch(/^\d\d\.\d\d\.\d{4} \d\d:\d\d$/);
+      expect(followed[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/);
       expect(
         (await backend.history('draft/erika', { limit: 5, path: 'teams/neu.yaml' })).map(
           (c) => c.subject,

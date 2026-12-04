@@ -2,7 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { git } from '../src/git.ts';
-import { RollbackFailedError, StaleBranchError, type CommitInput } from '../src/backend.ts';
+import {
+  RollbackFailedError,
+  BackendUnavailableError,
+  StaleBranchError,
+  type CommitInput,
+} from '../src/backend.ts';
 import { draftSnapshot } from '../src/context.ts';
 import { saveEntry } from '../src/save-entry.ts';
 import { saveTeam } from '../src/tools/save-team.ts';
@@ -132,6 +137,20 @@ describe('saveEntry', () => {
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('Der Entwurf wurde gerade geändert, bitte noch einmal.');
   });
+  it('answers with the German message of a backend outage', async () => {
+    const { ctx } = await createTestPoc();
+    ctx.backend.commit = () =>
+      Promise.reject(new BackendUnavailableError('GitHub ist gerade nicht erreichbar.'));
+    const result = await saveEntry(ctx, {
+      collection: 'news',
+      id: '2026-12-01-x',
+      entry: { data: news, body: 'Text' },
+      label: news.title,
+    });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('GitHub ist gerade nicht erreichbar.');
+  });
+
   it('tells the editor to discard when the rollback of a failed commit fails too', async () => {
     const { ctx } = await createTestPoc();
     ctx.backend.commit = () =>

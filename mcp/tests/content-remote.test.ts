@@ -92,11 +92,11 @@ describe('ContentRepo with a remote', () => {
   });
 });
 
-const captureStderr = () => {
+/** Lines written with `log()`. */
+const captureLog = () => {
   const lines: string[] = [];
-  vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
-    lines.push(String(chunk));
-    return true;
+  vi.spyOn(console, 'error').mockImplementation((message) => {
+    lines.push(String(message));
   });
   return lines;
 };
@@ -141,7 +141,7 @@ describe('pushing never hangs', () => {
       { ...poc.config, contentRemote: remote },
       { pushTimeoutMs: 300 },
     );
-    const lines = captureStderr();
+    const lines = captureLog();
     const started = Date.now();
     const saved = await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     expect(Date.now() - started).toBeLessThan(4000);
@@ -154,7 +154,7 @@ describe('pushing never hangs', () => {
     const poc = await createTestPoc();
     const remote = join(await mkdtemp(join(tmpdir(), 'tvb-gone-')), 'missing.git');
     const { ctx } = contextFor({ ...poc.config, contentRemote: remote });
-    const lines = captureStderr();
+    const lines = captureLog();
     await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     expect(lines.join('')).toMatch(/Push \(draft\/erika-muster\) fehlgeschlagen: .*fatal/s);
   });
@@ -165,7 +165,7 @@ describe('pushing never hangs', () => {
     const { repo, ctx } = contextFor({ ...poc.config, contentRemote: remote });
     await saveNews(ctx, { title: 'Neu', date: '2026-12-01', text: 'Text' });
     await greenBuild(poc.pocDir, await repo.head());
-    const lines = captureStderr();
+    const lines = captureLog();
     const result = await publishDraft(ctx);
     expect(result.isError).toBe(true);
     expect(lines.join('')).toContain('Push (main) fehlgeschlagen');
@@ -175,7 +175,7 @@ describe('pushing never hangs', () => {
     const poc = await createTestPoc();
     const remote = join(await mkdtemp(join(tmpdir(), 'tvb-late-')), 'tvb-content.git');
     const { repo, ctx } = contextFor({ ...poc.config, contentRemote: remote });
-    captureStderr();
+    captureLog();
     await saveNews(ctx, { title: 'Eins', date: '2026-12-01', text: 'Text' });
     expect(repo.syncError).toBeDefined();
     await git(poc.contentDir, ['init', '-q', '--bare', '-b', 'main', remote]);

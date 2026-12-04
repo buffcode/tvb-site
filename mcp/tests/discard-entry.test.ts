@@ -1,4 +1,4 @@
-import { directorySource } from '@tvb/schema';
+import { directorySource } from '@tvb/schema/node';
 import { access, copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

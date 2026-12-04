@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadContent, directorySource } from '@tvb/schema';
+import { directorySource, loadContentFromDir } from '@tvb/schema/node';
 import { readEntry } from '../src/content-files.ts';
 import { git } from '../src/git.ts';
 import { getHistory, revertChange } from '../src/tools/history.ts';
@@ -95,7 +95,7 @@ describe('revert_change', () => {
     );
     expect(await git(draftDir, ['status', '--porcelain'])).toBe('');
     expect(await repo.changes()).toHaveLength(1);
-    expect((await loadContent(draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(draftDir)).ok).toBe(true);
   });
 
   it('reverts a rename together with its redirect', async () => {
@@ -107,7 +107,7 @@ describe('revert_change', () => {
     expect(result.isError).toBeUndefined();
     expect(await readEntry(directorySource(poc.draftDir), 'pages', 'geschichte')).toBeDefined();
     expect(await readEntry(directorySource(poc.draftDir), 'pages', 'chronik')).toBeUndefined();
-    expect((await loadContent(poc.draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(poc.draftDir)).ok).toBe(true);
   });
 
   it('aborts cleanly on a conflict', async () => {
@@ -163,7 +163,7 @@ describe('revert_change', () => {
     const id = await shortId(poc, 'KiGa-Liga');
     const result = await revertChange(poc.ctx, { commit: id });
     expect(result.isError).toBeUndefined();
-    expect((await loadContent(poc.draftDir)).ok).toBe(true);
+    expect((await loadContentFromDir(poc.draftDir)).ok).toBe(true);
   });
 
   it('merges a revert with a later draft change to another line of the same entry', async () => {

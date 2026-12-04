@@ -15,6 +15,7 @@ import {
   type Snapshot,
 } from './backend.ts';
 import { git, PUSH_OPTIONS, redactCredentials, type GitError } from './git.ts';
+import { log } from './log.ts';
 import { directorySnapshot } from './snapshot-dir.ts';
 import { readStatus } from './status.ts';
 
@@ -87,12 +88,26 @@ export class LocalGitBackend implements ContentBackend {
     }
   }
 
-  /** Writes the cause of a failed push to the server log (stderr), without credentials. */
+  /** Writes the cause of a failed push to the server log, without credentials. */
   private logPushFailure(what: string, error: unknown): void {
     const cause = (error as Partial<GitError>).stderr?.trim();
-    process.stderr.write(
-      `Push (${what}) fehlgeschlagen${cause ? `: ${redactCredentials(cause)}` : ''}\n`,
-    );
+    log(`Push (${what}) fehlgeschlagen${cause ? `: ${redactCredentials(cause)}` : ''}`);
+  }
+
+  /** Deletes a draft branch from the remote; a failure is remembered like a failed push. */
+  private async pushDelete(branch: string): Promise<void> {
+    if (!this.remote) return;
+    try {
+      await git(
+        this.contentDir,
+        ['push', '-q', this.remote, `:refs/heads/${branch}`],
+        this.pushOptions,
+      );
+      this.syncError = undefined;
+    } catch (error) {
+      this.syncError = error instanceof Error ? error.message : String(error);
+      this.logPushFailure(branch, error);
+    }
   }
 
   /** Pushes a draft branch to the remote; a failure is remembered, the next push catches up (force). */
@@ -193,6 +208,16 @@ export class LocalGitBackend implements ContentBackend {
     );
   }
 
+  async deleteBranch(name: string): Promise<void> {
+    if (name === 'main') throw new Error('Der Hauptzweig main kann nicht gelöscht werden');
+    const dir = this.draftDir(name);
+    if (await this.hasWorktree(name)) {
+      await git(this.contentDir, ['worktree', 'remove', '--force', dir]);
+    }
+    await git(this.contentDir, ['branch', '-D', name]);
+    await this.pushDelete(name);
+  }
+
   async resetBranch(name: string, to: string): Promise<void> {
     const dir = this.draftDir(name);
     await git(dir, ['reset', '--hard', '-q', await this.rev(to)]);
@@ -271,9 +296,7 @@ export class LocalGitBackend implements ContentBackend {
         await LocalGitBackend.pruneEmptyFolders(dir, targets);
       } catch (rollbackError) {
         const cause = (rollbackError as Partial<GitError>).stderr?.trim() || String(rollbackError);
-        process.stderr.write(
-          `Zurücksetzen von ${branch} fehlgeschlagen: ${redactCredentials(cause)}\n`,
-        );
+        log(`Zurücksetzen von ${branch} fehlgeschlagen: ${redactCredentials(cause)}`);
         throw new RollbackFailedError(error instanceof Error ? error.message : String(error), {
           cause: error,
         });
@@ -371,7 +394,7 @@ export class LocalGitBackend implements ContentBackend {
       `refs/heads/${branch}`,
       '-M',
       '--name-status',
-      '--date=format:%d.%m.%Y %H:%M',
+      '--date=iso-strict',
       '--format=%x1e%H%x1f%h%x1f%ad%x1f%an%x1f%s',
       `--max-count=${options.limit}`,
       ...(options.follow ? ['--follow'] : []),

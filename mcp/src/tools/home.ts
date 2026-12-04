@@ -15,7 +15,6 @@ import { currentHome, describeTarget, homeRemovals } from '../root-content.ts';
 import { fail, ok, type ToolResult } from '../result.ts';
 import { saveChanges, type ExtraFile } from '../save-entry.ts';
 import { strictObjectWithHelp } from '../strict-input.ts';
-import { markUploadUsed } from '../uploads.ts';
 
 type SectionShape = Record<string, z.ZodType>;
 
@@ -175,7 +174,7 @@ export async function saveHome(ctx: ToolContext, input: SaveHomeInput): Promise<
     ].join('\n'),
   });
   if (!result.isError) {
-    for (const upload of uploads) await markUploadUsed(ctx.config.pocDir, upload.id, upload.ref);
+    for (const upload of uploads) await ctx.uploads.markUsed(upload.id, upload.ref);
   }
   return result;
 }

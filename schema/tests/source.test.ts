@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { directorySource, loadContent, memorySource } from '../src/index.ts';
+import { directorySource, loadContentFromDir } from '../src/node.ts';
+import { loadContent, memorySource, SourceUnavailableError } from '../src/index.ts';
 
 const TEMPLATE = resolve(import.meta.dirname, '../../content-template');
 
@@ -82,7 +83,7 @@ describe('loadContent from a source', () => {
     const fromMemory = await loadContent(memorySource(await templateFiles()));
     expect(fromDisk.ok).toBe(true);
     expect(fromMemory).toEqual(fromDisk);
-    expect(await loadContent(TEMPLATE)).toEqual(fromDisk);
+    expect(await loadContentFromDir(TEMPLATE)).toEqual(fromDisk);
   });
 
   it('reports an unknown root entry from memory like from disk', async () => {
@@ -96,4 +97,15 @@ describe('loadContent from a source', () => {
       message: 'Unbekannte Datei oder unbekannter Ordner',
     });
   });
+});
+
+it('rethrows SourceUnavailableError instead of reporting a content issue', async () => {
+  const failing = {
+    list: async () => {
+      throw new SourceUnavailableError('down');
+    },
+    size: async () => undefined,
+    readText: async () => undefined,
+  };
+  await expect(loadContent(failing)).rejects.toBeInstanceOf(SourceUnavailableError);
 });

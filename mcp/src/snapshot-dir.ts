@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { directorySource } from '@tvb/schema';
+import { directorySource } from '@tvb/schema/node';
 import type { Snapshot } from './backend.ts';
 
 /** A working tree whose files equal `commit` of `ref` (a clean worktree or the main checkout). */
