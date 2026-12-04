@@ -470,7 +470,13 @@ export class GitHubBackend implements ContentBackend {
     return this.#movingRefs(async () => {
       if (name === 'main') throw new Error('Der Hauptzweig main kann nicht gelöscht werden');
       if (!DRAFT.test(name)) throw new Error('Unbekannter Branch');
-      await this.#write('DELETE', `/git/refs/heads/${name}`);
+      try {
+        await this.#client.write('DELETE', `/git/refs/heads/${name}`);
+      } catch (error) {
+        if (!(error instanceof GitHubConflict)) throw error;
+        // GitHub answers 422 for a ref that does not exist: already deleted, nothing to do.
+        if ((await this.#fetchHead(name)) !== undefined) throw refused('DELETE', error.status);
+      }
       this.#heads?.set(name, undefined);
     });
   }
@@ -570,29 +576,46 @@ export class GitHubBackend implements ContentBackend {
    * (StaleBranchError) or its content unchanged, so nothing is lost.
    */
   async #swapRef(branch: string, expectedParent: string, commit: string): Promise<void> {
-    const result = await this.#client.graphql(UPDATE_REFS, {
-      input: {
-        repositoryId: await this.#repositoryId(),
-        refUpdates: [
-          {
-            name: `refs/heads/${branch}`,
-            beforeOid: expectedParent,
-            afterOid: commit,
-            force: false,
-          },
-        ],
-      },
-    });
+    let result: Awaited<ReturnType<GitHubClient['graphql']>>;
+    try {
+      result = await this.#client.graphql(UPDATE_REFS, {
+        input: {
+          repositoryId: await this.#repositoryId(),
+          refUpdates: [
+            {
+              name: `refs/heads/${branch}`,
+              beforeOid: expectedParent,
+              afterOid: commit,
+              force: false,
+            },
+          ],
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof GitHubConflict)) throw error;
+      // Like a refused write: GitHub's message stays out; the head tells what happened.
+      if (await this.#checkSwap(branch, expectedParent, commit)) return;
+      throw refused('POST', error.status);
+    }
     if (!result.errors?.length) return;
     // GitHub's error names the ref; it stays out of ours. Why it refused shows in the head.
-    const now = await this.#fetchHead(branch);
-    if (now === commit) return;
-    if (now !== expectedParent) throw new StaleBranchError();
+    if (await this.#checkSwap(branch, expectedParent, commit)) return;
     // The head did not move: GitHub refused us, not the update. Only the type is passed on.
     const types = result.errors.map((error) => error.type);
     if (types.includes('RATE_LIMITED')) throw outage({ reason: 'rate-limit', endpoint: 'repo' });
     if (types.includes('FORBIDDEN')) throw outage({ reason: 'forbidden', endpoint: 'repo' });
     throw new Error('GitHub refused the ref update');
+  }
+
+  /**
+   * After a refused ref update: true when the branch is at `commit` after all; StaleBranchError
+   * when it moved elsewhere; false when it still points at `expectedParent`.
+   */
+  async #checkSwap(branch: string, expectedParent: string, commit: string): Promise<boolean> {
+    const now = await this.#fetchHead(branch);
+    if (now === commit) return true;
+    if (now !== expectedParent) throw new StaleBranchError();
+    return false;
   }
 
   merge(source: string, sourceHead: string, target: string): Promise<void> {

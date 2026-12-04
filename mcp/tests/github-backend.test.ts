@@ -435,6 +435,80 @@ describe('GitHubBackend', () => {
     expect(await backend.head('draft/erika')).toBe(parent);
   });
 
+  it.each([409, 422])(
+    "turns a %i of the ref update into a plain refusal without GitHub's message",
+    async (status) => {
+      const { backend } = await setup(
+        (fetch) => async (request) =>
+          new URL(request.url).pathname === '/graphql'
+            ? new Response(JSON.stringify({ message: 'refs/heads/draft/erika geheim' }), {
+                status,
+              })
+            : fetch(request),
+      );
+      await backend.createBranch('draft/erika', 'main');
+      const parent = (await backend.head('draft/erika'))!;
+      const error = await backend
+        .commit({
+          branch: 'draft/erika',
+          expectedParent: parent,
+          author: AUTHOR,
+          message: 'a',
+          writes: [{ path: 'teams/a.yaml', content: 'name: A\n' }],
+          deletes: [],
+        })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(StaleBranchError);
+      expect(error).not.toBeInstanceOf(BackendUnavailableError);
+      expect(String(error)).toContain(String(status));
+      expect(JSON.stringify(error) + String(error)).not.toMatch(/geheim|erika/);
+      expect(await backend.head('draft/erika')).toBe(parent);
+    },
+  );
+
+  it('reports a 409 of the ref update after the branch moved as a stale branch', async () => {
+    let other: GitHubBackend | undefined;
+    const { backend, fake } = await setup((fetch) => async (request) => {
+      if (new URL(request.url).pathname !== '/graphql') return fetch(request);
+      // Someone else saves first; GitHub then refuses ours.
+      const head = (await other!.head('draft/erika'))!;
+      await other!.commit({
+        branch: 'draft/erika',
+        expectedParent: head,
+        author: AUTHOR,
+        message: 'b',
+        writes: [{ path: 'teams/b.yaml', content: 'name: B\n' }],
+        deletes: [],
+      });
+      return new Response(JSON.stringify({ message: 'geheim' }), { status: 409 });
+    });
+    other = new GitHubBackend({
+      client: new GitHubClient({ repo: fake.repo, token: async () => 't', fetch: fake.fetch }),
+    });
+    await backend.createBranch('draft/erika', 'main');
+    const parent = (await backend.head('draft/erika'))!;
+    await expect(
+      backend.commit({
+        branch: 'draft/erika',
+        expectedParent: parent,
+        author: AUTHOR,
+        message: 'a',
+        writes: [{ path: 'teams/a.yaml', content: 'name: A\n' }],
+        deletes: [],
+      }),
+    ).rejects.toBeInstanceOf(StaleBranchError);
+  });
+
+  it('deletes a branch that is already gone without an error', async () => {
+    const { backend } = await setup();
+    await backend.createBranch('draft/erika', 'main');
+    await backend.deleteBranch('draft/erika');
+    await expect(backend.deleteBranch('draft/erika')).resolves.toBeUndefined();
+    await expect(backend.scoped().deleteBranch('draft/niemand')).resolves.toBeUndefined();
+    expect(await backend.head('draft/erika')).toBeUndefined();
+  });
+
   it('retries a read once after a server error', async () => {
     let failNext = true;
     const { backend, client } = await setup((fetch) => async (request) => {
